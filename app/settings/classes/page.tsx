@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Plus,
   Pencil,
@@ -21,9 +22,9 @@ import {
 } from "@/components/ui/dialog";
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
 import { FormField } from "@/app/components/ui/form-field";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { PageShell } from "@/app/components/ui/page-shell";
 import { PageHeader } from "@/app/components/ui/page-header";
+import { PageTabs } from "@/app/components/ui/page-tabs";
 import { DataTable } from "@/app/components/ui/data-table";
 import { CodeText } from "@/app/components/ui/code-text";
 import { ListToolbar } from "@/app/components/ui/list-toolbar";
@@ -45,6 +46,7 @@ import {
   formatPageSummary,
 } from "@/lib/client/use-pagination";
 import { SelectTileMode } from "@/app/components/ui/select-tile-mode";
+import { TypeDictPanel } from "@/app/settings/classes/_components/type-dict-panel";
 import { toast } from "sonner";
 
 type L3 = {
@@ -101,6 +103,68 @@ function typeLabel(type: RecordType) {
 }
 
 export default function ClassesPage() {
+  return (
+    <PageShell
+      variant="panel"
+      header={
+        <PageHeader
+          variant="topbar"
+          showBack
+          title="原料分类"
+          description="食材走一、二、三级分类树（三级可选）；调味品与香料的分类即其类型（单层字典），三者相互独立。被引用的分类/类型不可删除，可停用使新单据不再可选"
+        />
+      }
+    >
+      <Suspense
+        fallback={
+          <div
+            className="flex min-h-0 flex-1 flex-col gap-4"
+            aria-label="正在加载原料分类"
+          >
+            <div className="h-14 rounded-[12px] bg-muted animate-pulse" />
+            <div className="flex-1 rounded-[12px] bg-muted animate-pulse" />
+          </div>
+        }
+      >
+        <ClassesTabs />
+      </Suspense>
+    </PageShell>
+  );
+}
+
+type ClassesTab = "food" | "seasoning" | "spice";
+
+const TABS = [
+  { value: "food", label: "食材分类" },
+  { value: "seasoning", label: "调味品分类" },
+  { value: "spice", label: "香料分类" },
+] as const;
+
+function getTab(value: string | null): ClassesTab {
+  return value === "seasoning" || value === "spice" ? value : "food";
+}
+
+function ClassesTabs() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const tab = getTab(searchParams.get("tab"));
+
+  return (
+    <div className="skeu-panel flex min-h-0 flex-1 flex-col overflow-hidden">
+      <PageTabs
+        tabs={[...TABS]}
+        value={tab}
+        onChange={(next) => router.replace(`/settings/classes?tab=${next}`)}
+        ariaLabel="原料分类"
+      />
+      <div className="flex min-h-0 flex-1 flex-col">
+        {tab === "food" ? <FoodCategoryPanel /> : <TypeDictPanel domain={tab} />}
+      </div>
+    </div>
+  );
+}
+
+function FoodCategoryPanel() {
   const [data, setData] = useState<L1[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -137,7 +201,7 @@ export default function ClassesPage() {
       setLoading(true);
       try {
         // 设置页需要管理停用分类，拉取全量；业务端默认只返回启用中的。
-        // 调味品分类（domain=seasoning）入口已隐藏：业务上调味品归类走「调料分类」体系
+        // 本面板只管食材域（domain 默认 food）；调味品/香料分类走类型字典面板
         const res = await fetch(
           `/api/ingredient-categories?includeInactive=1`
         );
@@ -664,51 +728,40 @@ export default function ClassesPage() {
   };
 
   return (
-    <PageShell
-      variant="panel"
-      header={
-        <PageHeader
-          variant="topbar"
-          showBack
-          title="食材分类"
-          description="管理食材一级、二级、三级分类体系；三级为可选层不做强限制。被引用的分类不可删除/改编号，可停用使新单据不再可选"
-          actions={
+    <>
+      <div className="skeu-panel-toolbar shrink-0 px-5 py-4">
+        <ListToolbar
+          searchValue={search}
+          onSearchChange={(v) => {
+            setSearch(v);
+            setCurrentPage(1);
+          }}
+          searchPlaceholder="搜索编号或名称..."
+          onReset={() => {
+            setSearch("");
+            setStatusFilter("all");
+            setCurrentPage(1);
+          }}
+          hasFilters={statusFilter !== "all"}
+          trailing={
             <SkeuButton onClick={openCreateL1}>
               <Plus className="h-4 w-4" strokeWidth={2.4} />
               新增一级分类
             </SkeuButton>
           }
-        />
-      }
-    >
-      <Card className="skeu-panel flex min-h-0 flex-1 flex-col gap-0 overflow-hidden py-0 ring-0">
-        <CardHeader className="skeu-panel-toolbar shrink-0 px-5 py-4 space-y-3">
-          <ListToolbar
-            searchValue={search}
-            onSearchChange={(v) => {
-              setSearch(v);
+        >
+          <SkeuDotSelect
+            value={statusFilter}
+            onChange={(v) => {
+              setStatusFilter(v);
               setCurrentPage(1);
             }}
-            searchPlaceholder="搜索编号或名称..."
-            onReset={() => {
-              setSearch("");
-              setStatusFilter("all");
-              setCurrentPage(1);
-            }}
-            hasFilters={statusFilter !== "all"}
-          >
-            <SkeuDotSelect
-              value={statusFilter}
-              onChange={(v) => {
-                setStatusFilter(v);
-                setCurrentPage(1);
-              }}
-              options={statusFilters}
-            />
-          </ListToolbar>
-        </CardHeader>
-        <CardContent className="skeu-panel-body flex min-h-0 flex-1 flex-col px-0 pb-0">
-          <DataTable<DisplayRow>
+            options={statusFilters}
+          />
+        </ListToolbar>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <DataTable<DisplayRow>
             data={displayRows}
             loading={loading}
             onRowClick={(row) => {
@@ -866,8 +919,7 @@ export default function ClassesPage() {
             emptyState={{ title: "暂无数据" }}
             rowActions={renderRowActions}
           />
-        </CardContent>
-      </Card>
+      </div>
 
       <RecordDialog
         open={recordOpen}
@@ -1004,6 +1056,6 @@ export default function ClassesPage() {
           </DialogFooter>
         </AppDialogContent>
       </Dialog>
-    </PageShell>
+    </>
   );
 }
