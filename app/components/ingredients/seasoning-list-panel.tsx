@@ -380,6 +380,7 @@ export function SeasoningListPanel({
             id: convertSourceRow.id,
             code: convertSourceRow.code,
             name: convertSourceRow.name,
+            kind: sourceKind,
             purchaseSpec: convertSourceRow.purchaseSpec ?? null,
             pricePerJin:
               convertSourceRow.pricePerJin != null

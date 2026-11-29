@@ -10,12 +10,18 @@ import {
 import { validateBody, validateQuery } from "@/lib/server/validate";
 import { nextCode } from "@/lib/shared/code-gen";
 import { logger } from "@/lib/server/logger";
+import { validateTypeForCreate } from "@/lib/server/ingredient-type-utils";
+import {
+  getIngredientTypeDomainOption,
+  ingredientKindLabel,
+  typeDomainForKind,
+} from "@/lib/shared/ingredient-type";
 import {
   calculateSeasoningProductUnitPrice,
   serializeSeasoningProduct,
 } from "@/lib/server/seasoning-product-utils";
 
-/** 调料产物编号前缀：SP-0001（单品调料 / 复合调料 / 成品酱料同表） */
+/** 调料产物编号前缀：SP-0001（调味品与香料产物同表，类型即归档维度） */
 const CODE_PREFIX = "SP";
 
 const SOURCE_INCLUDE = {
@@ -99,24 +105,37 @@ export async function POST(req: NextRequest) {
       return badRequest("名称不能为空");
     }
 
-    // 产物只能由调味品转化而来；类型继承来源调味品的 seasoningType
+    // 产物只能由调味品/香料转化而来；类型继承来源的 seasoningType（同名域归档）
     const source = await prisma.ingredient.findFirst({
-      where: { id: sourceIngredientId, deletedAt: null, kind: "seasoning" },
-      select: { id: true, name: true, seasoningType: true },
+      where: {
+        id: sourceIngredientId,
+        deletedAt: null,
+        kind: { in: ["seasoning", "spice"] },
+      },
+      select: { id: true, name: true, kind: true, seasoningType: true },
     });
     if (!source) {
-      return badRequest("来源调味品不存在或已删除");
+      return badRequest("来源调味品或香料不存在或已删除");
     }
-    if (!source.seasoningType) {
-      return badRequest("来源调味品未设置调料分类，请先在调味品档案中选择调料分类");
+    const sourceLabel = ingredientKindLabel(source.kind);
+    const typeDomain = typeDomainForKind(source.kind);
+    const typeFieldLabel =
+      getIngredientTypeDomainOption(typeDomain)?.fieldLabel ?? "分类";
+    if (!source.seasoningType || !typeDomain) {
+      return badRequest(
+        `来源${sourceLabel}未设置${typeFieldLabel}，请先在${sourceLabel}档案中选择${typeFieldLabel}`
+      );
     }
+    // 转化即新建产物：类型须命中该域启用中的字典行（停用类型不再产生新产物）
+    const typeError = await validateTypeForCreate(typeDomain, source.seasoningType);
+    if (typeError) return badRequest(typeError);
 
     const calculated = await calculateSeasoningProductUnitPrice({
       sourceIngredientId: source.id,
       yieldRate,
     });
     if (calculated == null) {
-      return badRequest("来源调味品缺少每斤单价，无法派生单价");
+      return badRequest(`来源${sourceLabel}缺少每斤单价，无法派生单价`);
     }
 
     const last = await prisma.seasoningProduct.findFirst({

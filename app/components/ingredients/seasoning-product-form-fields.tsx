@@ -30,13 +30,15 @@ export interface SeasoningProductSource {
   id: number;
   code: string;
   name: string;
+  /** 来源域：seasoning=调味品 / spice=香料（文案适配用，缺省按调味品） */
+  kind?: "seasoning" | "spice" | null;
   /** 采购规格（如 1.2kg/瓶），仅作对照展示，不参与计算 */
   purchaseSpec?: string | null;
-  /** 来源调味品当前每斤单价，用于派生单价 */
+  /** 来源当前每斤单价，用于派生单价 */
   pricePerJin?: number | null;
-  /** 来源调味品类型：产物类型随之归档，不在表单内选择 */
+  /** 来源类型：产物类型随之归档，不在表单内选择 */
   seasoningType?: string | null;
-  /** 来源调味品建档默认出成率（%）：新建产物时预填，可修改 */
+  /** 来源建档默认出成率（%）：新建产物时预填，可修改 */
   yieldRate?: number | null;
 }
 
@@ -51,8 +53,8 @@ export interface SeasoningProductFormFieldsProps {
 }
 
 /**
- * 调料产物标准规格表单（单品调料/复合调料/成品酱料同构）。
- * 产物只能由调味品「转化」生成：产物类型继承来源调味品，表单只维护
+ * 调料产物标准规格表单（调味品/香料产物同构同表）。
+ * 产物只能由原材料「转化」生成：产物类型继承来源，表单只维护
  * 名称、规格与加工/价格指标；版式与「转净料」弹窗一致（三列并排）。
  */
 export function SeasoningProductFormFields({
@@ -62,6 +64,7 @@ export function SeasoningProductFormFields({
   errors,
   viewMode = false,
 }: SeasoningProductFormFieldsProps) {
+  const sourceLabel = source.kind === "spice" ? "香料" : "调味品";
   // 价格链路与净料同构，唯一真源在 lib/shared/seasoning-spec.ts
   const prices = useMemo(
     () =>
@@ -95,7 +98,7 @@ export function SeasoningProductFormFields({
           required
           readOnly={viewMode}
           error={errors?.name}
-          hint="默认沿用来源调味品名称；同一调味品的不同规格调料以此区分"
+          hint={`默认沿用来源${sourceLabel}名称；同一来源的不同规格调料以此区分`}
         >
           {viewMode ? (
             <ReadOnlyValue value={form.name} emphasis />
@@ -171,7 +174,7 @@ export function SeasoningProductFormFields({
             readOnly={viewMode}
             optionalHint={false}
             error={errors?.unitPrice}
-            hint="根据来源调味品当前每斤单价和出成率自动计算"
+            hint={`根据来源${sourceLabel}当前每斤单价和出成率自动计算`}
           >
             <ReadOnlyValue
               value={

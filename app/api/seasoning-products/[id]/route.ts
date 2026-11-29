@@ -18,6 +18,12 @@ import {
 import { syncBomCostsForSeasoningProduct } from "@/lib/server/seasoning-spec-sync";
 import { recalcIncompleteDocumentsForSeasoningProduct } from "@/lib/server/seasoning-spec-recalc";
 import { BomSyncConflictError } from "@/lib/server/incomplete-document-recalc";
+import { validateTypeForCreate } from "@/lib/server/ingredient-type-utils";
+import {
+  getIngredientTypeDomainOption,
+  ingredientKindLabel,
+  typeDomainForKind,
+} from "@/lib/shared/ingredient-type";
 
 const SOURCE_INCLUDE = {
   sourceIngredient: {
@@ -78,7 +84,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         if (!finalName) throw new Error("名称不能为空");
 
         const finalSourceId = Number(sourceIngredientId ?? existing.sourceIngredientId);
-        if (!finalSourceId) throw new Error("必须选择来源调味品");
+        if (!finalSourceId) throw new Error("必须选择来源调味品或香料");
         const sourceChanged = finalSourceId !== existing.sourceIngredientId;
 
         const finalYieldRate = Number(yieldRate ?? existing.yieldRate);
@@ -89,17 +95,29 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           throw new Error("必须填写封装规格（g）");
         }
 
-        // 来源调味品必须存在且已设置类型；产物类型跟随来源（快照）
+        // 来源（调味品/香料）必须存在且已设置启用类型；产物类型跟随来源（快照）
         let finalProductType = existing.productType;
         if (sourceChanged) {
           const source = await tx.ingredient.findFirst({
-            where: { id: finalSourceId, deletedAt: null, kind: "seasoning" },
-            select: { id: true, seasoningType: true },
+            where: {
+              id: finalSourceId,
+              deletedAt: null,
+              kind: { in: ["seasoning", "spice"] },
+            },
+            select: { id: true, kind: true, seasoningType: true },
           });
-          if (!source) throw new Error("来源调味品不存在或已删除");
-          if (!source.seasoningType) {
-            throw new Error("来源调味品未设置调料分类，请先在调味品档案中选择调料分类");
+          if (!source) throw new Error("来源调味品或香料不存在或已删除");
+          const sourceLabel = ingredientKindLabel(source.kind);
+          const typeDomain = typeDomainForKind(source.kind);
+          const typeFieldLabel =
+            getIngredientTypeDomainOption(typeDomain)?.fieldLabel ?? "分类";
+          if (!source.seasoningType || !typeDomain) {
+            throw new Error(
+              `来源${sourceLabel}未设置${typeFieldLabel}，请先在${sourceLabel}档案中选择${typeFieldLabel}`
+            );
           }
+          const typeError = await validateTypeForCreate(typeDomain, source.seasoningType, tx);
+          if (typeError) throw new Error(typeError);
           finalProductType = source.seasoningType;
         }
 
@@ -124,7 +142,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           tx
         );
         if (calculated == null) {
-          throw new Error("来源调味品缺少每斤单价，无法派生单价");
+          throw new Error("来源档案缺少每斤单价，无法派生单价");
         }
 
         const row = await tx.seasoningProduct.update({
