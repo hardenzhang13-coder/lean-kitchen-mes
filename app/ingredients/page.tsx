@@ -27,13 +27,15 @@ type IngredientNode = {
   tileClass: string;
 };
 
+type TypeCount = { type: string; count: number };
+
 type Counts = {
   raw: number;
   net: number;
   seasoningBase: number;
-  seasoningItem: number;
-  seasoningCompound: number;
-  seasoningSauce: number;
+  spiceBase: number;
+  seasoningTypes: TypeCount[];
+  spiceTypes: TypeCount[];
   dishSinglePortion: number;
 };
 
@@ -68,8 +70,8 @@ const SOURCE_NODES: IngredientNode[] = [
     name: "香料",
     glyph: "香",
     color: "#f59e0b",
-    desc: "预留模块，暂未启用",
-    href: null,
+    desc: "原材料层，转化为标准化调料",
+    href: "/ingredients/spice",
     tileClass:
       "bg-[linear-gradient(180deg,#FFBE4D_0%,#E8992B_100%)] shadow-[0_2px_5px_rgba(232,153,43,0.40),0_5px_14px_rgba(15,23,42,0.10)] group-hover:shadow-[0_4px_10px_rgba(232,153,43,0.48),0_9px_24px_rgba(15,23,42,0.12)]",
   },
@@ -158,7 +160,7 @@ function PricingRulesDialog({
               className="shrink-0 rounded-md px-2 py-1 font-semibold text-white"
               style={{ background: "#f59e0b" }}
             >
-              食材 · 调味品
+              食材 · 调味品 · 香料
             </span>
             <span className="text-muted-foreground">
               成本价 = 每斤单价（元/斤）
@@ -186,7 +188,7 @@ function PricingRulesDialog({
               调料 · 转化
             </span>
             <span className="text-muted-foreground">
-              单价 = 调味品每斤单价 ÷ 出成率；成本价 = 单价 ＋ 封装加工费
+              单价 = 来源（调味品/香料）每斤单价 ÷ 出成率；成本价 = 单价 ＋ 封装加工费
             </span>
           </div>
         </div>
@@ -357,9 +359,9 @@ export default function IngredientsPage() {
     raw: 0,
     net: 0,
     seasoningBase: 0,
-    seasoningItem: 0,
-    seasoningCompound: 0,
-    seasoningSauce: 0,
+    spiceBase: 0,
+    seasoningTypes: [],
+    spiceTypes: [],
     dishSinglePortion: 0,
   });
   const [hoverId, setHoverId] = useState<BoardId | null>(null);
@@ -373,7 +375,7 @@ export default function IngredientsPage() {
       const res = await fetch("/api/ingredients/summary");
       if (!res.ok) return;
       const json = await res.json();
-      if (json?.data) setCounts(json.data);
+      if (json?.data) setCounts((prev) => ({ ...prev, ...json.data }));
     } catch {
       // 静默失败：保留当前展示的数字
     }
@@ -431,6 +433,7 @@ export default function IngredientsPage() {
       node.id === "dish"
         ? { value: counts.dishSinglePortion, unit: "单人份" }
         : undefined;
+    // 产物明细由类型字典驱动（「类型就是分类」）：基础档案计数 + 各类型产物计数
     const metrics =
       node.id === "raw"
         ? [
@@ -440,14 +443,20 @@ export default function IngredientsPage() {
         : node.id === "seasoning"
           ? [
               { label: "调料", value: counts.seasoningBase, unit: "种" },
-              { label: "单品调料", value: counts.seasoningItem, unit: "种" },
-              { label: "复合调料", value: counts.seasoningCompound, unit: "种" },
-              { label: "成品酱料", value: counts.seasoningSauce, unit: "种" },
+              ...counts.seasoningTypes.map((t) => ({
+                label: t.type,
+                value: t.count as number | null,
+                unit: "种",
+              })),
             ]
           : node.id === "spice"
             ? [
-                { label: "东方香料", value: null, unit: "种" },
-                { label: "西方香料", value: null, unit: "种" },
+                { label: "香料", value: counts.spiceBase, unit: "种" },
+                ...counts.spiceTypes.map((t) => ({
+                  label: t.type,
+                  value: t.count as number | null,
+                  unit: "种",
+                })),
               ]
             : undefined;
 
