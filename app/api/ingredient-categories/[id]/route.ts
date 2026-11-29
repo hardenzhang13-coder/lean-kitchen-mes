@@ -102,6 +102,8 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
             data: {
               code,
               name,
+              // 重建行必须带上原 domain，否则落回默认 "food"
+              domain: existing.domain,
               description: description !== undefined ? description || null : existing.description,
               isActive: isActive !== undefined ? isActive : existing.isActive,
             },
