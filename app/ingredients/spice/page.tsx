@@ -35,13 +35,18 @@ function SpiceListContent() {
     { value: ALL_TAB, label: "全部香料" },
     ...(types ?? []).map((t) => ({ value: t.name, label: t.name })),
   ];
-  // URL tab 失效（类型被删除/改名、字典未加载）时兜底回「全部香料」
+  const dictLoaded = types !== null;
+  // URL tab 失效（类型被删除/改名）时兜底回「全部香料」；字典尚未到达时先按 URL 参数占位，
+  // 避免首屏把原料层也挂上（多发一次原料列表请求）
   const activeTab = tabs.some((t) => t.value === tabParam)
     ? (tabParam as string)
-    : ALL_TAB;
+    : dictLoaded
+      ? ALL_TAB
+      : (tabParam ?? ALL_TAB);
 
   const [units, setUnits] = useState<Unit[]>([]);
-  const [mountedTabs, setMountedTabs] = useState<string[]>([ALL_TAB]);
+  // 挂载缓存初始为空：只挂载当前生效页签（类型页签需等字典到达才能确定），避免多余请求
+  const [mountedTabs, setMountedTabs] = useState<string[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [refreshTokens, setRefreshTokens] = useState<Record<string, number>>({});
 
@@ -71,10 +76,14 @@ function SpiceListContent() {
 
   // 字典异步到达后 URL 指定的类型页签才生效：把生效页签补进挂载缓存（页签保持挂载，切换不重拉）
   useEffect(() => {
-    setMountedTabs((previous) =>
-      previous.includes(activeTab) ? previous : [...previous, activeTab]
-    );
-  }, [activeTab]);
+    setMountedTabs((previous) => {
+      if (previous.includes(activeTab)) return previous;
+      const known =
+        activeTab === ALL_TAB ||
+        (dictLoaded && tabs.some((t) => t.value === activeTab));
+      return known ? [...previous, activeTab] : previous;
+    });
+  }, [activeTab, dictLoaded, tabs]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const handleTabChange = (next: string) => {

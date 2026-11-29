@@ -83,7 +83,7 @@ async function main() {
     { code: "GRA-RIC", name: "米", parentCode: "GRA", description: "" },
     { code: "GRA-FLO", name: "面", parentCode: "GRA", description: "" },
     { code: "GRA-OIL", name: "油", parentCode: "GRA", description: "" },
-    // 调味品挂独立的调味品分类树（见下方 3.1，domain=seasoning），不挂本食材树
+    // 调味品/香料不挂本食材树，归类走类型字典（见下方 3.1）
     // 小料一级分类 MIN 已随小料并入净料移除（2026-11-28）
   ];
   await prisma.ingredientCategoryL2.createMany({ data: l2Categories, skipDuplicates: true });

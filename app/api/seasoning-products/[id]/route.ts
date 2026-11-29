@@ -32,6 +32,7 @@ const SOURCE_INCLUDE = {
       code: true,
       name: true,
       alias: true,
+      kind: true,
       purchaseSpec: true,
       pricePerJin: true,
       seasoningType: true,

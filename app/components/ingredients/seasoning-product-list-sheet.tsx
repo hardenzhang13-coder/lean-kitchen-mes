@@ -35,6 +35,8 @@ export type SeasoningProductListRow = {
     id: number;
     code: string;
     name: string;
+    /** 来源域：seasoning=调味品 / spice=香料（文案适配用） */
+    kind?: "seasoning" | "spice" | null;
     purchaseSpec: string | null;
     pricePerJin: number | null;
     seasoningType: string | null;
@@ -163,6 +165,7 @@ export function SeasoningProductListSheet({
         id: sourceIngredientId,
         code: sourceCode ?? "",
         name: sourceName ?? "",
+        kind: rows[0]?.sourceIngredient?.kind ?? null,
         purchaseSpec: rows[0]?.sourceIngredient?.purchaseSpec ?? null,
         pricePerJin:
           rows[0]?.sourceIngredient?.pricePerJin != null

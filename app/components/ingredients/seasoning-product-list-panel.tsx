@@ -117,7 +117,7 @@ export function SeasoningProductListPanel({
 
   const openEdit = (row: SeasoningProductListRow) => {
     if (!row.sourceIngredient) {
-      toast.error("该调料缺少来源调味品档案，无法编辑");
+      toast.error("该调料缺少来源档案，无法编辑");
       return;
     }
     setEditing({
@@ -134,6 +134,7 @@ export function SeasoningProductListPanel({
       id: row.sourceIngredient.id,
       code: row.sourceIngredient.code,
       name: row.sourceIngredient.name,
+      kind: row.sourceIngredient.kind ?? null,
       purchaseSpec: row.sourceIngredient.purchaseSpec,
       pricePerJin:
         row.sourceIngredient.pricePerJin != null
