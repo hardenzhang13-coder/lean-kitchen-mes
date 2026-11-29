@@ -36,20 +36,38 @@ import {
 } from "@/app/components/ingredients/net-ingredient-form-fields";
 import { useNetIngredientForm } from "@/app/components/ingredients/use-net-ingredient-form";
 import { formatPercent, formatDateTime } from "@/lib/shared/display-format";
-import { SEASONING_PRODUCT_TYPE_OPTIONS } from "@/lib/shared/seasoning-product";
+import { getIngredientTypeDomainOption } from "@/lib/shared/ingredient-type";
 
-export type IngredientDetailKind = "raw" | "seasoning" | "net";
+export type IngredientDetailKind = "raw" | "seasoning" | "spice" | "net";
+
+/** 详情抽屉 kind → 中文标签（标题/文案统一口径） */
+const DETAIL_KIND_LABELS: Record<IngredientDetailKind, string> = {
+  raw: "食材",
+  seasoning: "调味品",
+  spice: "香料",
+  net: "净料",
+};
+
+/** 原材料层（raw/seasoning/spice 走 /api/ingredients + 原位编辑）；net 走净料接口 */
+function isRawKind(kind: IngredientDetailKind): kind is "raw" | "seasoning" | "spice" {
+  return kind !== "net";
+}
+
+/** 原材料层 kind → 表单 mode（spice/seasoning 各自独立域） */
+function formModeForKind(kind: IngredientDetailKind): "ingredient" | "seasoning" | "spice" {
+  return kind === "seasoning" ? "seasoning" : kind === "spice" ? "spice" : "ingredient";
+}
 
 export type RawDetail = {
   id: number;
   code: string;
   name: string;
   alias: string | null;
-  /** 食材二级分类；调味品独立体系不挂分类，恒为空 */
+  /** 食材二级分类；调味品/香料独立体系不挂分类，恒为空 */
   l2Code?: string | null;
   /** 三级分类（可选，不做强限制） */
   l3Code?: string | null;
-  /** 调味品类型（仅 kind=seasoning）：单品调料/复合调料/成品酱料 */
+  /** 原材料类型（kind=seasoning/spice）：值来自类型字典对应域 */
   seasoningType?: string | null;
   purchaseSpec: string | null;
   purchaseUnit: string | null;
@@ -182,13 +200,13 @@ export function IngredientDetailSheet({
     active:
       open &&
       inlineEdit &&
-      (kind === "raw" || kind === "seasoning") &&
+      isRawKind(kind) &&
       raw != null,
     autoCalculate: editing,
     initialData: rawInitialData,
     categories,
     units,
-    mode: kind === "seasoning" ? "seasoning" : "ingredient",
+    mode: formModeForKind(kind),
     onSaved: () => {
       setEditing(false);
       setRefreshKey((value) => value + 1);
@@ -240,10 +258,9 @@ export function IngredientDetailSheet({
       setRaw(null);
       setNet(null);
       try {
-        const url =
-          kind === "raw" || kind === "seasoning"
-            ? `/api/ingredients/${ingredientId}`
-            : `/api/net-ingredients/${ingredientId}`;
+        const url = isRawKind(kind)
+          ? `/api/ingredients/${ingredientId}`
+          : `/api/net-ingredients/${ingredientId}`;
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error("加载详情失败");
         const json: unknown = await response.json();
@@ -255,7 +272,7 @@ export function IngredientDetailSheet({
           json.data !== null
             ? json.data
             : json;
-        if (kind === "raw" || kind === "seasoning") setRaw(data as RawDetail);
+        if (isRawKind(kind)) setRaw(data as RawDetail);
         else setNet(data as NetDetail);
       } catch {
         if (!controller.signal.aborted) setFailed(true);
@@ -267,13 +284,8 @@ export function IngredientDetailSheet({
     return () => controller.abort();
   }, [open, ingredientId, kind, refreshKey]);
 
-  const title =
-    kind === "raw"
-      ? "食材详情"
-      : kind === "seasoning"
-        ? "调味品详情"
-        : "净料详情";
-  const data = kind === "raw" || kind === "seasoning" ? raw : net;
+  const title = `${DETAIL_KIND_LABELS[kind]}详情`;
+  const data = isRawKind(kind) ? raw : net;
   const canInlineEdit = inlineEdit;
   const parentCategory = data
     ? categories.find((category) =>
@@ -288,8 +300,8 @@ export function IngredientDetailSheet({
     (child) => child.code === data?.l3Code
   )?.name;
   const headerCode = data?.code || "";
-  // 调味品不挂分类树：头部与分类标签一律不展示分类
-  const showCategory = kind !== "seasoning";
+  // 调味品/香料不挂分类树：头部与分类标签一律不展示分类
+  const showCategory = kind === "raw" || kind === "net";
   const headerL1 = showCategory ? parentCategory?.name || "" : "";
   const headerL2 = showCategory
     ? childCategory?.name || categoryName || ""
@@ -300,16 +312,8 @@ export function IngredientDetailSheet({
       : "";
   const sheetTitle = canInlineEdit
     ? editing
-      ? kind === "raw"
-        ? "编辑食材"
-          : kind === "seasoning"
-            ? "编辑调味品"
-            : "编辑净料"
-      : kind === "raw"
-        ? "食材详情"
-        : kind === "seasoning"
-          ? "调味品详情"
-          : "净料详情"
+      ? `编辑${DETAIL_KIND_LABELS[kind]}`
+      : `${DETAIL_KIND_LABELS[kind]}详情`
     : data?.name || title;
   const headerMeta = canInlineEdit ? (
     <>
@@ -346,14 +350,10 @@ export function IngredientDetailSheet({
     </>
   );
 
-  const activeSubmitting =
-    kind === "raw" || kind === "seasoning" ? rawSubmitting : netSubmitting;
-  const activeIsDirty =
-    kind === "raw" || kind === "seasoning" ? rawIsDirty : netIsDirty;
-  const activeSubmit =
-    kind === "raw" || kind === "seasoning" ? submitRaw : submitNet;
-  const activeResetForm =
-    kind === "raw" || kind === "seasoning" ? resetRawForm : resetNetForm;
+  const activeSubmitting = isRawKind(kind) ? rawSubmitting : netSubmitting;
+  const activeIsDirty = isRawKind(kind) ? rawIsDirty : netIsDirty;
+  const activeSubmit = isRawKind(kind) ? submitRaw : submitNet;
+  const activeResetForm = isRawKind(kind) ? resetRawForm : resetNetForm;
 
   const cancelEdit = () => {
     activeResetForm();
@@ -439,7 +439,7 @@ export function IngredientDetailSheet({
                           使用概况
                         </SkeuButton>
                       ) : null}
-                      {kind === "seasoning" ? (
+                      {kind === "seasoning" || kind === "spice" ? (
                         <SkeuButton size="sm"
                           variant="outline"
                           onClick={() => setPackagedOpen(true)}
@@ -457,7 +457,7 @@ export function IngredientDetailSheet({
                           复制
                         </SkeuButton>
                       ) : null}
-                      {kind === "raw" || kind === "seasoning" ? (
+                      {isRawKind(kind) ? (
                         <SkeuButton size="sm"
                           variant="outline"
                           onClick={() => setEditing(true)}
@@ -545,7 +545,7 @@ export function IngredientDetailSheet({
                   </>
                 }
                 primary={
-                  (kind === "raw" || kind === "seasoning") &&
+                  isRawKind(kind) &&
                   onConvert ? (
                     <SkeuButton size="sm" onClick={() => onConvert(data.id)}>
                       <ArrowRightLeft className="h-4 w-4" />
@@ -574,15 +574,14 @@ export function IngredientDetailSheet({
           />
         ) : (
           <div className="space-y-6">
-            {canInlineEdit &&
-            (kind === "raw" || kind === "seasoning") ? (
+            {canInlineEdit && isRawKind(kind) ? (
               <IngredientFormFields
                 form={rawForm}
                 onChange={handleRawChange}
                 errors={rawErrors}
                 categories={categories}
                 units={units}
-                mode={kind === "seasoning" ? "seasoning" : "ingredient"}
+                mode={formModeForKind(kind)}
                 viewMode={!editing}
                 layout="sheet"
                 supplierName={raw?.defaultSupplier?.name}
@@ -603,7 +602,7 @@ export function IngredientDetailSheet({
                 }}
                 layout="sheet"
               />
-            ) : kind === "raw" || kind === "seasoning" ? (
+            ) : isRawKind(kind) ? (
               <RawDetailContent
                 data={raw as RawDetail}
                 categoryName={categoryName}
@@ -622,7 +621,7 @@ export function IngredientDetailSheet({
         )}
       </RecordSheet>
 
-      {kind === "seasoning" && data && (
+      {(kind === "seasoning" || kind === "spice") && data && (
         <SeasoningProductListSheet
           open={packagedOpen}
           onOpenChange={setPackagedOpen}
@@ -646,13 +645,7 @@ export function IngredientDetailSheet({
         onOpenChange={(next) => {
           if (!next) cancelDiscard();
         }}
-        entityLabel={
-          kind === "raw"
-            ? "食材"
-            : kind === "seasoning"
-              ? "调味品"
-              : "净料"
-        }
+        entityLabel={DETAIL_KIND_LABELS[kind]}
         onDiscard={discardAndClose}
       />
     </>
@@ -670,27 +663,27 @@ function RawDetailContent({
   l3Name?: string;
   kind: IngredientDetailKind;
 }) {
+  // 类型字段称呼随域：调味品=调料分类 / 香料=香料分类（「类型就是分类」）
+  const typeFieldLabel =
+    getIngredientTypeDomainOption(kind === "spice" ? "spice" : "seasoning")?.fieldLabel ??
+    "分类";
   return (
     <div className="space-y-4">
       <DetailSection title="基础信息">
         <InfoCell label="编号" value={data.code} />
         <InfoCell label="名称" value={data.name} emphasis />
         <InfoCell
-          label={kind === "seasoning" ? "商品名称" : "品牌名称"}
+          label={kind === "raw" ? "品牌名称" : "商品名称"}
           value={data.alias || "—"}
         />
-        {kind === "seasoning" && (
+        {kind !== "raw" && (
           <InfoCell
-            label="调料分类"
-            value={
-              SEASONING_PRODUCT_TYPE_OPTIONS.find(
-                (o) => o.value === data.seasoningType
-              )?.label ?? "—"
-            }
+            label={typeFieldLabel}
+            value={data.seasoningType || "—"}
           />
         )}
-        {/* 调味品不挂分类树，归类走「调料分类」；仅食材展示分类 */}
-        {kind !== "seasoning" && (
+        {/* 调味品/香料不挂分类树，归类走类型字典；仅食材展示分类 */}
+        {kind === "raw" && (
           <InfoCell
             label="分类"
             value={
@@ -715,7 +708,7 @@ function RawDetailContent({
           emphasis
         />
         <InfoCell
-          label={kind === "seasoning" ? "默认供应商" : "供应商名称"}
+          label={kind === "raw" ? "供应商名称" : "默认供应商"}
           value={data.defaultSupplier?.name || "—"}
         />
       </DetailSection>

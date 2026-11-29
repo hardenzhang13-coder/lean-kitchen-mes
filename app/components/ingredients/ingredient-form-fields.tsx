@@ -14,7 +14,27 @@ import { buildJinFactors } from "@/lib/shared/unit-conversion";
 import { SupplierSelect } from "@/app/components/ingredients/supplier-select";
 import { IngredientFieldInput } from "@/app/components/ingredients/ingredient-field-input";
 import { ReadOnlyValue } from "@/app/components/ui/form-controls";
-import { SEASONING_PRODUCT_TYPE_OPTIONS } from "@/lib/shared/seasoning-product";
+import { useIngredientTypes } from "@/lib/client/use-ingredient-types";
+import {
+  getIngredientTypeDomainOption,
+  type IngredientTypeDomain,
+} from "@/lib/shared/ingredient-type";
+
+/** 表单模式：ingredient=食材（挂分类树）；seasoning/spice=调味品/香料（归类走各自类型字典）；auto=兼容旧食材布局 */
+export type IngredientFormMode = "ingredient" | "seasoning" | "spice" | "auto";
+
+/** mode → 类型字典域（食材无类型字段返回 null） */
+function typeDomainForMode(mode: IngredientFormMode): IngredientTypeDomain | null {
+  return mode === "seasoning" || mode === "spice" ? mode : null;
+}
+
+/** mode 中文标签（名称/标题文案统一口径） */
+export const INGREDIENT_MODE_LABELS: Record<IngredientFormMode, string> = {
+  ingredient: "食材",
+  seasoning: "调味品",
+  spice: "香料",
+  auto: "食材",
+};
 
 export type CategoryL3 = { code: string; name: string };
 export type CategoryL2 = {
@@ -44,7 +64,7 @@ export interface IngredientFormData {
   /** 三级分类（可选，不做强限制）；空字符串 = 不限三级 */
   l3Code: string;
   alias: string;
-  /** 调味品类型（仅 mode=seasoning）：单品调料/复合调料/成品酱料；转化产物按此归档 */
+  /** 原材料类型（mode=seasoning/spice）：值来自类型字典对应域；转化产物按此归档 */
   seasoningType: string;
   purchaseSpec: string;
   purchaseUnit: string;
@@ -65,7 +85,7 @@ export interface IngredientFormFieldsProps {
   errors: Record<string, string>;
   categories: CategoryL1[];
   units: Unit[];
-  mode: "ingredient" | "seasoning" | "auto";
+  mode: IngredientFormMode;
   /** 查看模式：所有输入控件只读，仅用于展示 */
   viewMode?: boolean;
   /** 新增弹窗使用三列工作台布局，详情抽屉使用纵向布局 */
@@ -90,15 +110,27 @@ export function IngredientFormFields({
     [units]
   );
 
-  const filteredCategories = useMemo(() => {
-    // mode === "seasoning"：调味品独立体系不挂食材分类，级联选择整体隐藏
-    if (mode === "seasoning") return categories;
-    return categories;
-  }, [categories, mode]);
+  // 类型选项唯一真源 = 类型字典（设置 › 原料分类维护）；食材模式不拉取
+  const typeDomain = typeDomainForMode(mode);
+  const { types: dictTypes } = useIngredientTypes(typeDomain);
+  const typeSelectOptions = useMemo(() => {
+    const names = (dictTypes ?? []).map((t) => t.name);
+    // 降级：字典未加载/现值已停用不在启用列表时，保留现值可选，避免编辑丢值
+    if (form.seasoningType && !names.includes(form.seasoningType)) {
+      names.push(form.seasoningType);
+    }
+    return names.map((name) => ({ value: name, label: name }));
+  }, [dictTypes, form.seasoningType]);
 
-  const isSeasoning = mode === "seasoning";
+  const isTyped = typeDomain != null;
+  const modeLabel = INGREDIENT_MODE_LABELS[mode];
+  const typeFieldLabel = getIngredientTypeDomainOption(typeDomain)?.fieldLabel ?? "分类";
   const aliasLabel = mode === "ingredient" ? "品牌名称" : "商品名称";
   const hidePlaceholderOnFocus = mode === "ingredient";
+  const namePlaceholder =
+    mode === "seasoning" ? "如 海天金标生抽" : mode === "spice" ? "如 干八角" : "如 带皮五花肉";
+  const aliasPlaceholder =
+    mode === "seasoning" ? "如 海天金标生抽" : mode === "spice" ? "如 王守义十三香" : "如 双汇";
 
   // 规格可换算性即时反馈：换算系数来自单位字典，字典为空时回退内置兜底值
   const jinFactors = useMemo(() => {
@@ -116,7 +148,7 @@ export function IngredientFormFields({
       : null;
   const convertible = jinPerUnit != null || weightJinPerUnit != null;
 
-  if (mode === "ingredient" || mode === "seasoning") {
+  if (mode === "ingredient" || mode === "seasoning" || mode === "spice") {
     const groupCols = layout === "sheet" ? 3 : 1;
 
     return (
@@ -124,7 +156,7 @@ export function IngredientFormFields({
         <FormSection cols={1}>
           <FormField
             id="ingredient-name"
-            label={mode === "seasoning" ? "调味品名称" : "食材名称"}
+            label={`${modeLabel}名称`}
             required
             readOnly={viewMode}
             error={errors.name}
@@ -135,9 +167,7 @@ export function IngredientFormFields({
               <IngredientFieldInput
                 value={form.name}
                 onChange={(event) => onChange("name", event.target.value)}
-                placeholder={
-                  mode === "seasoning" ? "如 海天金标生抽" : "如 带皮五花肉"
-                }
+                placeholder={namePlaceholder}
                 className="h-11 text-base px-4"
                 hidePlaceholderOnFocus={hidePlaceholderOnFocus}
               />
@@ -147,8 +177,8 @@ export function IngredientFormFields({
 
         <FormLayout variant={layout}>
           <FormSection title="基础信息" cols={groupCols} className="h-full">
-            {/* 调味品不挂分类树：业务上调味品归类走下方「调料分类」（seasoningType）体系 */}
-            {!isSeasoning && (
+            {/* 调味品/香料不挂分类树：归类走下方类型字典字段（seasoningType）体系 */}
+            {!isTyped && (
               <FormField
                 label="食材分类"
                 required
@@ -156,7 +186,7 @@ export function IngredientFormFields({
                 error={errors.l1Code || errors.l2Code}
               >
                 <CategoryCascadeSelect
-                  categories={filteredCategories}
+                  categories={categories}
                   l1Code={form.l1Code}
                   l2Code={form.l2Code}
                   l3Code={form.l3Code}
@@ -182,46 +212,35 @@ export function IngredientFormFields({
                 <IngredientFieldInput
                   value={form.alias}
                   onChange={(event) => onChange("alias", event.target.value)}
-                  placeholder={
-                    mode === "seasoning" ? "如 海天金标生抽" : "如 双汇"
-                  }
+                  placeholder={aliasPlaceholder}
                   className="h-11 text-base px-4"
                   hidePlaceholderOnFocus={hidePlaceholderOnFocus}
                 />
               )}
             </FormField>
 
-            {isSeasoning && (
+            {isTyped && (
               <FormField
-                label="调料分类"
+                label={typeFieldLabel}
                 readOnly={viewMode}
                 error={errors.seasoningType}
-                hint="单品调料 / 复合调料 / 成品酱料；转化出的调料按此分类归档，修改会级联已有调料"
+                hint="转化出的调料按此分类归档，修改会级联已有调料；分类在「设置 › 原料分类」维护"
               >
                 {viewMode ? (
-                  <ReadOnlyValue
-                    value={
-                      SEASONING_PRODUCT_TYPE_OPTIONS.find(
-                        (o) => o.value === form.seasoningType
-                      )?.label ?? form.seasoningType
-                    }
-                  />
+                  <ReadOnlyValue value={form.seasoningType} />
                 ) : (
                   <SelectField
                     value={form.seasoningType}
                     onChange={(value) => onChange("seasoningType", value)}
-                    options={SEASONING_PRODUCT_TYPE_OPTIONS.map((o) => ({
-                      value: o.value,
-                      label: o.label,
-                    }))}
-                    placeholder="选择调料分类"
+                    options={typeSelectOptions}
+                    placeholder={`选择${typeFieldLabel}`}
                   />
                 )}
               </FormField>
             )}
 
             <FormField
-              label={mode === "seasoning" ? "默认供应商" : "供应商名称"}
+              label={isTyped ? "默认供应商" : "供应商名称"}
               readOnly={viewMode}
               hint="用于排程采购计划按供应商拆单打印；不设置则该食材不参与拆单"
             >
@@ -390,7 +409,7 @@ export function IngredientFormFields({
               optionalHint={false}
               error={errors.yieldRate}
               hint={
-                mode === "seasoning"
+                isTyped
                   ? "转化调料时默认读取，转化时可修改；不填则转化时手动填写"
                   : "转化净料时默认读取，转化时可修改；不填则转化时手动填写"
               }
@@ -432,7 +451,7 @@ export function IngredientFormFields({
           error={errors.l1Code || errors.l2Code}
         >
           <CategoryCascadeSelect
-            categories={filteredCategories}
+            categories={categories}
             l1Code={form.l1Code}
             l2Code={form.l2Code}
             l3Code={form.l3Code}
@@ -453,11 +472,11 @@ export function IngredientFormFields({
             disabled={viewMode}
           />
         </FormField>
-        <FormField label={aliasLabel} required={isSeasoning} error={errors.alias}>
+        <FormField label={aliasLabel} error={errors.alias}>
           <IngredientFieldInput
             value={form.alias}
             onChange={(e) => onChange("alias", e.target.value)}
-            placeholder={isSeasoning ? "如 海天金标生抽" : "如 五花肉"}
+            placeholder="如 五花肉"
             className="h-11 text-base px-4"
             disabled={viewMode}
           />

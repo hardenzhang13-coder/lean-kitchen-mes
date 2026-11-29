@@ -83,4 +83,25 @@ describe("调味品不再挂分类树", () => {
     expect(screen.getByText("食材分类")).toBeInTheDocument();
     expect(screen.queryByText("调料分类")).not.toBeInTheDocument();
   });
+
+  it("香料模式不出现分类字段，类型字段称呼为「香料分类」", async () => {
+    render(
+      <IngredientFormFields
+        form={baseForm}
+        onChange={jest.fn()}
+        errors={{}}
+        categories={categories}
+        units={units}
+        mode="spice"
+      />
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText("香料名称")).toBeInTheDocument();
+    expect(screen.queryByText("食材分类")).not.toBeInTheDocument();
+    expect(screen.getByText("香料分类")).toBeInTheDocument();
+    expect(screen.queryByText("调料分类")).not.toBeInTheDocument();
+  });
 });

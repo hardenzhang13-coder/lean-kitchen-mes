@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { INGREDIENT_KINDS } from "@/lib/shared/ingredient-type";
+
 // Zod 4 的 .partial() 会保留 .default()：带默认值的字段不能作为 update 基座，
 // 否则部分更新缺省时会被默认值覆盖（如 kind 缺省被填成 food，调味品被误判为食材）。
 // 默认值只放 create 侧，update 侧显式 optional。
@@ -9,9 +11,9 @@ const ingredientFields = {
   // 原材料类型（kind=seasoning/spice 时必填）：值来自类型字典对应域；
   // zod 只做形态校验，合法性由路由层查表（lib/server/ingredient-type-utils.ts）
   seasoningType: z.string().trim().min(1).max(20).nullish(),
-  // 二级分类：food 必填（路由层校验）；seasoning 可挂 domain=seasoning 分类，显式 null = 清空
+  // 二级分类：仅 food 使用（必填，路由层校验）；调味品/香料归类走类型字典，恒为 null
   l2Code: z.string().min(1).max(20).nullish(),
-  // 三级分类（可选，不做强限制；须为 l2Code 的子级；food 指食材域、seasoning 指调味品域）
+  // 三级分类（可选，不做强限制；须为 l2Code 的子级；仅 food 域）
   l3Code: z.string().min(1).max(20).nullish(),
   purchaseUnit: z.string().min(1).max(20).optional(),
   stockUnit: z.string().min(1).max(20).optional(),
@@ -26,13 +28,13 @@ const ingredientFields = {
   defaultSupplierId: z.number().int().positive().nullish(),
 };
 
-const kindField = z.enum(["food", "seasoning"]);
+const kindField = z.enum(INGREDIENT_KINDS);
 const seasonField = z.string().max(50);
 const storageField = z.string().max(50);
 
 export const createIngredientSchema = z.object({
   ...ingredientFields,
-  // 大类边界：food=食材（l2Code 必填，路由层校验）/ seasoning=调味品（可挂 domain=seasoning 分类，可空）
+  // 大类边界：food=食材（l2Code 必填，路由层校验）/ seasoning=调味品 / spice=香料（后两者归类走类型字典）
   kind: kindField.default("food"),
   season: seasonField.default("四季"),
   storage: storageField.default("常温"),
@@ -50,8 +52,8 @@ export const updateIngredientSchema = z
 export const ingredientQuerySchema = z.object({
   l1Code: z.string().optional(),
   l2Code: z.string().optional(),
-  // 模块边界：raw = 仅食材（排除调味品）；seasoning = 仅调味品；缺省返回全部（采购识别等跨体系场景）
-  kind: z.enum(["raw", "seasoning"]).optional(),
+  // 模块边界：raw = 仅食材（排除调味品/香料）；seasoning = 仅调味品；spice = 仅香料；缺省返回全部（采购识别等跨体系场景）
+  kind: z.enum(["raw", "seasoning", "spice"]).optional(),
   q: z.string().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),

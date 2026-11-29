@@ -5,6 +5,7 @@ import { success, badRequest } from "@/lib/server/api-response";
 import { checkDuplicateName } from "@/lib/server/duplicate-check";
 import { validateCategoryAssignment } from "@/lib/server/category-validate";
 import { validateTypeForUpdate } from "@/lib/server/ingredient-type-utils";
+import { ingredientKindLabel, typeDomainForKind } from "@/lib/shared/ingredient-type";
 import { updateIngredientSchema } from "@/lib/server/schemas/ingredient";
 import { validateBody } from "@/lib/server/validate";
 import { calcPricePerJin } from "@/lib/shared/spec-parser";
@@ -86,41 +87,52 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "食材不存在或已删除" }, { status: 404 });
     }
 
-    // 食材（food）必须挂二级分类；调味品（seasoning）可挂 domain=seasoning 分类，可空。
+    // 食材（food）必须挂二级分类；调味品/香料归类走类型字典，分类恒为 null。
     // 显式传 null 清空；kind 切换（域不同）时旧分类自动失效；二级变更时旧三级自动失效
     const finalKind = kind ?? existing.kind;
     const kindChanged = finalKind !== existing.kind;
     const finalL2Code =
-      l2Code !== undefined ? l2Code?.trim() || null : kindChanged ? null : existing.l2Code;
+      finalKind !== "food"
+        ? null
+        : l2Code !== undefined
+          ? l2Code?.trim() || null
+          : kindChanged
+            ? null
+            : existing.l2Code;
     const finalL3Code =
-      l3Code !== undefined
-        ? l3Code?.trim() || null
-        : kindChanged || finalL2Code !== existing.l2Code
-          ? null
-          : existing.l3Code;
-    // 调味品类型同理：仅 kind=seasoning 保留，切回食材时清空
-    const finalSeasoningType =
-      finalKind === "seasoning"
-        ? seasoningType !== undefined
-          ? (seasoningType ?? null)
-          : existing.seasoningType
-        : null;
-    // 类型查表校验（zod 只做形态校验，真源是类型字典；允许保持现值含存量停用值）
-    if (finalKind === "seasoning" && finalSeasoningType) {
-      const typeError = await validateTypeForUpdate("seasoning", finalSeasoningType, existing.seasoningType);
+      finalKind !== "food"
+        ? null
+        : l3Code !== undefined
+          ? l3Code?.trim() || null
+          : kindChanged || finalL2Code !== existing.l2Code
+            ? null
+            : existing.l3Code;
+    // 原材料类型同理：仅 kind=seasoning/spice 保留（域与 kind 同名），切回食材时清空
+    const typeDomain = typeDomainForKind(finalKind);
+    const finalSeasoningType = typeDomain
+      ? seasoningType !== undefined
+        ? (seasoningType ?? null)
+        : existing.seasoningType
+      : null;
+    // 类型查表校验（zod 只做形态校验，真源是类型字典；允许保持现值含存量停用值；
+    // kind 切换后旧值属另一域，不得按「保持现值」放行）
+    if (typeDomain && finalSeasoningType) {
+      const typeError = await validateTypeForUpdate(
+        typeDomain,
+        finalSeasoningType,
+        kindChanged ? null : existing.seasoningType
+      );
       if (typeError) return badRequest(typeError);
     }
     if (finalKind === "food" && !finalL2Code) {
       return badRequest("食材必须选择二级分类");
     }
-    // 分类归属校验：domain 须与 kind 一致，三级须为二级子级
-    const categoryCheck = await validateCategoryAssignment(
-      finalL2Code,
-      finalL3Code,
-      finalKind === "seasoning" ? "seasoning" : "food"
-    );
-    if (!categoryCheck.ok) {
-      return badRequest(categoryCheck.error ?? "分类不合法");
+    // 分类归属校验（仅食材域）：三级须为二级子级
+    if (finalKind === "food") {
+      const categoryCheck = await validateCategoryAssignment(finalL2Code, finalL3Code, "food");
+      if (!categoryCheck.ok) {
+        return badRequest(categoryCheck.error ?? "分类不合法");
+      }
     }
     const categoryChanged = finalL2Code !== existing.l2Code;
     const seasoningTypeChanged = finalSeasoningType !== existing.seasoningType;
@@ -160,7 +172,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
       // 分类是来源食材上的弱引用副本：改分类必须同事务级联净料，避免清单分组漂移。
       // 级联同时清空净料三级（旧三级是原二级子级，二级变更后不再成立，由用户在净料档案重选）。
-      // 仅食材域级联（净料表 l2Code 非空且属食材域）；调味品分类变更不影响净料。
+      // 仅食材域级联（净料表 l2Code 非空且属食材域）；调味品/香料无分类，不触发级联。
       let syncedNetCount = 0;
       if (categoryChanged && finalKind === "food" && finalL2Code != null) {
         const synced = await tx.netIngredient.updateMany({
@@ -170,7 +182,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         syncedNetCount = synced.count;
       }
 
-      // 调味品类型同理：产物类型继承来源调味品，改类型必须同事务级联未删除产物
+      // 原材料类型同理：产物类型继承来源，改类型必须同事务级联未删除产物
       let syncedProductCount = 0;
       if (seasoningTypeChanged && finalSeasoningType != null) {
         const synced = await tx.seasoningProduct.updateMany({
@@ -188,7 +200,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       entity: "Ingredient",
       entityId: row.id,
       description:
-        `更新食材: ${row.name}` +
+        `更新${ingredientKindLabel(row.kind)}: ${row.name}` +
         (syncedNetCount > 0 ? `；级联更新 ${syncedNetCount} 个净料分类` : "") +
         (syncedProductCount > 0 ? `；级联更新 ${syncedProductCount} 个调料产物类型` : ""),
     });

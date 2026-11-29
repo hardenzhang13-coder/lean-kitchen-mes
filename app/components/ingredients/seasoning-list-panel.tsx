@@ -25,6 +25,10 @@ import { useRecordCopy } from "@/lib/client/use-record-copy";
 import type { IngredientFormInitialData } from "@/app/components/ingredients/use-ingredient-form";
 import { toast } from "sonner";
 import { formatMoney } from "@/lib/shared/display-format";
+import {
+  getIngredientTypeDomainOption,
+  INGREDIENT_KIND_LABELS,
+} from "@/lib/shared/ingredient-type";
 
 type Ingredient = {
   id: number;
@@ -53,20 +57,26 @@ type Unit = {
 export interface SeasoningListPanelProps {
   units: Unit[];
   refreshToken: number;
+  /** 原料层域：seasoning=调味品 / spice=香料（同构镜像，差异仅文案与 kind 过滤） */
+  sourceKind?: "seasoning" | "spice";
   /** 转化出调料产物后回调（产物落在其他页签，由页面层刷新对应列表） */
   onTransformed?: () => void;
 }
 
 /**
- * 调味品原料层列表（「调味品」页签）：扁平清单。
- * 调味品不挂分类树——业务上调味品归类走「调料分类」（seasoningType）体系。
+ * 调味品/香料原料层列表（「调味品」「全部香料」页签）：扁平清单。
+ * 两者均不挂分类树——归类走各自类型字典（seasoningType）体系。
  * 行操作：查看 / 编辑 / 转化（生成调料产物档案）。
  */
 export function SeasoningListPanel({
   units,
   refreshToken,
+  sourceKind = "seasoning",
   onTransformed,
 }: SeasoningListPanelProps) {
+  const kindLabel = INGREDIENT_KIND_LABELS[sourceKind];
+  const typeFieldLabel =
+    getIngredientTypeDomainOption(sourceKind)?.fieldLabel ?? "分类";
   const [data, setData] = useState<Ingredient[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -89,7 +99,7 @@ export function SeasoningListPanel({
     setLoading(true);
     try {
       const params = new URLSearchParams({
-        kind: "seasoning",
+        kind: sourceKind,
         page: String(page),
         pageSize: String(pageSize),
       });
@@ -103,7 +113,7 @@ export function SeasoningListPanel({
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, search]);
+  }, [page, pageSize, search, sourceKind]);
 
   useEffect(() => {
     const timer = setTimeout(fetchData, 300);
@@ -144,31 +154,31 @@ export function SeasoningListPanel({
       pricePerJin: row.pricePerJin,
       defaultSupplierId: row.defaultSupplierId,
     }),
-    title: "复制调味品",
+    title: `复制${kindLabel}`,
     onCopySuccess: () => {
       setDetailOpen(false);
       fetchData();
     },
   });
 
-  // 「转化」来源行：取来源调味品的编号/名称/类型/采购规格/每斤单价
+  // 「转化」来源行：取来源档案的编号/名称/类型/采购规格/每斤单价
   const convertSourceRow = useMemo(
     () => data.find((row) => row.id === convertSourceId) ?? null,
     [data, convertSourceId]
   );
 
-  // 转化按类型归档：未设置类型的调味品先回档案补类型
+  // 转化按类型归档：未设置类型的档案先回补类型
   const openConvert = useCallback(
     (id: number) => {
       const row = data.find((item) => item.id === id);
       if (!row?.seasoningType) {
-        toast.error("请先在调味品档案中选择调料分类");
+        toast.error(`请先在${kindLabel}档案中选择${typeFieldLabel}`);
         return;
       }
       setConvertSourceId(id);
       setConvertDialogOpen(true);
     },
-    [data]
+    [data, kindLabel, typeFieldLabel]
   );
 
   return (
@@ -213,7 +223,7 @@ export function SeasoningListPanel({
                 cell: (row) => <CodeText>{row.code}</CodeText>,
               },
               {
-                header: "调味品名称",
+                header: `${kindLabel}名称`,
                 className: "w-[150px]",
                 cell: (row) => (
                   <span className="font-semibold text-primary">{row.name}</span>
@@ -225,7 +235,7 @@ export function SeasoningListPanel({
                 cell: (row) => row.alias || <EmptyValue />,
               },
               {
-                header: "调料分类",
+                header: typeFieldLabel,
                 className: "w-[96px]",
                 cell: (row) =>
                   row.seasoningType ? (
@@ -307,7 +317,7 @@ export function SeasoningListPanel({
             rowActions={(row) => (
               <>
                 <SkeuIconAction
-                  label={`查看调味品 ${row.name}`}
+                  label={`查看${kindLabel} ${row.name}`}
                   tip="查看"
                   icon={<Eye className="h-4 w-4" />}
                   onClick={(event) => {
@@ -316,7 +326,7 @@ export function SeasoningListPanel({
                   }}
                 />
                 <SkeuIconAction
-                  label={`编辑调味品 ${row.name}`}
+                  label={`编辑${kindLabel} ${row.name}`}
                   tip="编辑"
                   icon={<Pencil className="h-4 w-4" />}
                   onClick={(event) => {
@@ -342,7 +352,7 @@ export function SeasoningListPanel({
       <IngredientDetailSheet
         open={detailOpen}
         onOpenChange={setDetailOpen}
-        kind="seasoning"
+        kind={sourceKind}
         ingredientId={detailId}
         inlineEdit
         startInEditMode={detailEdit}
@@ -359,7 +369,7 @@ export function SeasoningListPanel({
       <IngredientFormDialog
         {...copyDialogProps}
         units={units}
-        mode="seasoning"
+        mode={sourceKind}
       />
 
       {convertSourceRow != null && (

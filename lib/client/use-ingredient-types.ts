@@ -44,16 +44,21 @@ async function fetchTypes(domain: IngredientTypeDomain): Promise<IngredientTypeL
 /**
  * 原材料类型字典数据源：调味品/香料表单的类型选项唯一来源。
  * 模块级 60s 缓存 + 并发去重；接口失败时 types 为 null，调用方降级展示。
+ * domain 传 null 时不发请求（食材表单无类型字段）。
  */
-export function useIngredientTypes(domain: IngredientTypeDomain): IngredientTypesState {
+export function useIngredientTypes(domain: IngredientTypeDomain | null): IngredientTypesState {
   // 不在 render 期读缓存（Date.now 纯度约束）；effect 内同步命中缓存立即返回
   const [state, setState] = useState<IngredientTypesState>({
     types: null,
-    loading: true,
+    loading: domain != null,
     error: false,
   });
 
   useEffect(() => {
+    if (domain == null) {
+      setState({ types: null, loading: false, error: false });
+      return;
+    }
     let alive = true;
     fetchTypes(domain).then((rows) => {
       if (!alive) return;

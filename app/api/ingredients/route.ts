@@ -9,6 +9,7 @@ import { logger } from "@/lib/server/logger";
 import { checkDuplicateName } from "@/lib/server/duplicate-check";
 import { validateCategoryAssignment } from "@/lib/server/category-validate";
 import { validateTypeForCreate } from "@/lib/server/ingredient-type-utils";
+import { ingredientKindLabel, typeDomainForKind } from "@/lib/shared/ingredient-type";
 import { calcPricePerJin } from "@/lib/shared/spec-parser";
 import { getJinFactors } from "@/lib/server/unit-factors";
 import { nextCode } from "@/lib/shared/code-gen";
@@ -32,9 +33,9 @@ export async function GET(req: NextRequest) {
       });
       categoryFilters.push({ l2Code: { in: children.map((c) => c.code) } });
     }
-    // 模块边界过滤：原料清单与调味品清单按 Ingredient.kind 划分
+    // 模块边界过滤：原料清单与调味品/香料清单按 Ingredient.kind 划分
     if (kind) {
-      categoryFilters.push({ kind: kind === "raw" ? "food" : "seasoning" });
+      categoryFilters.push({ kind: kind === "raw" ? "food" : kind });
     }
     if (categoryFilters.length > 0) {
       where.AND = categoryFilters;
@@ -94,28 +95,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "食材名称已存在" }, { status: 400 });
     }
 
-    // 食材（food）必须挂二级分类；调味品（seasoning）可挂 domain=seasoning 分类，可空
-    const finalL2Code = l2Code?.trim() || null;
-    const finalL3Code = l3Code?.trim() || null;
+    // 食材（food）必须挂二级分类；调味品/香料归类走类型字典，分类恒为 null
+    const finalL2Code = kind === "food" ? l2Code?.trim() || null : null;
+    const finalL3Code = kind === "food" ? l3Code?.trim() || null : null;
     if (kind === "food" && !finalL2Code) {
       return badRequest("食材必须选择二级分类");
     }
-    // 分类归属校验：domain 须与 kind 一致（食材分类与调味品分类相互独立），三级须为二级子级
-    const categoryCheck = await validateCategoryAssignment(
-      finalL2Code,
-      finalL3Code,
-      kind === "seasoning" ? "seasoning" : "food"
-    );
-    if (!categoryCheck.ok) {
-      return badRequest(categoryCheck.error ?? "分类不合法");
+    // 分类归属校验（仅食材域）：三级须为二级子级
+    if (kind === "food") {
+      const categoryCheck = await validateCategoryAssignment(finalL2Code, finalL3Code, "food");
+      if (!categoryCheck.ok) {
+        return badRequest(categoryCheck.error ?? "分类不合法");
+      }
     }
     // 类型查表校验（zod 只做形态校验，真源是类型字典；可空 = 未设置，转化时再拦截）
-    const finalSeasoningType = kind === "seasoning" ? seasoningType ?? null : null;
-    if (finalSeasoningType) {
-      const typeError = await validateTypeForCreate("seasoning", finalSeasoningType);
+    const typeDomain = typeDomainForKind(kind);
+    const finalSeasoningType = typeDomain ? seasoningType ?? null : null;
+    if (typeDomain && finalSeasoningType) {
+      const typeError = await validateTypeForCreate(typeDomain, finalSeasoningType);
       if (typeError) return badRequest(typeError);
     }
-    const prefix = kind === "seasoning" ? "SEA" : "ING";
+    const prefix = kind === "seasoning" ? "SEA" : kind === "spice" ? "SPI" : "ING";
 
     const last = await prisma.ingredient.findFirst({
       where: { code: { startsWith: `${prefix}-` } },
@@ -154,7 +154,7 @@ export async function POST(req: NextRequest) {
       action: "CREATE",
       entity: "Ingredient",
       entityId: row.id,
-      description: `创建食材: ${row.name}`,
+      description: `创建${ingredientKindLabel(row.kind)}: ${row.name}`,
     });
     return created(row);
   } catch (err) {

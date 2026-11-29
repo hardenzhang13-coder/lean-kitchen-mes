@@ -55,9 +55,22 @@ type UseIngredientFormOptions = {
   initialData?: IngredientFormInitialData | null;
   categories: CategoryL1[];
   units: Unit[];
-  mode: "ingredient" | "seasoning" | "auto";
+  mode: "ingredient" | "seasoning" | "spice" | "auto";
   /** 保存成功回调：continued = true 表示走「保存并继续添加」，弹窗保持打开 */
   onSaved: (data: SavedIngredientRecord, continued: boolean) => void;
+};
+
+/** 表单 mode → Ingredient.kind：seasoning/spice 各自独立域，其余归食材 */
+function kindForMode(mode: UseIngredientFormOptions["mode"]): "food" | "seasoning" | "spice" {
+  return mode === "seasoning" ? "seasoning" : mode === "spice" ? "spice" : "food";
+}
+
+/** mode 中文标签（校验文案用） */
+const MODE_LABELS: Record<string, string> = {
+  ingredient: "食材",
+  seasoning: "调味品",
+  spice: "香料",
+  auto: "食材",
 };
 
 function findParentL1(categories: CategoryL1[], l2Code?: string) {
@@ -73,7 +86,7 @@ function buildForm(
   mode: UseIngredientFormOptions["mode"]
 ): IngredientFormData {
   const parentL1 = findParentL1(categories, initialData?.l2Code);
-  const isCreate = !initialData?.id && mode !== "seasoning";
+  const isCreate = !initialData?.id && mode !== "seasoning" && mode !== "spice";
 
   return {
     name: initialData?.name || "",
@@ -127,16 +140,16 @@ function validateIngredientForm(
   mode: UseIngredientFormOptions["mode"]
 ): RecordFormErrors {
   const next: RecordFormErrors = {};
-  // 调味品独立体系不挂食材分类：跳过分类必填
-  const isSeasoning = mode === "seasoning";
+  // 调味品/香料独立体系不挂食材分类：跳过分类必填
+  const isTyped = mode === "seasoning" || mode === "spice";
 
   if (!form.name.trim()) next.name = "名称不能为空";
-  if (!isSeasoning) {
+  if (!isTyped) {
     if (!form.l1Code) next.l1Code = "请选择一级分类";
     if (!form.l2Code) next.l2Code = "请选择二级分类";
   }
-  if (isSeasoning && !form.alias.trim()) {
-    next.alias = "调料必须填写商品名称";
+  if (isTyped && !form.alias.trim()) {
+    next.alias = `${MODE_LABELS[mode]}必须填写商品名称`;
   }
   if (!form.purchaseSpec.trim()) {
     next.purchaseSpec = "采购规格不能为空";
@@ -247,7 +260,7 @@ export function useIngredientForm({
     }
 
     if (nameExists) {
-      toast.error("食材名称已存在");
+      toast.error(`${MODE_LABELS[mode]}名称已存在`);
       return false;
     }
 
@@ -260,18 +273,19 @@ export function useIngredientForm({
         : null;
       const purchaseSpec =
         form.purchaseSpec.trim() || getDefaultSpec(form.stockUnit);
-      const isSeasoning = mode === "seasoning";
+      const kind = kindForMode(mode);
+      const isTyped = kind !== "food";
       const payload = {
         name: form.name.trim(),
         // 更新时传空字符串才能清空已有品牌；API 会把空字符串落为 null
         alias: form.alias.trim(),
-        // 大类边界：食材必须带二级分类（food 域）、三级可选；调味品不挂分类树
-        // （归类走「调料分类」体系），恒提交 null
-        kind: isSeasoning ? ("seasoning" as const) : ("food" as const),
-        l2Code: isSeasoning ? null : form.l2Code || null,
-        l3Code: isSeasoning ? null : form.l3Code || null,
-        // 调味品类型：产物按此归档；食材恒为 null
-        seasoningType: isSeasoning ? form.seasoningType || null : null,
+        // 大类边界：食材必须带二级分类（food 域）、三级可选；调味品/香料不挂分类树
+        // （归类走各自类型字典），恒提交 null
+        kind,
+        l2Code: isTyped ? null : form.l2Code || null,
+        l3Code: isTyped ? null : form.l3Code || null,
+        // 原材料类型：产物按此归档；食材恒为 null
+        seasoningType: isTyped ? form.seasoningType || null : null,
         purchaseSpec,
         purchaseUnit: form.purchaseUnit,
         stockUnit: form.stockUnit,

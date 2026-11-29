@@ -26,18 +26,17 @@ import {
   formatPageSummary,
 } from "@/lib/client/use-pagination";
 import { formatMoney, formatPercent } from "@/lib/shared/display-format";
-import type { SeasoningProductType } from "@/lib/shared/seasoning-product";
 import { toast } from "sonner";
 
 export interface SeasoningProductListPanelProps {
-  /** 产物类型过滤：单品调料/复合调料/成品酱料（Tab 固定） */
-  productType: SeasoningProductType;
+  /** 产物类型过滤：值来自类型字典（调味品/香料域同名归档，Tab 固定） */
+  productType: string;
   refreshToken: number;
 }
 
 /**
- * 调料产物列表面板：按产物类型（单品/复合/成品）展示 SeasoningProduct，
- * 数据源 /api/seasoning-products?productType=。产物只能由调味品「转化」生成，
+ * 调料产物列表面板：按产物类型展示 SeasoningProduct（调味品与香料产物同表归档），
+ * 数据源 /api/seasoning-products?productType=。产物只能由原材料「转化」生成，
  * 本面板不提供新增入口，仅支持编辑、删除。
  */
 export function SeasoningProductListPanel({

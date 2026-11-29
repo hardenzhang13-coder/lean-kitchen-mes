@@ -13,7 +13,9 @@ import { FormDialog } from "@/app/components/ui/form-dialog";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import {
   CategoryL1,
+  INGREDIENT_MODE_LABELS,
   IngredientFormFields,
+  IngredientFormMode,
   Unit,
 } from "@/app/components/ingredients/ingredient-form-fields";
 import {
@@ -28,10 +30,10 @@ interface IngredientFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialData?: IngredientFormInitialData;
-  /** 食材分类树；调味品模式不挂分类，可不传 */
+  /** 食材分类树；调味品/香料模式不挂分类，可不传 */
   categories?: CategoryL1[];
   units: Unit[];
-  mode?: "ingredient" | "seasoning" | "auto";
+  mode?: IngredientFormMode;
   /** 查看模式：字段全部只读，仅提供关闭按钮 */
   view?: boolean;
   /** 是否提供「保存并继续添加」（新建态批量录入食材） */
@@ -91,10 +93,10 @@ export function IngredientFormDialog({
           <DialogTitle className="text-lg">
             {title ??
               (view
-                ? `查看${mode === "seasoning" ? "调味品" : "食材"}`
+                ? `查看${INGREDIENT_MODE_LABELS[mode]}`
                 : initialData?.id
-                  ? `编辑${mode === "seasoning" ? "调味品" : "食材"}`
-                  : `新增${mode === "seasoning" ? "调味品" : "食材"}`)}
+                  ? `编辑${INGREDIENT_MODE_LABELS[mode]}`
+                  : `新增${INGREDIENT_MODE_LABELS[mode]}`)}
           </DialogTitle>
         </DialogHeader>
 
