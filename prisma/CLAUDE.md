@@ -32,19 +32,19 @@ Ingredient（原料，kind=food）
                  └── DishNetDetail（主料/辅料/小料，role 区分 main/support/minor；
                      2026-11-28 小料并入净料，dish_minor_details 表已删除，迁移 20261128120000）
 
-Ingredient（调味品，kind=seasoning，2026-11-25 升级：独立原材料层，不挂食材一二级分类；2026-11-28 起可挂调味品域分类（domain=seasoning 的 L2/L3，复用 l2_code/l3_code 列，可空）；seasoning_type 归档单品调料/复合调料/成品酱料）
+Ingredient（原材料层，kind 三分：food=食材 / seasoning=调味品 / spice=香料（2026-11-29 新增）；调味品与香料均不挂分类树（l2/l3 强制置 null），归类走类型字典——seasoning_type 落 ingredient_type_dicts 对应域的类型名（域与 kind 同名），建档必填）
    │
    └── SeasoningProduct（调料产物，物理表 standard_seasonings；StandardSeasoning 已改名）
           │
-          ├── productType：单品调料 / 复合调料 / 成品酱料（三种同构产物，只是叫法，无配方；继承来源调味品的 seasoning_type 快照，改类型级联）
-          ├── 纯转化口径（2026-11-25 收敛）：只能由调味品「转化」生成，无独立新增入口、无外购建档
-          ├── sourceIngredientId + yieldRate（出成率 %）：来源必为 kind=seasoning 且已设类型的调味品
+          ├── productType：继承来源档案的 seasoning_type 快照（改类型级联）；调味品域 = 单品调料 / 复合调料 / 成品酱料，香料域 = 东方香料 / 西方香料（均为字典初始值，可在设置页管理）；同表同构，无配方
+          ├── 纯转化口径（2026-11-25 收敛）：只能由调味品/香料「转化」生成，无独立新增入口、无外购建档
+          ├── sourceIngredientId + yieldRate（出成率 %）：来源必为 kind∈{seasoning,spice} 且已设类型的档案（2026-11-29 放宽，迁移内无 schema 变更）
           ├── packageSpec：封装规格（g）；无份量字段
-          ├── 价格体系（纯计算，见 lib/shared/seasoning-spec.ts）：单价 = 来源调味品每斤单价 ÷ 出成率；
+          ├── 价格体系（纯计算，见 lib/shared/seasoning-spec.ts）：单价 = 来源档案每斤单价 ÷ 出成率；
           │   成本价 = 单价 + 封装加工费；出库价 = 成本价 ÷ (1 − 毛利率/100)；
           │   标准规格价(元/份) = 出库价 × 封装规格 ÷ 500
           └── DishSeasoningDetail（调料）
-                 ├── spec_id：指向 SeasoningProduct（新口径行，source_id 置 0 哨兵）
+                 ├── spec_id：指向 SeasoningProduct（新口径行，source_id 置 0 哨兵）；香料产物同表同链路，BOM 选料不按域过滤
                  └── source_id + spec_id 空：存量旧口径行（直引调味品原料），只读保留
 
 SauceIngredient / SauceRecipeDetail / DishSauceDetail（酱料配方机制，业务剥离）：
@@ -59,12 +59,22 @@ SauceIngredient / SauceRecipeDetail / DishSauceDetail（酱料配方机制，业
 | `IngredientCategoryL2` | 二级分类，编号约定 `L1前缀-后缀`（如 `VEG-LEF`）；`parentCode` 外键关联 L1.code（级联删除）；`isActive` 同 L1 |
 | `IngredientCategoryL3` | 三级分类（2026-11-28，迁移 20261128140000），编号约定 `L2前缀-后缀`；`parentCode` 外键关联 L2.code（级联删除）；**可选层不做强限制** |
 
-- 三张分类表均带 `domain` 列（`food` / `seasoning`，2026-11-28）：食材分类与调味品分类共用三表、code 命名空间共享（调味品用 SEA 前缀系列）；L2/L3 创建强制继承父级 domain。
-- ⚠️ **SEA 前缀已跨域占用（2026-11-28 记录，待处理）**：生产库 food 域已存在 `SEA-CPL` 头足类 / `SEA-CRB` 蟹类 / `SEA-SWF` 海水鱼（domain=food），调味品域用 `SEA` / `SEA-SPC` / `SEA-SAU` / `SEA-OIL`（domain=seasoning）。code 全局唯一故当前无重名，但同一前缀在两域含义不同，后续新建 SEA-xxx 有撞名风险。待决：seasoning 域改前缀（SPICE-/SEASON-），或立约束「food 域不得再使用 SEA 前缀」。
+- 三张分类表均带 `domain` 列（`food` / `seasoning`，2026-11-28）：分类体系当前只有食材域在用；L2/L3 创建强制继承父级 domain。
+- ✅ **SEA 前缀跨域撞语义（2026-11-28 记录，2026-11-29 已解决）**：调味品域分类树（SEA / SEA-SPC / SEA-SAU / SEA-OIL，无业务引用）已随迁移 20261129120000 整树删除——「类型就是分类」，调味品/香料归类改走 `ingredient_type_dicts` 单层类型字典，不再占用分类 code 命名空间。food 域的 `SEA-CPL` / `SEA-CRB` / `SEA-SWF` 保留。
 - ⚠️ **seed 的食材分类基线已与生产分叉（2026-11-28 记录，待处理）**：`prisma/seed.ts` 仍是老口径（VEG 蔬菜 / MEA 畜肉 / BEA 豆制品…），生产早已重构（VEG 蔬菜水果 / MEA 包装与包材 / BEA 饮品与零食…）。因 `createMany skipDuplicates` 不覆盖既有行，当前无害；但 seed 已失去字典基线意义，且有「分类被删后又被 seed 建回」的风险。待决：按生产真实体系更新该段，或清空 seed 的食材分类段落。
 - 业务表中的 `l2Code` / `l3Code` 均为**字符串引用（非外键）**：删除/改编号分类前必须经 `lib/server/category-references.ts` 引用检查（L2/L1 删除会汇总其下三级子级引用），被引用时禁止并引导停用。
-- 归属校验唯一真源 `lib/server/category-validate.ts` 的 `validateCategoryAssignment(l2Code, l3Code, domain)`：三级非空必须有二级、分类存在且 domain 匹配、三级须为所选二级子级；食材按 food 域、调味品按 seasoning 域校验。
+- 归属校验唯一真源 `lib/server/category-validate.ts` 的 `validateCategoryAssignment(l2Code, l3Code, domain)`：三级非空必须有二级、分类存在且 domain 匹配、三级须为所选二级子级。原料路由仅对 `kind=food` 调校验；`kind !== "food"` 的 l2/l3 服务端强制置 null（2026-11-29）。
 - 设置页查全量传 `?includeInactive=1`，业务端默认只返回启用中的分类；分类树按 `?domain=` 过滤（默认 food）。
+
+### 原材料类型字典
+
+| 模型 | 说明 |
+|------|------|
+| `IngredientTypeDict` | 原材料类型字典（2026-11-29，迁移 20261129120000）。「类型就是分类」：调味品分类与香料分类均为单层字典，`domain` 与 `Ingredient.kind` 同名（seasoning / spice）；`name` **全表唯一且即落库值**（`Ingredient.seasoning_type` / `SeasoningProduct.product_type` 存的就是该字符串，改名由 API 事务级联两表）；`sortOrder` 展示顺序；seed 仅空表初始化五条（单品调料/复合调料/成品酱料/东方香料/西方香料） |
+
+- 写校验真源 `lib/server/ingredient-type-utils.ts`：`validateTypeForCreate`（必须命中启用行）/ `validateTypeForUpdate`（放行现值）；kind 切换时不放行旧值（current 传 null）。客户端选项 `lib/client/use-ingredient-types.ts`（60s 缓存）。
+- 管理入口：设置 › 原料分类 三页签（食材分类树 / 调味品分类 / 香料分类）；API `/api/ingredient-types`，被引用（档案或产物）禁止删除、可停用。
+- 产物转化校验：来源档案类型必须命中**启用**字典行（停用类型不再产生新产物）。
 
 ### 包装字典
 

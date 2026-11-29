@@ -3,6 +3,31 @@
 > 按日期记录核心推进过程，包括技术决策、问题解决、功能交付。
 
 
+## 2026-11-29 — 香料模块 + 三域分类管理（「类型就是分类」）
+
+浩哥拍板两件事，七批串行落地（每批独立过 verify）：
+
+### 核心口径
+- **类型就是分类**：调味品的分类 = seasoningType 三值；香料新增香料分类。两者做成可管理单层字典 `IngredientTypeDict`（domain 与 kind 同名、name 全表唯一即落库值），设置 › 原料分类三页签统一管理（食材树 / 调味品分类 / 香料分类），改名事务级联档案与产物，被引用禁止删除。
+- 香料**完整镜像调味品**：档案（kind=spice，SPI 前缀）→ 转化产物（并入同一 `SeasoningProduct` 表，BOM 不新增行类型）→ 菜品 BOM 按克计价。采购/AI 识别本次不做（后续完整迭代）。
+- 调味品域 SEA 分类树（11-28 建错方向，无业务引用）随迁移 20261129120000 整树删除，同时解决「SEA 前缀跨域撞语义」待办。
+
+### 批次与提交
+1. 批1 schema+迁移+seed+L1 domain bugfix：be91181 + 15e2ca4
+2. 批2 字典 API（/api/ingredient-types）+ 校验工具（ingredient-type-utils，create 严格/update 放行现值）+ use-ingredient-types hook + SeasoningTypeTag 值即标签化：f8e1a06
+3. 批3 设置页三子模块（PageTabs + TypeDictPanel）：61c374e
+4. 批4 香料档案 kind=spice 全链路（zod 三值、SPI 前缀、kind≠food 分类强制置 null、表单三件套 mode=spice、/ingredients/spice 页动态页签）：47c14d0
+5. 批5 转化来源放宽 kind∈{seasoning,spice}（转化须命中启用字典行）：9c0988e
+6. 批6 首页动态化（spice 节点启用；ingredient-summary 返回动态结构，产物按来源 kind 归域、字典 sortOrder 排序、字典外存量类型附后）：52deecf
+7. 批7 文档同步（CLAUDE.md / prisma/CLAUDE.md / memory-bank / 交互基线 §6.2.4）
+
+### 门禁与遗留
+- 各批均过 verify（批6 时 90 suites / 487 tests）；批1 过 migrate diff 空迁移。
+- kind 切换守卫：PUT 时 kindChanged 则 current 传 null，跨域旧类型不能按「保持现值」放行。
+- **浏览器回归待办**：香料建档 → 转化 → 产物页签 → BOM 选料 → 首页节点；/ui-kit SeasoningTypeTag 新类型补样。
+- **部署前三件套待办**：批1 含 DELETE 分类行的破坏性迁移，部署前须生产只读盘点（三表 domain 分布 + ingredients 引用计数 + 产物孤儿行数）留档；未 push，上线由浩哥定。
+
+
 ## 2026-11-28 — 原料库分类体系统一升级（去小料 + 三级分类 + 原料分类双域）
 
 浩哥拍板三件事，按三线严格串行落地（每线 = 一次迁移 + 语义提交组 + 完整门禁）：

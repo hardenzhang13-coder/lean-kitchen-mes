@@ -59,25 +59,27 @@ memory-bank/          # 项目长期记忆（产品 / 数据 / 路由 / 进度�
 
 ### 领域模型（全局视角）
 
-系统核心为**三层食材体系**（食材侧）与**两层调味品体系**，驱动成本计算与采购；其下游是「排程 → 生产计划 → 净菜库存」闭环：
+系统核心为**三层食材体系**（食材侧）与**原材料层 → 调料产物**双链路（调味品 / 香料），驱动成本计算与采购；其下游是「排程 → 生产计划 → 净菜库存」闭环：
 
 ```
 原料（Ingredient, kind=food） → 净料（NetIngredient） → 菜品（Dish）
                                     ↑                      ↑
                                出成率（yieldRate）      BOM 明细
 
-调味品（Ingredient, kind=seasoning） → 调料产物（SeasoningProduct）
-       ↑                                  ↑
-  seasoningType 类型归档        转化（出成率+封装规格）    菜品 BOM 按克选用
+调味品（Ingredient, kind=seasoning） ─┐
+                                      ├→ 调料产物（SeasoningProduct）
+香料（Ingredient, kind=spice）       ─┘        ↑
+       ↑                                       │
+  seasoningType 类型字典归档        转化（出成率+封装规格）    菜品 BOM 按克选用
 ```
 
-- **原料（Ingredient）**：从供应商处采购的原始货物（如整只鸡）。`kind` 区分食材（food）与调味品（seasoning）——调味品是独立原材料层，**不挂分类树**（2026-11-28 拍板：业务上调味品归类走「调料分类」体系，表单/清单/详情均无分类字段，保存恒提交 null），采购与 AI 识别走这层；调味品的 `seasoningType`（单品调料/复合调料/成品酱料）在建档时选择，是产物归档的唯一类型来源
+- **原料（Ingredient）**：从供应商处采购的原始货物（如整只鸡）。`kind` 三分：食材（food）/ 调味品（seasoning）/ **香料（spice，2026-11-29 新增，完整镜像调味品模块）**——调味品与香料均为独立原材料层，**不挂分类树**（服务端对 `kind !== "food"` 强制 l2/l3 置 null），归类走各自的类型字典；`seasoningType` 建档时必选，值来自 `ingredient_type_dicts` 对应域（域与 kind 同名），是产物归档的唯一类型来源。编号前缀：食材 ING / 调味品 SEA / 香料 SPI
 - **净料（NetIngredient）**：经过初加工/预处理的食材，带有 `yieldRate`（如去骨鸡肉出成率 65%）。**小料已并入净料**（2026-11-28，无独立实体/清单；MIN 一级分类已删除），同样由原料转化而来
-- **分类体系（2026-11-28 升级）**：三级分类——`IngredientCategoryL1/L2/L3` 三表带 `domain` 列（food/seasoning），code 命名空间共享；食材一二级必填、三级可选（不做强限制）；设置页「食材分类」只管理食材域，调味品分类树（SEA 系列）数据保留但**管理入口已隐藏**（基本不变，业务归类走调料分类）；归属校验唯一真源 `lib/server/category-validate.ts`
+- **分类体系**：食材 = 三级分类（`IngredientCategoryL1/L2/L3`，一二级必填、三级可选），设置页「食材分类」管理；**「类型就是分类」（2026-11-29）**：调味品分类与香料分类 = 单层类型字典 `IngredientTypeDict`（`domain` 与 kind 同名、`name` 全表唯一即落库值），设置页「原料分类」三页签统一管理，改名事务级联档案与产物，被引用禁止删除；归属校验唯一真源 `lib/server/category-validate.ts`（仅食材域使用），类型写校验 `lib/server/ingredient-type-utils.ts`
 - **净料价格体系**（唯一真源 `lib/server/net-ingredient-utils.ts` 的 `deriveNetIngredientPrices()`）：净料单价 = 原料每斤单价 ÷ (出成率/100) → 成本价 = 净料单价 + 封装加工费 → 出库价 = 成本价 ÷ (1 − 毛利率/100) → 标准规格价（元/份）= 出库价 × 封装规格 ÷ 500。净料单价**强制由来源原料实时价格派生**，服务端忽略客户端传入的 `unitPrice`
 - **`package_spec`（封装规格，单位 g）** 是「按份」换算的物理基准（一个标准包装装多少克）。缺失会导致：完成生产抛错整单回滚、出库金额算成 0、标签张数为 0、标准规格价显示「—」。补齐方案见 `docs/production-data-package-spec-plan.md`
 - **净料 BOM 用量 = 档案封装规格**：`DishNetDetail.amountG` 只是缓存，唯一真源是 `NetIngredient.packageSpec`。修改净料规格时，服务端在同一事务内同步 BOM 用量、重算菜品成本，并自动重建待生效/进行中的排程切配、采购计划与生产计划快照；已完成单据、出库单、库存流水保持历史快照。
-- **调料产物（SeasoningProduct，物理表 `standard_seasonings`；UI 文案统一「调料」，不用「产物」）**（2026-11-25 升级）：单品调料 / 复合调料 / 成品酱料三种**同构**产物（只是叫法，无配方），**只能由调味品「转化」生成**（出成率 + 封装规格），产物类型继承来源调味品的 `seasoningType`（快照，改调味品类型会级联）。价格链路唯一真源 `lib/shared/seasoning-spec.ts` 的 `deriveSeasoningProductPrices()`：单价 = 调味品每斤单价 ÷ (出成率/100)，其后与净料完全同构（成本价 → 出库价 → 标准规格价）。**菜品 BOM 选产物、按克计价**（行成本 = 产物出库价 × g ÷ 500）；存量直引原料的 `sourceId` 旧口径行只读保留。酱料配方机制（SauceIngredient 自制 + SauceRecipeDetail）业务剥离：写 API 冻结、页面下线，模型与历史数据只读
+- **调料产物（SeasoningProduct，物理表 `standard_seasonings`；UI 文案统一「调料」，不用「产物」）**（2026-11-25 升级，2026-11-29 并入香料产物）：**同构产物**（只是叫法，无配方）——调味品域（单品调料 / 复合调料 / 成品酱料）与香料域（东方香料 / 西方香料，均为字典初始值）同表同链路，**只能由调味品/香料「转化」生成**（出成率 + 封装规格），产物类型继承来源档案的 `seasoningType`（快照，改来源类型会级联；来源类型须命中启用字典行）。价格链路唯一真源 `lib/shared/seasoning-spec.ts` 的 `deriveSeasoningProductPrices()`：单价 = 来源每斤单价 ÷ (出成率/100)，其后与净料完全同构（成本价 → 出库价 → 标准规格价）。**菜品 BOM 选产物、按克计价**（行成本 = 产物出库价 × g ÷ 500，选料不按域过滤，香料产物自动进调料组）；存量直引原料的 `sourceId` 旧口径行只读保留。酱料配方机制（SauceIngredient 自制 + SauceRecipeDetail）业务剥离：写 API 冻结、页面下线，模型与历史数据只读
 - **菜品（Dish）**：由净料（主料/辅料/小料，`DishNetDetail.role` 区分 main/support/minor——小料仅是 BOM 角色标签，无独立实体）、调料产物（DishSeasoningDetail，specId 指向 SeasoningProduct）、酱料（SauceIngredients，存量只读）及 `DishProcess` 工序组成
 
 **排程 → 生产计划 → 净菜库存** 是当前业务主链路：

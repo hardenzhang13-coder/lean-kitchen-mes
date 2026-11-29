@@ -302,6 +302,9 @@ function MaterialKit() {
           <SeasoningTypeTag type="单品调料" />
           <SeasoningTypeTag type="复合调料" />
           <SeasoningTypeTag type="成品酱料" />
+          <SeasoningTypeTag type="东方香料" />
+          <SeasoningTypeTag type="西方香料" />
+          <SeasoningTypeTag type="自定义类型" />
         </div>
       </section>
 

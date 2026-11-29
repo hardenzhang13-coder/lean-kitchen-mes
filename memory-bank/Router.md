@@ -43,7 +43,8 @@
 │   ├── /ingredients/net           净料清单
 │   ├── /ingredients/net/[id]/labels    净料标签打印
 │   ├── /ingredients/food           食材清单（食材/净料两 Tab，标题「食材库」；小料已并入净料）
-│   └── /ingredients/seasoning     调味品（四 Tab：调味品/单品调料/复合调料/成品酱料）
+│   ├── /ingredients/seasoning     调味品（页签：调味品 + 类型字典动态产物页签）
+│   ├── /ingredients/spice         香料（2026-11-29 新增，镜像调味品：香料 + 动态产物页签）
 │                                  （/ingredients/sauce 酱料清单已于 2026-11-25 随酱料机制业务剥离下线）
 │
 ├── /purchases                     采购管理（试运行期间锁定）
@@ -55,7 +56,7 @@
 │
 ├── /settings                      系统设置
 │   ├── /settings                  设置总览（固定四列）
-│   ├── /settings/classes          食材分类（一级 + 二级）
+│   ├── /settings/classes          原料分类（三页签：食材分类树 / 调味品分类 / 香料分类，后两者为类型字典）
 │   ├── /settings/categories       菜品类别
 │   ├── /settings/net-packagings   净菜包装
 │   ├── /settings/units            单位
@@ -256,17 +257,18 @@
 ### 3.5 食材库 `/ingredients`
 
 #### 总览 `/ingredients`
-流向看板：食材、调味品两类节点流向菜品库（2026-11-25 起调味品节点挂三产物节点：单品调料/复合调料/成品酱料 → 菜品库；香料为占位节点，净料撤下首页、清单页保留）；统一计价规则面板。**「酱料」节点与页面已随酱料机制业务剥离移除**（模型/历史数据只读保留）。
+流向看板：食材、调味品、香料三类节点流向菜品库（2026-11-29 香料节点启用 → `/ingredients/spice`；调味品/香料卡片明细指标由类型字典动态驱动：基础档案计数 + 各类型产物计数，产物按来源 kind 归域）；统一计价规则面板。**「酱料」节点与页面已随酱料机制业务剥离移除**（模型/历史数据只读保留）。
 
 #### 清单页
-`/ingredients/food`（食材清单两 Tab：食材清单/净料）| `/ingredients/seasoning`（调味品四 Tab）
+`/ingredients/food`（食材清单两 Tab：食材清单/净料）| `/ingredients/seasoning`（调味品）| `/ingredients/spice`（香料，2026-11-29 新增）
 
 | 清单 | 突出字段 | 操作顺序 |
 |---|---|---|
 | 食材 | 名称、每斤单价 | 编辑（默认动作按钮）→ 转化（转净料，主操作最右）；入库单位隐藏 |
 | 净料 | 名称、标准规格价 | 编辑 → 删除 |
 | 调味品 | 名称、每斤单价 | 查看 → 编辑 → 转化（转调料，主操作最右） |
-| 调料 | 名称、标准规格价（列对照净料清单：来源调味品/包装规格/出成率/调料单价/毛利率） | 编辑 → 删除 |
+| 香料 | 名称、每斤单价（同调味品列结构，「香料分类」胶囊列） | 查看 → 编辑 → 转化 |
+| 调料 | 名称、标准规格价（列对照净料清单：来源/包装规格/出成率/调料单价/毛利率） | 编辑 → 删除 |
 
 通用交互（按交互视觉基线 v1）：
 - 表头统一加粗，字段单行完整显示，不使用省略号截断
@@ -275,12 +277,17 @@
 - 操作列直接展示当前行可执行的全部业务动作图标，不折叠进「更多」菜单
 
 #### 调味品 `/ingredients/seasoning`（2026-11-25 调味品模块整体升级）
-- 四 Tab 换源：**调味品** = `/api/ingredients?kind=seasoning`（原料层扁平列表，「调料分类」列在商品名称后）；**单品调料 / 复合调料 / 成品酱料** = `/api/seasoning-products?productType=`（调料层，只读列表 + 编辑/删除，**无新增入口**；列表无类型标签、无出库价，列顺序对照净料清单）
-- 调味品不挂食材分类体系：`ingredients.kind` 是边界唯一真源（迁移 `20261125110000`），SEA 分类树已移除；调料分类落 `ingredients.seasoning_type`（迁移 `20261125173000`），新增/编辑调味品时选择
-- 「转化」= 创建**调料**（模型 `SeasoningProduct`，物理表 `standard_seasonings`；UI 文案统一「调料」，不用「产物」）：来源调味品 + 出成率 + 封装规格（默认 500g）；调料分类继承来源调味品的 `seasoning_type`（未设分类的调味品先回档案补分类才能转化）；改调料分类会同事务级联未删除调料；编辑/删除走调料 Tab 或「查看调料」抽屉（`SeasoningProductListSheet`）
+- 页签换源：**调味品** = `/api/ingredients?kind=seasoning`（原料层扁平列表，「调料分类」列在商品名称后）；**产物页签（单品调料 / 复合调料 / 成品酱料，2026-11-29 起由类型字典动态生成）** = `/api/seasoning-products?productType=`（调料层，只读列表 + 编辑/删除，**无新增入口**；列表无类型标签、无出库价，列顺序对照净料清单）；失效 tab 参数兜底回「全部」
+- 调味品不挂食材分类体系：`ingredients.kind` 是边界唯一真源（迁移 `20261125110000`）；调料分类落 `ingredients.seasoning_type`，值来自类型字典 `ingredient_type_dicts`（2026-11-29 起可管理，设置 › 原料分类）
+- 「转化」= 创建**调料**（模型 `SeasoningProduct`，物理表 `standard_seasonings`；UI 文案统一「调料」，不用「产物」）：来源调味品 + 出成率 + 封装规格（默认 500g）；调料分类继承来源的 `seasoning_type`（未设分类的档案先回补才能转化，且须命中启用字典行）；改分类会同事务级联未删除调料；编辑/删除走调料 Tab 或「查看调料」抽屉（`SeasoningProductListSheet`）
 - 调味品详情抽屉底部功能区：左侧「删除」，中间「复制 / 编辑」（与基线 §6.2.4 一致）
 - 行操作：编辑、删除（被菜品引用时拒绝删除）
 - 菜品 BOM **选调料、按克计价**（行成本 = 调料出库价 × g ÷ 500）；存量直引调味品的旧口径行只读保留
+
+#### 香料 `/ingredients/spice`（2026-11-29 新增，完整镜像调味品模块）
+- 页签：「全部香料」= `/api/ingredients?kind=spice` + 香料域类型字典动态产物页签（初始：东方香料 / 西方香料）
+- 建档：编号前缀 `SPI-`；「香料分类」必选（类型字典 spice 域）；不挂分类树（服务端强制 l2/l3 置 null）；表单/清单/详情组件与调味品共用（`SeasoningListPanel sourceKind="spice"`、表单 `mode="spice"`）
+- 转化产物与调味品**同表同链路**（`SeasoningProduct`，SP 编号沿用），BOM 选料不按域过滤，香料产物自动进菜品 BOM 调料组
 
 #### 原料详情 `/ingredients/raw/[id]`
 #### 净料标签 `/ingredients/net/[id]/labels`
@@ -336,12 +343,25 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/seasoning-products` | 调料产物列表（分页；`q` 只搜名称；支持 `productType` / `sourceIngredientId` 过滤；每行附派生价格） |
-| POST | `/api/seasoning-products` | 新建产物（纯转化口径：来源须 `kind=seasoning` 且已设 `seasoning_type`，产物类型继承来源；出成率 0.01-500；单价服务端派生忽略客户端传入；编号 `SP-xxxx`） |
+| POST | `/api/seasoning-products` | 新建产物（纯转化口径：来源须 `kind∈{seasoning,spice}`（2026-11-29 放宽）且已设类型、类型命中启用字典行，产物类型继承来源；出成率 0.01-500；单价服务端派生忽略客户端传入；编号 `SP-xxxx`） |
 | GET | `/api/seasoning-products/[id]` | 产物详情（含派生价格） |
 | PUT | `/api/seasoning-products/[id]` | 更新；封装规格/出成率/加工费/毛利率变化时联动 BOM 行、重算菜品成本并重建未完成的排程与生产计划（有执行进度返回 409）；换来源时类型跟随新来源 |
 | DELETE | `/api/seasoning-products/[id]` | 软删除；被菜品 BOM 引用时拒绝 |
 
 **权限**：已登记到 `lib/shared/access-control.ts` 的主数据前缀，读 admin/operations，写 admin/operations（与 `/api/net-ingredients` 同级）。
+
+### 3.10 原材料类型字典 API（2026-11-29）
+
+> 「类型就是分类」：调味品分类 / 香料分类均为 `ingredient_type_dicts` 单层字典（domain 与 kind 同名）。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/ingredient-types` | 类型列表（`?domain=seasoning\|spice` 过滤；默认分页且只返回启用行，`includeInactive=1` 查全量；`all=1` 不分页返回全量启用行，业务端下拉用；按 sortOrder 排序） |
+| POST | `/api/ingredient-types` | 新建类型（name 全表唯一 409；domain 限定 seasoning/spice） |
+| PUT | `/api/ingredient-types/[id]` | 更新；**改名事务级联** `ingredients.seasoning_type` + `seasoning_products.product_type` 并记日志（含级联行数）；可停用（新单据不再可选） |
+| DELETE | `/api/ingredient-types/[id]` | 删除；被档案或产物引用时拒绝并引导停用 |
+
+**权限**：已登记主数据前缀（`/api/ingredient-types`）。写校验真源 `lib/server/ingredient-type-utils.ts`（create 严格 / update 放行现值）。
 
 ## 四、页面状态约定
 

@@ -339,15 +339,15 @@ model DishSeasoningDetail {
   @@map("dish_seasoning_details")
 }
 
-// 调料产物（调味品标准化转化）：单品调料、复合调料、成品酱料同构，类型继承来源调味品
+// 调料产物（调味品/香料标准化转化）：同构产物（调味品域三种 + 香料域字典类型），类型继承来源档案
 // 物理表名沿用 standard_seasonings（存量 spec_id 外键零触碰）
 model SeasoningProduct {
   id                 Int               @id @default(autoincrement())
   code               String            @unique
   name               String
-  // 产物类型：单品调料 / 复合调料 / 成品酱料（继承来源调味品的 seasoning_type，快照保留）
+  // 产物类型：继承来源档案的 seasoning_type 快照（值来自类型字典对应域）
   productType        String            @map("product_type") @db.VarChar(20)
-  // 来源调味品（ingredients 中 kind=seasoning），必填
+  // 来源档案（ingredients 中 kind=seasoning/spice，2026-11-29 放宽），必填
   sourceIngredientId Int?              @map("source_ingredient_id")
   // 出成率（%）：必填；转化单价 = 来源每斤单价 ÷ (出成率/100)
   yieldRate          Decimal?          @map("yield_rate") @db.Decimal(5, 2)
