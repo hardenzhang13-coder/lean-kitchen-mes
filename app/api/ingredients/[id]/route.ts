@@ -4,6 +4,7 @@ import { logOperation } from "@/lib/server/api-auth";
 import { success, badRequest } from "@/lib/server/api-response";
 import { checkDuplicateName } from "@/lib/server/duplicate-check";
 import { validateCategoryAssignment } from "@/lib/server/category-validate";
+import { validateTypeForUpdate } from "@/lib/server/ingredient-type-utils";
 import { updateIngredientSchema } from "@/lib/server/schemas/ingredient";
 import { validateBody } from "@/lib/server/validate";
 import { calcPricePerJin } from "@/lib/shared/spec-parser";
@@ -104,6 +105,11 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           ? (seasoningType ?? null)
           : existing.seasoningType
         : null;
+    // 类型查表校验（zod 只做形态校验，真源是类型字典；允许保持现值含存量停用值）
+    if (finalKind === "seasoning" && finalSeasoningType) {
+      const typeError = await validateTypeForUpdate("seasoning", finalSeasoningType, existing.seasoningType);
+      if (typeError) return badRequest(typeError);
+    }
     if (finalKind === "food" && !finalL2Code) {
       return badRequest("食材必须选择二级分类");
     }

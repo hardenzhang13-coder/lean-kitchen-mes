@@ -83,6 +83,7 @@ export function canAccessApi(
     "/api/dish-categories",
     "/api/portion-profiles",
     "/api/ingredient-categories",
+    "/api/ingredient-types",
     "/api/units",
     "/api/net-packagings",
     "/api/stores",

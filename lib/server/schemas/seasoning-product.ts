@@ -1,9 +1,8 @@
 import { z } from "zod";
-import { SEASONING_PRODUCT_TYPES } from "@/lib/shared/seasoning-product";
 
-// 调料产物：单品调料 / 复合调料 / 成品酱料同构，只能由调味品「转化」生成。
-// - 来源调味品（kind=seasoning）× 出成率派生单价，与净料转化同构
-// - 产物类型不在此传入：服务端继承来源调味品的 seasoningType
+// 调料产物：单品调料 / 复合调料 / 成品酱料 / 香料类型同构，只能由调味品/香料「转化」生成。
+// - 来源（kind=seasoning/spice）× 出成率派生单价，与净料转化同构
+// - 产物类型不在此传入：服务端继承来源原材料的类型（类型字典动态值）
 // 价格链路由服务端实时派生（单价/成本价/出库价/标准规格价），客户端传入的单价被忽略。
 export const createSeasoningProductSchema = z.object({
   name: z.string().min(1).max(100),
@@ -21,7 +20,8 @@ export const createSeasoningProductSchema = z.object({
 export const updateSeasoningProductSchema = createSeasoningProductSchema.partial();
 
 export const seasoningProductQuerySchema = z.object({
-  productType: z.enum(SEASONING_PRODUCT_TYPES).optional(),
+  // 产物类型筛选：类型字典动态值，zod 只做形态校验
+  productType: z.string().trim().min(1).max(20).optional(),
   sourceIngredientId: z.coerce.number().int().positive().optional(),
   q: z.string().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),

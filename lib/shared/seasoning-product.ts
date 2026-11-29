@@ -1,9 +1,15 @@
 /**
- * 调味品类型枚举（前后端共用，唯一真源）。
+ * 调味品类型**内置基线常量**（前后端共用）。
  *
- * 2026-11-25 复议口径：类型是**调味品**的建档属性（Ingredient.seasoningType，
- * 新增/编辑调味品时选择）；调料产物（SeasoningProduct）只能由「转化」生成，
- * 自动继承来源调味品的类型归档到 productType。三个产物页签只是按类型过滤的视图。
+ * ⚠️ 2026-11-29「类型就是分类」起，本文件不再是写校验真源：
+ * 类型已字典化（ingredient_type_dicts，含调味品/香料两域，设置页可增删改），
+ * 写校验真源是 `lib/server/ingredient-type-utils.ts` 的路由层查表，
+ * 客户端选项源是 `lib/client/use-ingredient-types.ts`。
+ * 本常量仅用于：seed 基线、SeasoningTypeTag 色相映射、测试基线。
+ *
+ * 口径：类型是**原材料**的建档属性（Ingredient.seasoningType，kind=seasoning/spice
+ * 时选择）；产物（SeasoningProduct）只能由「转化」生成，自动继承来源类型归档到
+ * productType。产物页签只是按类型过滤的视图。
  * 渲染入口见 `app/components/ui/seasoning-type-tag.tsx`（SeasoningTypeTag）。
  */
 

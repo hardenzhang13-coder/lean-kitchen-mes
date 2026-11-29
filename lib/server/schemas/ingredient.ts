@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { SEASONING_PRODUCT_TYPES } from "@/lib/shared/seasoning-product";
 
 // Zod 4 的 .partial() 会保留 .default()：带默认值的字段不能作为 update 基座，
 // 否则部分更新缺省时会被默认值覆盖（如 kind 缺省被填成 food，调味品被误判为食材）。
@@ -7,8 +6,9 @@ import { SEASONING_PRODUCT_TYPES } from "@/lib/shared/seasoning-product";
 const ingredientFields = {
   name: z.string().min(1).max(100),
   alias: z.string().max(100).optional(),
-  // 调味品类型（仅 kind=seasoning）：单品调料/复合调料/成品酱料；转化产物按此类型归档
-  seasoningType: z.enum(SEASONING_PRODUCT_TYPES).nullish(),
+  // 原材料类型（kind=seasoning/spice 时必填）：值来自类型字典对应域；
+  // zod 只做形态校验，合法性由路由层查表（lib/server/ingredient-type-utils.ts）
+  seasoningType: z.string().trim().min(1).max(20).nullish(),
   // 二级分类：food 必填（路由层校验）；seasoning 可挂 domain=seasoning 分类，显式 null = 清空
   l2Code: z.string().min(1).max(20).nullish(),
   // 三级分类（可选，不做强限制；须为 l2Code 的子级；food 指食材域、seasoning 指调味品域）

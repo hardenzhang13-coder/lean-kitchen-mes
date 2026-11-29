@@ -8,6 +8,7 @@ import { validateBody, validateQuery } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
 import { checkDuplicateName } from "@/lib/server/duplicate-check";
 import { validateCategoryAssignment } from "@/lib/server/category-validate";
+import { validateTypeForCreate } from "@/lib/server/ingredient-type-utils";
 import { calcPricePerJin } from "@/lib/shared/spec-parser";
 import { getJinFactors } from "@/lib/server/unit-factors";
 import { nextCode } from "@/lib/shared/code-gen";
@@ -108,6 +109,12 @@ export async function POST(req: NextRequest) {
     if (!categoryCheck.ok) {
       return badRequest(categoryCheck.error ?? "分类不合法");
     }
+    // 类型查表校验（zod 只做形态校验，真源是类型字典；可空 = 未设置，转化时再拦截）
+    const finalSeasoningType = kind === "seasoning" ? seasoningType ?? null : null;
+    if (finalSeasoningType) {
+      const typeError = await validateTypeForCreate("seasoning", finalSeasoningType);
+      if (typeError) return badRequest(typeError);
+    }
     const prefix = kind === "seasoning" ? "SEA" : "ING";
 
     const last = await prisma.ingredient.findFirst({
@@ -130,7 +137,7 @@ export async function POST(req: NextRequest) {
         kind,
         l2Code: finalL2Code,
         l3Code: finalL3Code,
-        seasoningType: kind === "seasoning" ? seasoningType ?? null : null,
+        seasoningType: finalSeasoningType,
         purchaseUnit: purchaseUnit ?? null,
         stockUnit: stockUnit ?? null,
         unitsPerPurchase: unitsPerPurchase ?? 1,
