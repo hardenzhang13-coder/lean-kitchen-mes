@@ -88,16 +88,21 @@ async function main() {
   ];
   await prisma.ingredientCategoryL2.createMany({ data: l2Categories, skipDuplicates: true });
 
-  // 3.1 调味品分类树（domain=seasoning，2026-11-28 原料分类双域升级）：
-  //     与食材分类共用三表、code 命名空间共享（SEA 前缀系列）；示例类目可在设置页增改
-  const seaL1Categories = [{ code: "SEA", name: "调味品", domain: "seasoning" }];
-  await prisma.ingredientCategoryL1.createMany({ data: seaL1Categories, skipDuplicates: true });
-  const seaL2Categories = [
-    { code: "SEA-SPC", name: "香辛料", parentCode: "SEA", domain: "seasoning", description: "" },
-    { code: "SEA-SAU", name: "酱料", parentCode: "SEA", domain: "seasoning", description: "" },
-    { code: "SEA-OIL", name: "油脂", parentCode: "SEA", domain: "seasoning", description: "" },
-  ];
-  await prisma.ingredientCategoryL2.createMany({ data: seaL2Categories, skipDuplicates: true });
+  // 3.1 原材料类型字典（2026-11-29「类型就是分类」）：调味品分类/香料分类均为单层类型字典，
+  //     替代 11-28 建错方向的 SEA 分类树（已随迁移删除）。
+  //     仅空表初始化：运营在设置页改名/删除后，部署不得重建基线（防「删了又回来」）。
+  const typeDictCount = await prisma.ingredientTypeDict.count();
+  if (typeDictCount === 0) {
+    await prisma.ingredientTypeDict.createMany({
+      data: [
+        { domain: "seasoning", name: "单品调料", description: "单一品种的调味原料（如盐、糖、味精、生抽）", sortOrder: 1 },
+        { domain: "seasoning", name: "复合调料", description: "多种原料复配的调味粉/汁（如十三香、椒盐、卤水汁）", sortOrder: 2 },
+        { domain: "seasoning", name: "成品酱料", description: "开袋即用的成品酱（如豆瓣酱、甜面酱、番茄酱）", sortOrder: 3 },
+        { domain: "spice", name: "东方香料", description: "中式烹饪常用香料（如八角、桂皮、花椒、香叶）", sortOrder: 1 },
+        { domain: "spice", name: "西方香料", description: "西式烹饪常用香料（如迷迭香、百里香、罗勒）", sortOrder: 2 },
+      ],
+    });
+  }
 
   // 4. 单位（重量类必须带 gramsPerUnit）
   //    只补缺失，不覆盖：运营在生产上调整过的换算系数（如「斤」改 490g）必须原样保留，

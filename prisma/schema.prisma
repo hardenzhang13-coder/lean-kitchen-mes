@@ -37,6 +37,22 @@ model PortionProfile {
   @@map("portion_profiles")
 }
 
+// 原材料类型字典（2026-11-29）：「类型就是分类」——调味品分类/香料分类均为单层类型字典
+model IngredientTypeDict {
+  id          Int     @id @default(autoincrement())
+  // 字典域：seasoning=调味品分类 / spice=香料分类
+  domain      String  @map("domain") @db.VarChar(10)
+  // 类型名即落库值（Ingredient.seasoning_type / SeasoningProduct.product_type 存的就是该字符串），全表唯一
+  name        String  @unique @db.VarChar(20)
+  description String?
+  isActive    Boolean @default(true) @map("is_active")
+  // 展示顺序：越小越靠前
+  sortOrder   Int     @default(0) @map("sort_order")
+
+  @@index([domain, sortOrder])
+  @@map("ingredient_type_dicts")
+}
+
 model IngredientCategoryL1 {
   id          Int                    @id @default(autoincrement())
   code        String                 @unique
@@ -117,11 +133,11 @@ model Ingredient {
   code           String                @unique
   name           String
   alias          String?
-  // 大类边界：food=食材（挂一二级分类）/ seasoning=调味品（独立体系，不挂分类）
+  // 大类边界：food=食材（挂一二级分类）/ seasoning=调味品 / spice=香料（均为独立体系，不挂分类树，归类走类型字典）
   kind           String                @default("food") @map("kind") @db.VarChar(20)
-  // 调味品类型（仅 kind=seasoning）：单品调料/复合调料/成品酱料；转化产物继承此类型归档
+  // 原材料类型（kind=seasoning/spice 时必填）：值来自类型字典 ingredient_type_dicts 对应域（域与 kind 同名）；转化产物继承此类型归档
   seasoningType  String?               @map("seasoning_type") @db.VarChar(20)
-  // 一二级分类（食材必填一二级；三级可选；调味品独立，不挂分类置空）
+  // 一二级分类（仅食材：一二级必填、三级可选；调味品/香料不挂分类置空）
   l2Code         String?               @map("l2_code")
   // 三级分类（可选，不做强限制；须为其 l2Code 的子级）
   l3Code         String?               @map("l3_code")
