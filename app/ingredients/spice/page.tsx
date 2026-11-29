@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus } from "lucide-react";
 import { PageHeader } from "@/app/components/ui/page-header";
@@ -31,10 +31,13 @@ function SpiceListContent() {
   // 页签一 = 香料原料层（kind=spice）；其余页签 = 调料产物层，由香料类型字典驱动
   // （「类型就是分类」：字典在 设置 › 原料分类 › 香料分类 维护，新增类型即新增页签）
   const { types } = useIngredientTypes("spice");
-  const tabs = [
-    { value: ALL_TAB, label: "全部香料" },
-    ...(types ?? []).map((t) => ({ value: t.name, label: t.name })),
-  ];
+  const tabs = useMemo(
+    () => [
+      { value: ALL_TAB, label: "全部香料" },
+      ...(types ?? []).map((t) => ({ value: t.name, label: t.name })),
+    ],
+    [types]
+  );
   const dictLoaded = types !== null;
   // URL tab 失效（类型被删除/改名）时兜底回「全部香料」；字典尚未到达时先按 URL 参数占位，
   // 避免首屏把原料层也挂上（多发一次原料列表请求）
