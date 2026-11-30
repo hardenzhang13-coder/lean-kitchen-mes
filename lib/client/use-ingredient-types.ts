@@ -13,6 +13,12 @@ type IngredientTypesState = {
   error: boolean;
 };
 
+type TypesSnapshot = {
+  domain: IngredientTypeDomain | null;
+  rows: IngredientTypeLike[] | null;
+  error: boolean;
+};
+
 const cache = new Map<IngredientTypeDomain, { rows: IngredientTypeLike[]; expiresAt: number }>();
 const inflight = new Map<IngredientTypeDomain, Promise<IngredientTypeLike[] | null>>();
 
@@ -48,30 +54,30 @@ async function fetchTypes(domain: IngredientTypeDomain): Promise<IngredientTypeL
  */
 export function useIngredientTypes(domain: IngredientTypeDomain | null): IngredientTypesState {
   // 不在 render 期读缓存（Date.now 纯度约束）；effect 内同步命中缓存立即返回
-  const [state, setState] = useState<IngredientTypesState>({
-    types: null,
-    loading: domain != null,
+  const [snapshot, setSnapshot] = useState<TypesSnapshot>({
+    domain: null,
+    rows: null,
     error: false,
   });
 
   useEffect(() => {
-    if (domain == null) {
-      setState({ types: null, loading: false, error: false });
-      return;
-    }
+    // domain 为 null 时不发请求，也不写 state：返回态在下方按 domain 推导
+    if (domain == null) return;
     let alive = true;
     fetchTypes(domain).then((rows) => {
       if (!alive) return;
-      if (rows) {
-        setState({ types: rows, loading: false, error: false });
-      } else {
-        setState({ types: null, loading: false, error: true });
-      }
+      setSnapshot({ domain, rows, error: rows == null });
     });
     return () => {
       alive = false;
     };
   }, [domain]);
 
-  return state;
+  if (domain == null) return { types: null, loading: false, error: false };
+
+  // 只认当前 domain 的快照：切域瞬间旧域数据不外泄（types 回 null = 字典未就绪）
+  const fresh = snapshot.domain === domain;
+  const types = fresh ? snapshot.rows : null;
+  const error = fresh ? snapshot.error : false;
+  return { types, loading: types == null && !error, error };
 }
