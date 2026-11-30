@@ -9,9 +9,12 @@ const source = {
   id: 7,
   code: "SEA-0006",
   name: "蒸鱼双椒酱",
+  kind: "seasoning" as const,
   purchaseSpec: "1.2kg/瓶",
   pricePerJin: 10,
   seasoningType: "单品调料",
+  typeL1Id: 1,
+  typeL1Name: "单品调料",
 };
 
 /** Radix 弹窗渲染在 portal 中，输入框要从 document.body 里取 */
@@ -36,6 +39,34 @@ describe("调料产物表单弹窗（纯转化口径）", () => {
   beforeEach(() => {
     fetchMock = jest.fn(async (input: unknown, init?: RequestInit) => {
       const url = String(input);
+      if (url.includes("/api/ingredient-types")) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                id: 1,
+                domain: "seasoning",
+                name: "单品调料",
+                description: null,
+                isActive: true,
+                sortOrder: 1,
+                children: [
+                  {
+                    id: 11,
+                    parentId: 1,
+                    name: "酱汁类",
+                    description: null,
+                    isActive: true,
+                    isSystem: false,
+                    sortOrder: 1,
+                  },
+                ],
+              },
+            ],
+          }),
+        } as Response;
+      }
       if (init?.method === "POST" || init?.method === "PUT") {
         return {
           ok: true,
@@ -56,7 +87,7 @@ describe("调料产物表单弹窗（纯转化口径）", () => {
     global.fetch = fetchMock;
   });
 
-  it("转化入口：标题按来源类型归档，头部展示来源摘要，包装规格默认 500g", () => {
+  it("转化入口展示来源摘要并默认 500g", () => {
     render(
       <SeasoningProductFormDialog
         open
@@ -65,17 +96,17 @@ describe("调料产物表单弹窗（纯转化口径）", () => {
       />
     );
 
-    expect(screen.getByText("转化为单品调料")).toBeTruthy();
+    expect(screen.getByText("转化调料")).toBeTruthy();
     expect(screen.getByText("SEA-0006")).toBeTruthy();
     expect(screen.getByText("蒸鱼双椒酱")).toBeTruthy();
-    expect(screen.getByText("采购规格 1.2kg/瓶")).toBeTruthy();
+    expect(screen.getByText("单品调料")).toBeTruthy();
     // 名称沿用来源调味品名；包装规格默认 500g（用户口径：转化默认 500g）
     expect(
       (screen.getByDisplayValue("蒸鱼双椒酱") as HTMLInputElement).value
     ).toBe("蒸鱼双椒酱");
     const inputs = numberInputs();
     expect(inputs[0].value).toBe("500");
-    // 产物类型/来源方式/来源调味品不再是表单字段
+    // 来源方式/来源调味品不再是表单字段
     expect(screen.queryByText("产物类型")).toBeNull();
     expect(screen.queryByText("来源方式")).toBeNull();
   });
@@ -119,7 +150,7 @@ describe("调料产物表单弹窗（纯转化口径）", () => {
     expect(screen.getByText("¥30.00")).toBeTruthy();
   });
 
-  it("保存时提交纯转化载荷（类型由服务端继承来源，不在载荷内）", async () => {
+  it("保存时必须提交转化时选择的二级分类", async () => {
     const onSuccess = jest.fn();
     render(
       <SeasoningProductFormDialog
@@ -132,6 +163,8 @@ describe("调料产物表单弹窗（纯转化口径）", () => {
 
     const inputs = numberInputs();
     fireEvent.change(inputs[0], { target: { value: "1200" } });
+    fireEvent.click(await screen.findByText("选择二级分类"));
+    fireEvent.click(await screen.findByText("酱汁类"));
 
     fireEvent.click(screen.getByText("保存"));
 
@@ -145,6 +178,7 @@ describe("调料产物表单弹窗（纯转化口径）", () => {
     expect(payload).toEqual({
       name: "蒸鱼双椒酱",
       sourceIngredientId: 7,
+      typeL2Id: 11,
       packageSpec: 1200,
       yieldRate: 100,
       processingFeePerJin: null,
@@ -194,7 +228,7 @@ describe("调料产物表单弹窗（纯转化口径）", () => {
     expect(saveCall(fetchMock)).toBeUndefined();
   });
 
-  it("编辑态：标题沿用产物类型，PUT 到对应产物", async () => {
+  it("编辑态保留二级分类并 PUT 到对应产物", async () => {
     render(
       <SeasoningProductFormDialog
         open
@@ -204,6 +238,7 @@ describe("调料产物表单弹窗（纯转化口径）", () => {
           id: 3,
           code: "SP-0001",
           name: "蒸鱼双椒酱·小袋",
+          typeL2Id: 11,
           productType: "单品调料",
           packageSpec: 200,
           yieldRate: 100,
@@ -213,7 +248,7 @@ describe("调料产物表单弹窗（纯转化口径）", () => {
       />
     );
 
-    expect(screen.getByText("编辑单品调料")).toBeTruthy();
+    expect(screen.getByText("编辑调料")).toBeTruthy();
     const inputs = numberInputs();
     expect(inputs[0].value).toBe("200");
 

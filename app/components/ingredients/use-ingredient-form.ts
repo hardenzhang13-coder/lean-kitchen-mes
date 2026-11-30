@@ -21,7 +21,7 @@ export type IngredientFormInitialData = {
   l2Code?: string;
   l3Code?: string | null;
   alias?: string | null;
-  seasoningType?: string | null;
+  typeL1Id?: number | null;
   purchaseSpec?: string | null;
   purchaseUnit?: string | null;
   stockUnit?: string | null;
@@ -39,6 +39,8 @@ export type SavedIngredientRecord = {
   l2Code?: string | null;
   l3Code?: string | null;
   seasoningType?: string | null;
+  typeL1Id?: number | null;
+  typeL1Name?: string | null;
   purchaseSpec?: string | null;
   purchaseUnit?: string | null;
   stockUnit?: string | null;
@@ -94,7 +96,8 @@ function buildForm(
     l2Code: initialData?.l2Code || "",
     l3Code: initialData?.l3Code || "",
     alias: initialData?.alias || "",
-    seasoningType: initialData?.seasoningType || "",
+    typeL1Id:
+      initialData?.typeL1Id != null ? String(initialData.typeL1Id) : "",
     purchaseSpec: initialData?.purchaseSpec || (isCreate ? "散称" : ""),
     purchaseUnit: initialData?.purchaseUnit || (isCreate ? "斤" : ""),
     unitsPerPurchase:
@@ -150,6 +153,9 @@ function validateIngredientForm(
   }
   if (isTyped && !form.alias.trim()) {
     next.alias = `${MODE_LABELS[mode]}必须填写商品名称`;
+  }
+  if (isTyped && !form.typeL1Id) {
+    next.typeL1Id = "请选择一级分类";
   }
   if (!form.purchaseSpec.trim()) {
     next.purchaseSpec = "采购规格不能为空";
@@ -223,7 +229,7 @@ export function useIngredientForm({
     initialData?.l2Code ?? "",
     initialData?.l3Code ?? "",
     initialData?.alias ?? "",
-    initialData?.seasoningType ?? "",
+    initialData?.typeL1Id ?? "",
     initialData?.purchaseSpec ?? "",
     initialData?.purchaseUnit ?? "",
     initialData?.stockUnit ?? "",
@@ -284,8 +290,8 @@ export function useIngredientForm({
         kind,
         l2Code: isTyped ? null : form.l2Code || null,
         l3Code: isTyped ? null : form.l3Code || null,
-        // 原材料类型：产物按此归档；食材恒为 null
-        seasoningType: isTyped ? form.seasoningType || null : null,
+        // 调味品/香料原材料只归属一级分类。
+        typeL1Id: isTyped ? Number(form.typeL1Id) : null,
         purchaseSpec,
         purchaseUnit: form.purchaseUnit,
         stockUnit: form.stockUnit,
@@ -327,6 +333,9 @@ export function useIngredientForm({
           ? responseData.data
           : responseData;
       const record = isRecord(source) ? source : {};
+      const typeRelation = isRecord(record.ingredientTypeL1)
+        ? record.ingredientTypeL1
+        : null;
       const saved: SavedIngredientRecord = {
         id: Number(record.id),
         name: readString(record.name, form.name.trim()),
@@ -340,9 +349,21 @@ export function useIngredientForm({
             ? record.l3Code
             : (form.l3Code || null),
         seasoningType:
-          typeof record.seasoningType === "string"
-            ? record.seasoningType
-            : (form.seasoningType || null),
+          typeRelation && typeof typeRelation.name === "string"
+            ? typeRelation.name
+            : typeof record.seasoningType === "string"
+              ? record.seasoningType
+              : null,
+        typeL1Id:
+          typeRelation && Number.isFinite(Number(typeRelation.id))
+            ? Number(typeRelation.id)
+            : form.typeL1Id
+              ? Number(form.typeL1Id)
+              : null,
+        typeL1Name:
+          typeRelation && typeof typeRelation.name === "string"
+            ? typeRelation.name
+            : null,
         purchaseSpec:
           typeof record.purchaseSpec === "string"
             ? record.purchaseSpec

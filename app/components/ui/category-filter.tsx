@@ -38,6 +38,10 @@ interface CategoryFilterProps {
   onChange: (l1: string, l2: string, l3?: string) => void;
   placeholder?: string;
   className?: string;
+  /** 弹窗标题，默认「筛选食材分类」 */
+  title?: string;
+  /** 只允许选择一级分类；选中后立即生效并关闭 */
+  l1Only?: boolean;
 }
 
 /**
@@ -54,6 +58,8 @@ export function CategoryFilter({
   onChange,
   placeholder,
   className,
+  title = "筛选食材分类",
+  l1Only = false,
 }: CategoryFilterProps) {
   const [open, setOpen] = useState(false);
   const hasL3 = l3 !== undefined;
@@ -122,13 +128,18 @@ export function CategoryFilter({
       <Dialog open={open} onOpenChange={setOpen}>
         <AppDialogContent size="wide" className="flex flex-col max-h-[80vh]">
           <DialogHeader>
-            <DialogTitle className="text-lg">筛选食材分类</DialogTitle>
+            <DialogTitle className="text-lg">{title}</DialogTitle>
             <DialogDescription className="sr-only">
               左侧选择一级分类，右侧选择二级分类，点选即生效
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex-1 min-h-0 grid grid-cols-[180px_1fr] border border-skeu-border rounded-xl overflow-hidden">
+          <div
+            className={cn(
+              "flex-1 min-h-0 grid border border-skeu-border rounded-xl overflow-hidden",
+              l1Only ? "grid-cols-1" : "grid-cols-[180px_1fr]"
+            )}
+          >
             <div className="skeu-surface-muted border-r border-skeu-border overflow-y-auto skeu-scroll p-2 space-y-0.5">
               <L1Row
                 active={!l1}
@@ -143,7 +154,10 @@ export function CategoryFilter({
                 <L1Row
                   key={node.code}
                   active={node.code === l1}
-                  onClick={() => onChange(node.code, "", "")}
+                  onClick={() => {
+                    onChange(node.code, "", "");
+                    if (l1Only) close();
+                  }}
                 >
                   <span className="truncate">{node.name}</span>
                   <span className="ml-auto text-xs tabular-nums text-muted-foreground">
@@ -152,6 +166,7 @@ export function CategoryFilter({
                 </L1Row>
               ))}
             </div>
+            {!l1Only ? (
             <div className="bg-white overflow-y-auto skeu-scroll p-4">
               {l1Node ? (
                 hasL3 ? (
@@ -214,6 +229,7 @@ export function CategoryFilter({
                 </p>
               )}
             </div>
+            ) : null}
           </div>
 
           <div className="flex items-center justify-between gap-3 pt-2">

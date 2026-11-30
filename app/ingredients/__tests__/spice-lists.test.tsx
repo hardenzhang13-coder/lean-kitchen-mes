@@ -15,14 +15,46 @@ jest.mock("next/navigation", () => ({
 }));
 
 const mockRouterReplace = jest.fn();
-
 let currentSearchParams = new URLSearchParams();
 
-const units = [{ id: 1, name: "斤", category: "重量" }];
-
-const spiceTypeRows = [
-  { name: "东方香料", description: null, isActive: true, sortOrder: 1 },
-  { name: "西方香料", description: null, isActive: true, sortOrder: 2 },
+const typeTree = [
+  {
+    id: 4,
+    domain: "spice",
+    name: "东方香料",
+    description: null,
+    isActive: true,
+    sortOrder: 1,
+    children: [
+      {
+        id: 41,
+        parentId: 4,
+        name: "芳香类",
+        description: null,
+        isActive: true,
+        isSystem: false,
+        sortOrder: 1,
+      },
+      {
+        id: 42,
+        parentId: 4,
+        name: "未细分",
+        description: null,
+        isActive: true,
+        isSystem: true,
+        sortOrder: 2147483647,
+      },
+    ],
+  },
+  {
+    id: 5,
+    domain: "spice",
+    name: "西方香料",
+    description: null,
+    isActive: true,
+    sortOrder: 2,
+    children: [],
+  },
 ];
 
 const rawRows = [
@@ -32,6 +64,8 @@ const rawRows = [
     name: "干八角",
     alias: "广西八角",
     seasoningType: "东方香料",
+    ingredientTypeL1Id: 4,
+    ingredientTypeL1: typeTree[0],
     purchaseSpec: "500g/袋",
     purchaseUnit: "袋",
     stockUnit: "斤",
@@ -47,7 +81,12 @@ const productRows = [
     id: 60,
     code: "SP-0101",
     name: "八角粉•500g",
-    productType: "东方香料",
+    productType: "芳香类",
+    productTypeId: 41,
+    productTypeRef: {
+      ...typeTree[0].children[0],
+      parent: { id: 4, name: "东方香料", domain: "spice" },
+    },
     packageSpec: 500,
     yieldRate: 95,
     unitPrice: 32,
@@ -59,9 +98,11 @@ const productRows = [
       id: 1,
       code: "SPI-0001",
       name: "干八角",
-      purchaseSpec: null,
+      purchaseSpec: "500g/袋",
       pricePerJin: 30,
-      seasoningType: "东方香料",
+      seasoningType: "芳香类",
+      ingredientTypeL1Id: 4,
+      ingredientTypeL1: typeTree[0],
     },
   },
 ];
@@ -72,10 +113,13 @@ beforeEach(() => {
   global.fetch = jest.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.includes("/api/ingredient-types")) {
-      return { ok: true, json: async () => ({ data: spiceTypeRows }) } as Response;
+      return { ok: true, json: async () => ({ data: typeTree }) } as Response;
     }
     if (url.includes("/api/units")) {
-      return { ok: true, json: async () => ({ data: units }) } as Response;
+      return {
+        ok: true,
+        json: async () => ({ data: [{ id: 1, name: "斤", category: "重量" }] }),
+      } as Response;
     }
     if (url.includes("/api/ingredients?")) {
       return {
@@ -99,105 +143,68 @@ beforeEach(() => {
   }) as jest.MockedFunction<typeof fetch>;
 });
 
-function rawListRequests() {
-  return (global.fetch as jest.MockedFunction<typeof fetch>).mock.calls
+function requests(fragment: string) {
+  return (global.fetch as jest.Mock).mock.calls
     .map(([input]) => String(input))
-    .filter((url) => url.includes("/api/ingredients?"));
+    .filter((url) => url.includes(fragment));
 }
 
-function productListRequests() {
-  return (global.fetch as jest.MockedFunction<typeof fetch>).mock.calls
-    .map(([input]) => String(input))
-    .filter((url) => url.includes("/api/seasoning-products?"));
-}
-
-describe("香料清单", () => {
-  it("默认进入全部香料 Tab：原料层列表 kind=spice，类型页签由字典驱动", async () => {
+describe("香料页签", () => {
+  it("顶部只有香料、香料清单两个页签", async () => {
     render(<SpiceIngredientsPage />);
-
-    expect(screen.getByRole("heading", { name: "香料" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "全部香料" })).toHaveAttribute(
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: "香料" })).toBeInTheDocument()
+    );
+    expect(screen.getByRole("tab", { name: "香料清单" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /全部香料/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "香料" })).toHaveAttribute(
       "aria-selected",
       "true"
     );
-    // 类型字典异步到达后渲染动态页签
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "东方香料" })).toBeInTheDocument()
-    );
-    expect(screen.getByRole("tab", { name: "西方香料" })).toBeInTheDocument();
-    expect(screen.getByText("新增香料")).toBeInTheDocument();
+  });
 
+  it("香料原料列表只展示一级分类并带分类筛选器", async () => {
+    render(<SpiceIngredientsPage />);
     await waitFor(() => expect(screen.getByText("干八角")).toBeInTheDocument());
-    await waitFor(() => expect(rawListRequests().length).toBeGreaterThan(0));
+    expect(screen.getByRole("button", { name: "分类筛选" })).toBeInTheDocument();
+    const headers = screen
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent?.trim());
+    expect(headers).toContain("一级分类");
+    expect(headers).not.toContain("二级分类");
+  });
+
+  it("香料清单请求全部香料域产物", async () => {
+    currentSearchParams = new URLSearchParams("tab=products");
+    render(<SpiceIngredientsPage />);
+    await waitFor(() => expect(screen.getByText("八角粉•500g")).toBeInTheDocument());
     expect(
-      rawListRequests().every(
-        (u) => u.includes("kind=spice") && !u.includes("l2Code")
+      requests("/api/seasoning-products?").some(
+        (u) => u.includes("sourceKind=spice") && !u.includes("typeL1Id=")
       )
     ).toBe(true);
   });
 
-  it("原料层列头使用香料文案（香料名称/香料分类）", async () => {
-    render(<SpiceIngredientsPage />);
-
-    await waitFor(() => expect(screen.getByText("干八角")).toBeInTheDocument());
-    const headers = screen
-      .getAllByRole("columnheader")
-      .map((cell) => cell.textContent?.trim());
-    expect(headers).toContain("香料名称");
-    expect(headers).toContain("香料分类");
-    expect(headers).not.toContain("分类");
-  });
-
-  it("URL 指定类型页签时按 productType 请求产物列表", async () => {
+  it("旧 tab 参数兼容到香料清单", async () => {
     currentSearchParams = new URLSearchParams(
       `tab=${encodeURIComponent("东方香料")}`
     );
     render(<SpiceIngredientsPage />);
-
     await waitFor(() =>
-      expect(
-        screen.getByRole("tab", { name: "东方香料" })
-      ).toHaveAttribute("aria-selected", "true")
-    );
-    await waitFor(() =>
-      expect(productListRequests().length).toBeGreaterThan(0)
-    );
-    expect(
-      productListRequests().some((u) =>
-        u.includes(`productType=${encodeURIComponent("东方香料")}`)
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        "/ingredients/spice?tab=products"
       )
-    ).toBe(true);
-
-    await waitFor(() =>
-      expect(screen.getByText("八角粉•500g")).toBeInTheDocument()
     );
   });
 
-  it("URL tab 为已失效类型时兜底回全部香料", async () => {
-    currentSearchParams = new URLSearchParams(
-      `tab=${encodeURIComponent("已删除类型")}`
-    );
-    render(<SpiceIngredientsPage />);
-
-    // 等字典加载完成后仍应停在「全部香料」
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "东方香料" })).toBeInTheDocument()
-    );
-    expect(screen.getByRole("tab", { name: "全部香料" })).toHaveAttribute(
-      "aria-selected",
-      "true"
-    );
-  });
-
-  it("点击类型页签会更新 URL", async () => {
+  it("点击页签写回 URL", async () => {
     render(<SpiceIngredientsPage />);
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "西方香料" })).toBeInTheDocument()
+      expect(screen.getByRole("tab", { name: "香料清单" })).toBeInTheDocument()
     );
-
-    fireEvent.click(screen.getByRole("tab", { name: "西方香料" }));
+    fireEvent.click(screen.getByRole("tab", { name: "香料清单" }));
     expect(mockRouterReplace).toHaveBeenCalledWith(
-      `/ingredients/spice?tab=${encodeURIComponent("西方香料")}`
+      "/ingredients/spice?tab=products"
     );
   });
 });

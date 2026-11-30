@@ -2,58 +2,67 @@
 
 import { useEffect, useState } from "react";
 
-import type { IngredientTypeDomain, IngredientTypeLike } from "@/lib/shared/ingredient-type";
-
-const CACHE_TTL_MS = 60_000;
+import type {
+  IngredientTypeDomain,
+  IngredientTypeL1Like,
+} from "@/lib/shared/ingredient-type";
 
 type IngredientTypesState = {
-  /** 启用中的类型行（选项源）；失败时为 null，调用方自行降级 */
-  types: IngredientTypeLike[] | null;
+  /** 启用中的一级 + 二级分类树；失败时为 null */
+  types: IngredientTypeL1Like[] | null;
   loading: boolean;
   error: boolean;
 };
 
 type TypesSnapshot = {
   domain: IngredientTypeDomain | null;
-  rows: IngredientTypeLike[] | null;
+  rows: IngredientTypeL1Like[] | null;
   error: boolean;
 };
 
-const cache = new Map<IngredientTypeDomain, { rows: IngredientTypeLike[]; expiresAt: number }>();
-const inflight = new Map<IngredientTypeDomain, Promise<IngredientTypeLike[] | null>>();
+const inflight = new Map<
+  IngredientTypeDomain,
+  Promise<IngredientTypeL1Like[] | null>
+>();
 
-async function fetchTypes(domain: IngredientTypeDomain): Promise<IngredientTypeLike[] | null> {
-  const hit = cache.get(domain);
-  if (hit && hit.expiresAt > Date.now()) return hit.rows;
-  let pending = inflight.get(domain);
-  if (!pending) {
-    pending = (async () => {
-      try {
-        const res = await fetch(`/api/ingredient-types?domain=${domain}&all=1`);
-        if (!res.ok) return null;
-        const json = await res.json();
-        const rows = Array.isArray(json?.data) ? (json.data as IngredientTypeLike[]) : null;
-        if (!rows) return null;
-        cache.set(domain, { rows, expiresAt: Date.now() + CACHE_TTL_MS });
-        return rows;
-      } catch {
+async function fetchTypes(
+  domain: IngredientTypeDomain
+): Promise<IngredientTypeL1Like[] | null> {
+  const existing = inflight.get(domain);
+  if (existing) return existing;
+  const pending = (async () => {
+    try {
+      const res = await fetch(`/api/ingredient-types?domain=${domain}&all=1`, {
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      const json: unknown = await res.json();
+      if (
+        typeof json !== "object" ||
+        json === null ||
+        !("data" in json) ||
+        !Array.isArray((json as { data?: unknown }).data)
+      ) {
         return null;
-      } finally {
-        inflight.delete(domain);
       }
-    })();
-    inflight.set(domain, pending);
-  }
+      return (json as { data: IngredientTypeL1Like[] }).data;
+    } catch {
+      return null;
+    } finally {
+      inflight.delete(domain);
+    }
+  })();
+  inflight.set(domain, pending);
   return pending;
 }
 
 /**
- * 原材料类型字典数据源：调味品/香料表单的类型选项唯一来源。
- * 模块级 60s 缓存 + 并发去重；接口失败时 types 为 null，调用方降级展示。
- * domain 传 null 时不发请求（食材表单无类型字段）。
+ * 调味品/香料分类树唯一客户端数据源。
+ * 不做跨页面 TTL 缓存：设置页维护分类后返回业务页必须立即看到最新定义。
  */
-export function useIngredientTypes(domain: IngredientTypeDomain | null): IngredientTypesState {
-  // 不在 render 期读缓存（Date.now 纯度约束）；effect 内同步命中缓存立即返回
+export function useIngredientTypes(
+  domain: IngredientTypeDomain | null
+): IngredientTypesState {
   const [snapshot, setSnapshot] = useState<TypesSnapshot>({
     domain: null,
     rows: null,
@@ -61,21 +70,28 @@ export function useIngredientTypes(domain: IngredientTypeDomain | null): Ingredi
   });
 
   useEffect(() => {
-    // domain 为 null 时不发请求，也不写 state：返回态在下方按 domain 推导
     if (domain == null) return;
     let alive = true;
-    fetchTypes(domain).then((rows) => {
-      if (!alive) return;
-      setSnapshot({ domain, rows, error: rows == null });
-    });
+
+    const load = () => {
+      fetchTypes(domain).then((rows) => {
+        if (!alive) return;
+        setSnapshot({ domain, rows, error: rows == null });
+      });
+    };
+    load();
+    const refresh = () => load();
+    window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
     return () => {
       alive = false;
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
     };
   }, [domain]);
 
   if (domain == null) return { types: null, loading: false, error: false };
 
-  // 只认当前 domain 的快照：切域瞬间旧域数据不外泄（types 回 null = 字典未就绪）
   const fresh = snapshot.domain === domain;
   const types = fresh ? snapshot.rows : null;
   const error = fresh ? snapshot.error : false;

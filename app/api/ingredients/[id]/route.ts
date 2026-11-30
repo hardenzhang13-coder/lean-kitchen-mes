@@ -4,7 +4,7 @@ import { logOperation } from "@/lib/server/api-auth";
 import { success, badRequest } from "@/lib/server/api-response";
 import { checkDuplicateName } from "@/lib/server/duplicate-check";
 import { validateCategoryAssignment } from "@/lib/server/category-validate";
-import { validateTypeForUpdate } from "@/lib/server/ingredient-type-utils";
+import { resolveAssignableL1 } from "@/lib/server/ingredient-type-utils";
 import { ingredientKindLabel, typeDomainForKind } from "@/lib/shared/ingredient-type";
 import { updateIngredientSchema } from "@/lib/server/schemas/ingredient";
 import { validateBody } from "@/lib/server/validate";
@@ -23,6 +23,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       defaultSupplier: {
         select: { id: true, name: true },
       },
+      ingredientTypeL1: true,
       ...(includeNetIngredients
         ? {
             netIngredients: {
@@ -59,6 +60,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       alias,
       kind,
       seasoningType,
+      typeL1Id,
       l2Code,
       l3Code,
       purchaseUnit,
@@ -107,22 +109,22 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           : kindChanged || finalL2Code !== existing.l2Code
             ? null
             : existing.l3Code;
-    // 原材料类型同理：仅 kind=seasoning/spice 保留（域与 kind 同名），切回食材时清空
+    // 调味品/香料原材料只归属一级分类；二级分类由转化产物自己选择。
     const typeDomain = typeDomainForKind(finalKind);
-    const finalSeasoningType = typeDomain
-      ? seasoningType !== undefined
-        ? (seasoningType ?? null)
-        : existing.seasoningType
-      : null;
-    // 类型查表校验（zod 只做形态校验，真源是类型字典；允许保持现值含存量停用值；
-    // kind 切换后旧值属另一域，不得按「保持现值」放行）
-    if (typeDomain && finalSeasoningType) {
-      const typeError = await validateTypeForUpdate(
-        typeDomain,
-        finalSeasoningType,
-        kindChanged ? null : existing.seasoningType
-      );
-      if (typeError) return badRequest(typeError);
+    let finalSeasoningType: string | null = null;
+    let finalTypeL1Id: number | null = null;
+    if (typeDomain) {
+      const requestedTypeL1Id =
+        typeL1Id !== undefined ? typeL1Id : existing.ingredientTypeL1Id;
+      if (!requestedTypeL1Id) {
+        return badRequest("调味品/香料必须选择一级分类");
+      }
+      const resolved = await resolveAssignableL1(typeDomain, requestedTypeL1Id);
+      if (!resolved.ok) return badRequest(resolved.error);
+      finalTypeL1Id = resolved.row.id;
+      finalSeasoningType = resolved.row.name;
+    } else if (seasoningType) {
+      return badRequest("食材不能设置调味品/香料分类");
     }
     if (finalKind === "food" && !finalL2Code) {
       return badRequest("食材必须选择二级分类");
@@ -135,7 +137,18 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       }
     }
     const categoryChanged = finalL2Code !== existing.l2Code;
-    const seasoningTypeChanged = finalSeasoningType !== existing.seasoningType;
+    const seasoningTypeChanged =
+      finalTypeL1Id !== (existing.ingredientTypeL1Id ?? null);
+    if (seasoningTypeChanged) {
+      const productCount = await prisma.seasoningProduct.count({
+        where: { sourceIngredientId: Number(id), deletedAt: null },
+      });
+      if (productCount > 0) {
+        return badRequest(
+          `该档案已有 ${productCount} 个转化产物，不能直接更换一级分类；请先调整或删除相关产物`
+        );
+      }
+    }
     // 换算系数来自单位字典（见 lib/server/unit-factors.ts）
     const jinFactors = await getJinFactors();
     const result = await prisma.$transaction(async (tx) => {
@@ -148,6 +161,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           l2Code: finalL2Code,
           l3Code: finalL3Code,
           seasoningType: finalSeasoningType,
+          ingredientTypeL1Id: finalTypeL1Id,
           purchaseUnit: purchaseUnit !== undefined ? purchaseUnit ?? null : existing.purchaseUnit,
           stockUnit: stockUnit !== undefined ? stockUnit ?? null : existing.stockUnit,
           unitsPerPurchase: unitsPerPurchase ?? existing.unitsPerPurchase,
@@ -182,29 +196,22 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         syncedNetCount = synced.count;
       }
 
-      // 原材料类型同理：产物类型继承来源，改类型必须同事务级联未删除产物
-      let syncedProductCount = 0;
-      if (seasoningTypeChanged && finalSeasoningType != null) {
-        const synced = await tx.seasoningProduct.updateMany({
-          where: { sourceIngredientId: Number(id), deletedAt: null },
-          data: { productType: finalSeasoningType },
-        });
-        syncedProductCount = synced.count;
-      }
-
-      return { row, syncedNetCount, syncedProductCount };
+      return { row, syncedNetCount };
     });
-    const { row, syncedNetCount, syncedProductCount } = result;
+    const { row, syncedNetCount } = result;
     await logOperation(req, {
       action: "UPDATE",
       entity: "Ingredient",
       entityId: row.id,
       description:
         `更新${ingredientKindLabel(row.kind)}: ${row.name}` +
-        (syncedNetCount > 0 ? `；级联更新 ${syncedNetCount} 个净料分类` : "") +
-        (syncedProductCount > 0 ? `；级联更新 ${syncedProductCount} 个调料产物类型` : ""),
+        (syncedNetCount > 0 ? `；级联更新 ${syncedNetCount} 个净料分类` : ""),
     });
-    return success(row);
+    const hydrated = await prisma.ingredient.findUnique({
+      where: { id: row.id },
+      include: { ingredientTypeL1: true },
+    });
+    return success(hydrated ?? row);
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : String(e);
     return NextResponse.json({ error: message }, { status: 400 });

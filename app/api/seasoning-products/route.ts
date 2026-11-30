@@ -10,12 +10,11 @@ import {
 import { validateBody, validateQuery } from "@/lib/server/validate";
 import { nextCode } from "@/lib/shared/code-gen";
 import { logger } from "@/lib/server/logger";
-import { validateTypeForCreate } from "@/lib/server/ingredient-type-utils";
 import {
-  getIngredientTypeDomainOption,
-  ingredientKindLabel,
-  typeDomainForKind,
-} from "@/lib/shared/ingredient-type";
+  resolveAssignableL1,
+  resolveAssignableTypeForL1,
+} from "@/lib/server/ingredient-type-utils";
+import { ingredientKindLabel, typeDomainForKind } from "@/lib/shared/ingredient-type";
 import {
   calculateSeasoningProductUnitPrice,
   serializeSeasoningProduct,
@@ -35,8 +34,13 @@ const SOURCE_INCLUDE = {
       purchaseSpec: true,
       pricePerJin: true,
       seasoningType: true,
+      ingredientTypeL1Id: true,
+      ingredientTypeL1: true,
       yieldRate: true,
     },
+  },
+  productTypeRef: {
+    include: { parent: true },
   },
 } as const;
 
@@ -46,11 +50,29 @@ export async function GET(req: NextRequest) {
     const validation = validateQuery(seasoningProductQuerySchema, searchParams);
     if (!validation.success) return validation.response;
 
-    const { productType, sourceIngredientId, q, page, pageSize } = validation.data;
+    const {
+      productType,
+      sourceKind,
+      typeL1Id,
+      typeL2Id,
+      sourceIngredientId,
+      q,
+      page,
+      pageSize,
+    } = validation.data;
 
     const where: Prisma.SeasoningProductWhereInput = { deletedAt: null };
     if (productType) {
       where.productType = productType;
+    }
+    if (sourceKind) {
+      where.sourceIngredient = { kind: sourceKind };
+    }
+    if (typeL1Id) {
+      where.productTypeRef = { parentId: typeL1Id };
+    }
+    if (typeL2Id) {
+      where.productTypeId = typeL2Id;
     }
     if (sourceIngredientId) {
       where.sourceIngredientId = sourceIngredientId;
@@ -95,6 +117,7 @@ export async function POST(req: NextRequest) {
     const {
       name,
       sourceIngredientId,
+      typeL2Id,
       yieldRate,
       packageSpec,
       processingFeePerJin,
@@ -113,23 +136,35 @@ export async function POST(req: NextRequest) {
         deletedAt: null,
         kind: { in: ["seasoning", "spice"] },
       },
-      select: { id: true, name: true, kind: true, seasoningType: true },
+      select: {
+        id: true,
+        name: true,
+        kind: true,
+        seasoningType: true,
+        ingredientTypeL1Id: true,
+      },
     });
     if (!source) {
       return badRequest("来源调味品或香料不存在或已删除");
     }
     const sourceLabel = ingredientKindLabel(source.kind);
     const typeDomain = typeDomainForKind(source.kind);
-    const typeFieldLabel =
-      getIngredientTypeDomainOption(typeDomain)?.fieldLabel ?? "分类";
-    if (!source.seasoningType || !typeDomain) {
+    if (!source.ingredientTypeL1Id || !typeDomain) {
       return badRequest(
-        `来源${sourceLabel}未设置${typeFieldLabel}，请先在${sourceLabel}档案中选择${typeFieldLabel}`
+        `来源${sourceLabel}未设置一级分类，请先在${sourceLabel}档案中选择分类`
       );
     }
-    // 转化即新建产物：类型须命中该域启用中的字典行（停用类型不再产生新产物）
-    const typeError = await validateTypeForCreate(typeDomain, source.seasoningType);
-    if (typeError) return badRequest(typeError);
+    const resolvedL1 = await resolveAssignableL1(
+      typeDomain,
+      source.ingredientTypeL1Id
+    );
+    if (!resolvedL1.ok) return badRequest(resolvedL1.error);
+    const resolvedType = await resolveAssignableTypeForL1(
+      typeDomain,
+      resolvedL1.row.id,
+      typeL2Id
+    );
+    if (!resolvedType.ok) return badRequest(resolvedType.error);
 
     const calculated = await calculateSeasoningProductUnitPrice({
       sourceIngredientId: source.id,
@@ -150,7 +185,8 @@ export async function POST(req: NextRequest) {
       data: {
         code,
         name: name.trim(),
-        productType: source.seasoningType,
+        productType: resolvedType.row.name,
+        productTypeId: resolvedType.row.id,
         sourceIngredientId: source.id,
         yieldRate,
         packageSpec,

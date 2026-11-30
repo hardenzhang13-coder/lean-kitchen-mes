@@ -15,50 +15,82 @@ jest.mock("next/navigation", () => ({
 }));
 
 const mockRouterReplace = jest.fn();
-
 let currentSearchParams = new URLSearchParams();
 
-const categories = [
+const typeTree = [
   {
-    code: "MEA",
-    name: "肉类",
-    children: [{ code: "MEA-POR", name: "猪肉", parentCode: "MEA" }],
+    id: 1,
+    domain: "seasoning",
+    name: "单品调料",
+    description: null,
+    isActive: true,
+    sortOrder: 1,
+    children: [
+      {
+        id: 11,
+        parentId: 1,
+        name: "盐类",
+        description: null,
+        isActive: true,
+        isSystem: false,
+        sortOrder: 1,
+      },
+      {
+        id: 12,
+        parentId: 1,
+        name: "未细分",
+        description: null,
+        isActive: true,
+        isSystem: true,
+        sortOrder: 2147483647,
+      },
+    ],
   },
-];
-
-const units = [{ id: 1, name: "斤", category: "重量" }];
-
-const seasoningTypeRows = [
-  { name: "单品调料", description: null, isActive: true, sortOrder: 1 },
-  { name: "复合调料", description: null, isActive: true, sortOrder: 2 },
-  { name: "成品酱料", description: null, isActive: true, sortOrder: 3 },
+  {
+    id: 2,
+    domain: "seasoning",
+    name: "复合调料",
+    description: null,
+    isActive: true,
+    sortOrder: 2,
+    children: [],
+  },
+  {
+    id: 3,
+    domain: "seasoning",
+    name: "成品酱料",
+    description: null,
+    isActive: true,
+    sortOrder: 3,
+    children: [
+      {
+        id: 31,
+        parentId: 3,
+        name: "复合酱",
+        description: null,
+        isActive: true,
+        isSystem: false,
+        sortOrder: 1,
+      },
+    ],
+  },
 ];
 
 const rawRows = [
   {
     id: 1,
     code: "SEA-0001",
-    name: "生抽",
-    alias: "海天金标",
-    purchaseSpec: "500ml/瓶",
-    purchaseUnit: "瓶",
+    name: "盐",
+    alias: "海盐",
+    seasoningType: "单品调料",
+    ingredientTypeL1Id: 1,
+    ingredientTypeL1: typeTree[0],
+    purchaseSpec: "500g/袋",
+    purchaseUnit: "袋",
     stockUnit: "斤",
     unitsPerPurchase: 1,
-    latestRefPrice: 8.5,
-    pricePerJin: 8.5,
-    defaultSupplierId: null,
-  },
-  {
-    id: 2,
-    code: "SEA-0002",
-    name: "十三香",
-    alias: null,
-    purchaseSpec: "45g/盒",
-    purchaseUnit: "盒",
-    stockUnit: "斤",
-    unitsPerPurchase: 1,
-    latestRefPrice: 6.2,
-    pricePerJin: 69,
+    latestRefPrice: 2,
+    pricePerJin: 2,
     defaultSupplierId: null,
   },
 ];
@@ -67,22 +99,29 @@ const productRows = [
   {
     id: 50,
     code: "SP-0001",
-    name: "蒸鱼双椒酱•1200g",
-    productType: "单品调料",
-    packageSpec: 1200,
-    yieldRate: 80,
-    unitPrice: 12.5,
+    name: "细盐•500g",
+    productType: "盐类",
+    productTypeId: 11,
+    productTypeRef: {
+      ...typeTree[0].children[0],
+      parent: { id: 1, name: "单品调料", domain: "seasoning" },
+    },
+    packageSpec: 500,
+    yieldRate: 100,
+    unitPrice: 2,
     processingFeePerJin: null,
     grossMarginRate: 0,
-    outPricePerJin: 12.5,
-    standardPackagePrice: 30,
+    outPricePerJin: 2,
+    standardPackagePrice: 2,
     sourceIngredient: {
-      id: 7,
-      code: "SEA-0006",
-      name: "蒸鱼双椒酱",
-      purchaseSpec: null,
-      pricePerJin: 10,
-      seasoningType: "单品调料",
+      id: 1,
+      code: "SEA-0001",
+      name: "盐",
+      purchaseSpec: "500g/袋",
+      pricePerJin: 2,
+      seasoningType: "盐类",
+      ingredientTypeL1Id: 1,
+      ingredientTypeL1: typeTree[0],
     },
   },
 ];
@@ -93,20 +132,20 @@ beforeEach(() => {
   global.fetch = jest.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.includes("/api/ingredient-types")) {
-      return { ok: true, json: async () => ({ data: seasoningTypeRows }) } as Response;
-    }
-    if (url.includes("/api/ingredient-categories")) {
-      return { ok: true, json: async () => ({ data: categories }) } as Response;
+      return { ok: true, json: async () => ({ data: typeTree }) } as Response;
     }
     if (url.includes("/api/units")) {
-      return { ok: true, json: async () => ({ data: units }) } as Response;
+      return {
+        ok: true,
+        json: async () => ({ data: [{ id: 1, name: "斤", category: "重量" }] }),
+      } as Response;
     }
     if (url.includes("/api/ingredients?")) {
       return {
         ok: true,
         json: async () => ({
           data: rawRows,
-          pagination: { totalItems: 2, totalPages: 1, page: 1, pageSize: 20 },
+          pagination: { totalItems: 1, totalPages: 1, page: 1, pageSize: 20 },
         }),
       } as Response;
     }
@@ -123,139 +162,81 @@ beforeEach(() => {
   }) as jest.MockedFunction<typeof fetch>;
 });
 
-function rawListRequests() {
-  return (global.fetch as jest.MockedFunction<typeof fetch>).mock.calls
+function requests(fragment: string) {
+  return (global.fetch as jest.Mock).mock.calls
     .map(([input]) => String(input))
-    .filter((url) => url.includes("/api/ingredients?"));
+    .filter((url) => url.includes(fragment));
 }
 
-function productListRequests() {
-  return (global.fetch as jest.MockedFunction<typeof fetch>).mock.calls
-    .map(([input]) => String(input))
-    .filter((url) => url.includes("/api/seasoning-products?"));
-}
-
-describe("调味品清单", () => {
-  it("默认进入调味品 Tab：原料层列表，kind=seasoning 且不带分类/类型过滤", async () => {
+describe("调味品页签", () => {
+  it("顶部只有调味品、调料清单、酱料清单三个页签", async () => {
     render(<SeasoningIngredientsPage />);
-
-    expect(screen.getByRole("heading", { name: "调味品" })).toBeInTheDocument();
-    // 类型页签由调料类型字典驱动，字典异步到达后渲染
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "单品调料" })).toBeInTheDocument()
+      expect(screen.getByRole("tab", { name: "调味品" })).toBeInTheDocument()
     );
-    for (const label of ["调味品", "单品调料", "复合调料", "成品酱料"]) {
-      expect(screen.getByRole("tab", { name: label })).toBeInTheDocument();
-    }
-    expect(
-      screen.getByRole("tab", { name: "调味品" })
-    ).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("新增调味品")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "调料清单" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "酱料清单" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /全部调味品/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "调味品" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+  });
 
-    await waitFor(() => expect(screen.getByText("生抽")).toBeInTheDocument());
-    expect(screen.getByText("十三香")).toBeInTheDocument();
-    expect(screen.getByText("共 2 条")).toBeInTheDocument();
+  it("原料清单使用一级分类筛选器且不展示二级分类", async () => {
+    render(<SeasoningIngredientsPage />);
+    await waitFor(() => expect(screen.getByText("盐")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "分类筛选" })).toBeInTheDocument();
+    const headers = screen
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent?.trim());
+    expect(headers).toContain("一级分类");
+    expect(headers).not.toContain("二级分类");
+    expect(headers).not.toContain("调料分类");
+  });
 
-    await waitFor(() => expect(rawListRequests().length).toBeGreaterThan(0));
+  it("调料清单请求全部调味品产物", async () => {
+    currentSearchParams = new URLSearchParams("tab=products");
+    render(<SeasoningIngredientsPage />);
+    await waitFor(() => expect(screen.getByText("细盐•500g")).toBeInTheDocument());
     expect(
-      rawListRequests().every(
-        (u) =>
-          u.includes("kind=seasoning") &&
-          !u.includes("l2Code") &&
-          !u.includes("seasoningType")
+      requests("/api/seasoning-products?").some(
+        (u) => u.includes("sourceKind=seasoning") && !u.includes("typeL1Id=")
       )
     ).toBe(true);
   });
 
-  it("调味品清单不展示分类列与分类筛选（归类只走调料分类）", async () => {
+  it("酱料清单固定筛选成品酱料一级分类", async () => {
+    currentSearchParams = new URLSearchParams("tab=sauces");
     render(<SeasoningIngredientsPage />);
-
-    await waitFor(() => expect(screen.getByText("生抽")).toBeInTheDocument());
-
-    const headers = screen
-      .getAllByRole("columnheader")
-      .map((cell) => cell.textContent?.trim());
-    expect(headers).toContain("调料分类");
-    expect(headers).not.toContain("分类");
-    expect(screen.queryByLabelText("分类筛选")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("细盐•500g")).toBeInTheDocument());
+    expect(
+      requests("/api/seasoning-products?").some(
+        (u) => u.includes("sourceKind=seasoning") && u.includes("typeL1Id=3")
+      )
+    ).toBe(true);
   });
 
-  it.each([
-    ["单品调料", "单品调料"],
-    ["复合调料", "复合调料"],
-    ["成品酱料", "成品酱料"],
-  ] as const)(
-    "tab=%s 产物层按 productType「%s」请求",
-    async (tab, productType) => {
-      currentSearchParams = new URLSearchParams(
-        `tab=${encodeURIComponent(tab)}`
-      );
-      render(<SeasoningIngredientsPage />);
-
-      await waitFor(() =>
-        expect(
-          screen.getByRole("tab", { name: productType })
-        ).toHaveAttribute("aria-selected", "true")
-      );
-
-      await waitFor(() =>
-        expect(productListRequests().length).toBeGreaterThan(0)
-      );
-      expect(
-        productListRequests().some((u) =>
-          u.includes(`productType=${encodeURIComponent(productType)}`)
-        )
-      ).toBe(true);
-      // 产物层不请求原料列表
-      expect(rawListRequests().length).toBe(0);
-    }
-  );
-
-  it("产物 Tab 展示调料行（来源调味品/出成率/单价/毛利率/标准规格价）", async () => {
+  it("旧 tab 参数兼容为新页签", async () => {
     currentSearchParams = new URLSearchParams(
       `tab=${encodeURIComponent("单品调料")}`
     );
     render(<SeasoningIngredientsPage />);
-
     await waitFor(() =>
-      expect(screen.getByText("蒸鱼双椒酱•1200g")).toBeInTheDocument()
+      expect(mockRouterReplace).toHaveBeenCalledWith(
+        "/ingredients/seasoning?tab=products"
+      )
     );
-    // 列结构对照净料清单：来源调味品 / 包装规格 / 出成率 / 调料单价 / 毛利率 / 标准规格价
-    expect(screen.getByText("来源调味品")).toBeInTheDocument();
-    expect(screen.getByText("蒸鱼双椒酱")).toBeInTheDocument();
-    expect(screen.getByText("1200g")).toBeInTheDocument();
-    expect(screen.getByText("80%")).toBeInTheDocument();
-    expect(screen.getByText("¥12.50/斤")).toBeInTheDocument();
-    expect(screen.getByText("¥30.00/份")).toBeInTheDocument();
-    // 出库价不再是列表字段
-    expect(screen.queryByText("出库价")).toBeNull();
   });
 
-  it("点击页签会更新 URL", async () => {
+  it("点击页签写回 URL", async () => {
     render(<SeasoningIngredientsPage />);
-    await screen.findByText("生抽");
     await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "成品酱料" })).toBeInTheDocument()
+      expect(screen.getByRole("tab", { name: "酱料清单" })).toBeInTheDocument()
     );
-
-    fireEvent.click(screen.getByRole("tab", { name: "成品酱料" }));
+    fireEvent.click(screen.getByRole("tab", { name: "酱料清单" }));
     expect(mockRouterReplace).toHaveBeenCalledWith(
-      `/ingredients/seasoning?tab=${encodeURIComponent("成品酱料")}`
-    );
-  });
-
-  it("URL tab 为已失效类型时兜底回调味品", async () => {
-    currentSearchParams = new URLSearchParams(
-      `tab=${encodeURIComponent("已删除类型")}`
-    );
-    render(<SeasoningIngredientsPage />);
-
-    await waitFor(() =>
-      expect(screen.getByRole("tab", { name: "单品调料" })).toBeInTheDocument()
-    );
-    expect(screen.getByRole("tab", { name: "调味品" })).toHaveAttribute(
-      "aria-selected",
-      "true"
+      "/ingredients/seasoning?tab=sauces"
     );
   });
 });

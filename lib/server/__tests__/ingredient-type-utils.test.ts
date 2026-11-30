@@ -1,76 +1,86 @@
 import { prisma } from "@/lib/server/prisma";
-import { validateTypeForCreate, validateTypeForUpdate } from "../ingredient-type-utils";
+import {
+  resolveAssignableL1,
+  resolveAssignableTypeForL1,
+} from "../ingredient-type-utils";
 
 jest.mock("@/lib/server/prisma", () => ({
   prisma: {
-    ingredientTypeDict: {
-      findUnique: jest.fn(),
-      findMany: jest.fn(),
-    },
+    ingredientTypeL1: { findUnique: jest.fn() },
+    ingredientTypeL2: { findUnique: jest.fn() },
   },
 }));
 
 const mockedPrisma = prisma as unknown as {
-  ingredientTypeDict: { findUnique: jest.Mock; findMany: jest.Mock };
+  ingredientTypeL1: { findUnique: jest.Mock };
+  ingredientTypeL2: { findUnique: jest.Mock };
+};
+
+const formalL1 = {
+  id: 1,
+  domain: "seasoning",
+  name: "单品调料",
+  isActive: true,
+};
+
+const formalType = {
+  id: 12,
+  parentId: 1,
+  name: "盐类",
+  description: null,
+  isActive: true,
+  isSystem: false,
+  sortOrder: 1,
+  parent: { id: 1, name: "单品调料", domain: "seasoning", isActive: true },
 };
 
 beforeEach(() => {
   jest.clearAllMocks();
 });
 
-describe("validateTypeForCreate", () => {
-  it("命中该域启用行时通过", async () => {
-    mockedPrisma.ingredientTypeDict.findUnique.mockResolvedValue({
-      domain: "seasoning",
-      isActive: true,
-    });
-    expect(await validateTypeForCreate("seasoning", "单品调料")).toBeNull();
+describe("resolveAssignableL1", () => {
+  it("同域启用一级分类通过", async () => {
+    mockedPrisma.ingredientTypeL1.findUnique.mockResolvedValue(formalL1);
+    const result = await resolveAssignableL1("seasoning", 1);
+    expect(result.ok).toBe(true);
   });
 
-  it("命中停用行时拒绝并提示启用", async () => {
-    mockedPrisma.ingredientTypeDict.findUnique.mockResolvedValue({
-      domain: "seasoning",
+  it("停用、跨域或不存在时拒绝", async () => {
+    mockedPrisma.ingredientTypeL1.findUnique.mockResolvedValue({
+      ...formalL1,
       isActive: false,
     });
-    const err = await validateTypeForCreate("seasoning", "单品调料");
-    expect(err).toContain("已停用");
-  });
+    expect((await resolveAssignableL1("seasoning", 1)).ok).toBe(false);
 
-  it("不存在时拒绝并提示维护", async () => {
-    mockedPrisma.ingredientTypeDict.findUnique.mockResolvedValue(null);
-    const err = await validateTypeForCreate("spice", "龙涎香");
-    expect(err).toContain("不存在");
-  });
+    mockedPrisma.ingredientTypeL1.findUnique.mockResolvedValue(formalL1);
+    expect((await resolveAssignableL1("spice", 1)).ok).toBe(false);
 
-  it("跨域同名（域不匹配）按不存在拒绝", async () => {
-    mockedPrisma.ingredientTypeDict.findUnique.mockResolvedValue({
-      domain: "spice",
-      isActive: true,
-    });
-    const err = await validateTypeForCreate("seasoning", "东方香料");
-    expect(err).toContain("不存在");
+    mockedPrisma.ingredientTypeL1.findUnique.mockResolvedValue(null);
+    expect((await resolveAssignableL1("seasoning", 99)).ok).toBe(false);
   });
 });
 
-describe("validateTypeForUpdate", () => {
-  it("保持现值直接通过（含存量停用/已删除值）", async () => {
-    expect(await validateTypeForUpdate("seasoning", "旧类型", "旧类型")).toBeNull();
-    expect(mockedPrisma.ingredientTypeDict.findUnique).not.toHaveBeenCalled();
+describe("resolveAssignableTypeForL1", () => {
+  it("二级属于来源一级且启用时通过", async () => {
+    mockedPrisma.ingredientTypeL2.findUnique.mockResolvedValue(formalType);
+    const result = await resolveAssignableTypeForL1("seasoning", 1, 12);
+    expect(result.ok).toBe(true);
   });
 
-  it("改为该域已存在行（含停用行）通过", async () => {
-    mockedPrisma.ingredientTypeDict.findUnique.mockResolvedValue({
-      domain: "seasoning",
-      isActive: false,
+  it("系统未细分不可由转化主动选择", async () => {
+    mockedPrisma.ingredientTypeL2.findUnique.mockResolvedValue({
+      ...formalType,
+      isSystem: true,
+      name: "未细分",
     });
-    expect(await validateTypeForUpdate("seasoning", "复合调料", "单品调料")).toBeNull();
+    const result = await resolveAssignableTypeForL1("seasoning", 1, 12);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain("历史数据");
   });
 
-  it("改为不存在或跨域值拒绝", async () => {
-    mockedPrisma.ingredientTypeDict.findUnique.mockResolvedValue(null);
-    expect(await validateTypeForUpdate("spice", "不存在", "东方香料")).toContain("不存在");
-
-    mockedPrisma.ingredientTypeDict.findUnique.mockResolvedValue({ domain: "seasoning" });
-    expect(await validateTypeForUpdate("spice", "单品调料", "东方香料")).toContain("不存在");
+  it("不属于来源一级时拒绝", async () => {
+    mockedPrisma.ingredientTypeL2.findUnique.mockResolvedValue(formalType);
+    const result = await resolveAssignableTypeForL1("seasoning", 2, 12);
+    expect(result.ok).toBe(false);
   });
 });

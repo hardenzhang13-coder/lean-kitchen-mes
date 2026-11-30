@@ -32,7 +32,7 @@ const baseForm: IngredientFormData = {
   l2Code: "",
   l3Code: "",
   alias: "",
-  seasoningType: "",
+  typeL1Id: "",
   purchaseSpec: "",
   purchaseUnit: "",
   stockUnit: "",
@@ -43,8 +43,8 @@ const baseForm: IngredientFormData = {
   defaultSupplierId: "",
 };
 
-describe("调味品不再挂分类树", () => {
-  it("调味品模式不出现分类字段，只保留「调料分类」", async () => {
+describe("调味品不再挂食材分类树", () => {
+  it("调味品模式只要求一级调料分类", async () => {
     render(
       <IngredientFormFields
         form={baseForm}
@@ -62,7 +62,8 @@ describe("调味品不再挂分类树", () => {
 
     expect(screen.queryByText("调味品分类")).not.toBeInTheDocument();
     expect(screen.queryByText("食材分类")).not.toBeInTheDocument();
-    expect(screen.getByText("调料分类")).toBeInTheDocument();
+    expect(screen.getByText("调料一级分类")).toBeInTheDocument();
+    expect(screen.queryByText("调料二级分类")).not.toBeInTheDocument();
   });
 
   it("食材模式仍要求三级级联分类", async () => {
@@ -81,7 +82,7 @@ describe("调味品不再挂分类树", () => {
     });
 
     expect(screen.getByText("食材分类")).toBeInTheDocument();
-    expect(screen.queryByText("调料分类")).not.toBeInTheDocument();
+    expect(screen.queryByText("调料一级分类")).not.toBeInTheDocument();
   });
 
   it("香料模式不出现分类字段，类型字段称呼为「香料分类」", async () => {
@@ -101,7 +102,8 @@ describe("调味品不再挂分类树", () => {
 
     expect(screen.getByText("香料名称")).toBeInTheDocument();
     expect(screen.queryByText("食材分类")).not.toBeInTheDocument();
-    expect(screen.getByText("香料分类")).toBeInTheDocument();
+    expect(screen.getByText("香料一级分类")).toBeInTheDocument();
+    expect(screen.queryByText("香料二级分类")).not.toBeInTheDocument();
     expect(screen.queryByText("调料分类")).not.toBeInTheDocument();
   });
 });

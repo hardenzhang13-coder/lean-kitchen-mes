@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Link2, Loader2, Pencil, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link2, Loader2, Pencil } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
+import { SkeuActionButton } from "@/app/components/ui/skeu-row-action";
 import {
   Dialog,
   DialogFooter,
@@ -14,6 +15,8 @@ import { AppDialogContent } from "@/app/components/ui/app-dialog";
 import { DataTable } from "@/app/components/ui/data-table";
 import { EmptyValue } from "@/app/components/ui/empty-value";
 import { ListToolbar } from "@/app/components/ui/list-toolbar";
+import { CategoryFilter } from "@/app/components/ui/category-filter";
+import { SeasoningTypeTag } from "@/app/components/ui/seasoning-type-tag";
 import {
   SeasoningProductFormDialog,
   type SeasoningProductFormItem,
@@ -27,10 +30,16 @@ import {
 } from "@/lib/client/use-pagination";
 import { formatMoney, formatPercent } from "@/lib/shared/display-format";
 import { toast } from "sonner";
+import {
+  ingredientKindLabel,
+  type IngredientTypeL1Like,
+} from "@/lib/shared/ingredient-type";
 
 export interface SeasoningProductListPanelProps {
-  /** 产物类型过滤：值来自类型字典（调味品/香料域同名归档，Tab 固定） */
-  productType: string;
+  sourceKind: "seasoning" | "spice";
+  types: IngredientTypeL1Like[];
+  /** 酱料等独立页签固定到一个一级分类 */
+  fixedL1Id?: number | null;
   refreshToken: number;
 }
 
@@ -40,12 +49,18 @@ export interface SeasoningProductListPanelProps {
  * 本面板不提供新增入口，仅支持编辑、删除。
  */
 export function SeasoningProductListPanel({
-  productType,
+  sourceKind,
+  types,
+  fixedL1Id = null,
   refreshToken,
 }: SeasoningProductListPanelProps) {
   const [data, setData] = useState<SeasoningProductListRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [l1Filter, setL1Filter] = useState(
+    fixedL1Id != null ? String(fixedL1Id) : ""
+  );
+  const [l2Filter, setL2Filter] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [pagination, setPagination] = useState<{
@@ -69,10 +84,13 @@ export function SeasoningProductListPanel({
     setLoading(true);
     try {
       const params = new URLSearchParams({
-        productType,
+        sourceKind,
         page: String(page),
         pageSize: String(pageSize),
       });
+      const typeL1Id = fixedL1Id ?? (l1Filter ? Number(l1Filter) : null);
+      if (typeL1Id) params.set("typeL1Id", String(typeL1Id));
+      if (l2Filter) params.set("typeL2Id", l2Filter);
       if (search.trim()) params.set("q", search.trim());
       const res = await fetch(`/api/seasoning-products?${params.toString()}`);
       const json: unknown = await res.json();
@@ -102,7 +120,7 @@ export function SeasoningProductListPanel({
     } finally {
       setLoading(false);
     }
-  }, [productType, page, pageSize, search]);
+  }, [fixedL1Id, l1Filter, l2Filter, sourceKind, page, pageSize, search]);
 
   useEffect(() => {
     const timer = setTimeout(fetchData, 300);
@@ -112,8 +130,29 @@ export function SeasoningProductListPanel({
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     setPage(1);
-  }, [productType, search]);
+  }, [sourceKind, fixedL1Id, l1Filter, l2Filter, search]);
   /* eslint-enable react-hooks/set-state-in-effect */
+
+  const categoryTree = useMemo(
+    () =>
+      types
+        .filter((l1) => fixedL1Id == null || l1.id === fixedL1Id)
+        .map((l1) => ({
+          code: String(l1.id),
+          name: l1.name,
+          children: l1.children.map((l2) => ({
+            code: String(l2.id),
+            name: l2.name,
+          })),
+        })),
+    [fixedL1Id, types]
+  );
+  const fixedL1Name =
+    fixedL1Id != null
+      ? types.find((row) => row.id === fixedL1Id)?.name ?? null
+      : null;
+  const effectiveL1Filter =
+    fixedL1Id != null ? String(fixedL1Id) : l1Filter;
 
   const openEdit = (row: SeasoningProductListRow) => {
     if (!row.sourceIngredient) {
@@ -124,6 +163,7 @@ export function SeasoningProductListPanel({
       id: row.id,
       code: row.code,
       name: row.name,
+      typeL2Id: row.productTypeRef?.isSystem ? null : row.productTypeId,
       productType: row.productType,
       packageSpec: row.packageSpec,
       yieldRate: row.yieldRate,
@@ -141,6 +181,8 @@ export function SeasoningProductListPanel({
           ? Number(row.sourceIngredient.pricePerJin)
           : null,
       seasoningType: row.sourceIngredient.seasoningType,
+      typeL1Id: row.sourceIngredient.ingredientTypeL1Id,
+      typeL1Name: row.productTypeRef?.parent.name ?? null,
     });
     setFormOpen(true);
   };
@@ -184,10 +226,31 @@ export function SeasoningProductListPanel({
             searchPlaceholder="搜索名称..."
             onReset={() => {
               setSearch("");
+              setL1Filter(fixedL1Id != null ? String(fixedL1Id) : "");
+              setL2Filter("");
               setPage(1);
             }}
-            hasFilters={search.trim() !== ""}
-          />
+            hasFilters={
+              search.trim() !== "" ||
+              l2Filter !== "" ||
+              (fixedL1Id == null && l1Filter !== "")
+            }
+          >
+            <CategoryFilter
+              categories={categoryTree}
+              l1={effectiveL1Filter}
+              l2={l2Filter}
+              onChange={(l1, l2) => {
+                setL1Filter(fixedL1Id == null ? l1 : String(fixedL1Id));
+                setL2Filter(l2);
+                setPage(1);
+              }}
+              className="w-[160px]"
+              title={`筛选${
+                sourceKind === "spice" ? "香料" : "调料"
+              }分类`}
+            />
+          </ListToolbar>
         </CardHeader>
         <CardContent className="skeu-panel-body flex min-h-0 flex-1 flex-col px-0 pb-0">
           <DataTable<SeasoningProductListRow>
@@ -195,7 +258,7 @@ export function SeasoningProductListPanel({
             loading={loading}
             fillHeight
             variant="skeu"
-            actionsWidth="w-[210px]"
+            actionsWidth="w-[190px]"
             tableClassName="min-w-max"
             onRowClick={openEdit}
             columns={[
@@ -210,31 +273,53 @@ export function SeasoningProductListPanel({
               },
               {
                 header: "编号",
-                className: "w-[88px]",
+                className: "w-[80px]",
                 cell: (row) => <span className="font-mono text-xs">{row.code}</span>,
               },
               {
                 header: "调料名称",
-                className: "w-[160px]",
+                className: "w-[140px]",
                 cell: (row) => (
                   <span className="font-semibold text-primary">{row.name}</span>
                 ),
               },
               {
                 header: "规格",
-                className: "w-[84px] tabular-nums",
+                className: "w-[72px] tabular-nums",
                 cell: (row) =>
                   row.packageSpec != null ? `${row.packageSpec}g` : <EmptyValue />,
               },
               {
+                header: "一级分类",
+                className: "w-[120px]",
+                cell: (row) =>
+                  row.productTypeRef ? (
+                    <SeasoningTypeTag
+                      type={row.productTypeRef.parent.name}
+                    />
+                  ) : (
+                    <EmptyValue />
+                  ),
+              },
+              {
+                header: "二级分类",
+                className: "w-[120px]",
+                cell: (row) =>
+                  row.productTypeRef ? (
+                    <SeasoningTypeTag type={row.productTypeRef.name} />
+                  ) : (
+                    <EmptyValue title="待细分" />
+                  ),
+              },
+              {
                 header: "来源调味品",
-                className: "w-[130px]",
+                className: "w-[110px]",
                 cell: (row) =>
                   row.sourceIngredient?.name || <EmptyValue />,
               },
               {
                 header: "出成率",
-                className: "w-[80px]",
+                className: "w-[72px]",
                 cell: (row) =>
                   row.yieldRate != null ? (
                     <span className="tabular-nums">{Number(row.yieldRate)}%</span>
@@ -244,7 +329,7 @@ export function SeasoningProductListPanel({
               },
               {
                 header: "调料单价",
-                className: "w-[110px]",
+                className: "w-[100px]",
                 cell: (row) => (
                   <span className="tabular-nums">
                     {formatMoney(row.unitPrice, "斤")}
@@ -253,7 +338,7 @@ export function SeasoningProductListPanel({
               },
               {
                 header: "毛利率",
-                className: "w-[80px]",
+                className: "w-[72px]",
                 cell: (row) => (
                   <span className="tabular-nums">
                     {formatPercent(row.grossMarginRate)}
@@ -262,7 +347,7 @@ export function SeasoningProductListPanel({
               },
               {
                 header: "标准规格价",
-                className: "w-[104px] tabular-nums text-right",
+                className: "w-[96px] tabular-nums text-right",
                 cell: (row) =>
                   row.standardPackagePrice != null ? (
                     <span className="font-semibold tabular-nums text-primary">
@@ -291,50 +376,32 @@ export function SeasoningProductListPanel({
                 : undefined
             }
             emptyState={{
-              title: "暂无调料",
-              description: "在「调味品」页签的原料行点「转化」生成调料档案",
+              title: fixedL1Name
+                ? `暂无${fixedL1Name}`
+                : sourceKind === "spice"
+                  ? "暂无香料产品"
+                  : `暂无${ingredientKindLabel(sourceKind)}调料`,
+              description: "在原料行点「转化」，并在转化时选择二级分类",
             }}
             rowActions={(row) => (
               <>
-                <SkeuButton
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-xs"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    openEdit(row);
-                  }}
-                >
-                  <Pencil className="mr-1 h-3.5 w-3.5" />
-                  编辑
-                </SkeuButton>
-                <SkeuButton
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-xs"
+                <SkeuActionButton
+                  label="使用概况"
+                  icon={<Link2 className="h-3.5 w-3.5" />}
                   onClick={(event) => {
                     event.stopPropagation();
                     setUsageTarget(row);
                   }}
-                >
-                  <Link2 className="mr-1 h-3.5 w-3.5" />
-                  使用概况
-                </SkeuButton>
-                <SkeuButton
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 text-xs text-destructive"
+                />
+                <SkeuActionButton
+                  label="编辑"
+                  tone="primary"
+                  icon={<Pencil className="h-3.5 w-3.5" />}
                   onClick={(event) => {
                     event.stopPropagation();
-                    setDeleteTarget(row);
+                    openEdit(row);
                   }}
-                >
-                  <Trash2 className="mr-1 h-3.5 w-3.5" />
-                  删除
-                </SkeuButton>
+                />
               </>
             )}
           />
@@ -348,6 +415,11 @@ export function SeasoningProductListPanel({
           source={editSource}
           initialData={editing}
           onSuccess={() => fetchData()}
+          onRequestDelete={(item) => {
+            setFormOpen(false);
+            const row = data.find((candidate) => candidate.id === item.id);
+            if (row) setDeleteTarget(row);
+          }}
         />
       )}
 

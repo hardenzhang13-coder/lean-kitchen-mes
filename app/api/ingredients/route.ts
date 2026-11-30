@@ -8,7 +8,7 @@ import { validateBody, validateQuery } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
 import { checkDuplicateName } from "@/lib/server/duplicate-check";
 import { validateCategoryAssignment } from "@/lib/server/category-validate";
-import { validateTypeForCreate } from "@/lib/server/ingredient-type-utils";
+import { resolveAssignableL1 } from "@/lib/server/ingredient-type-utils";
 import { ingredientKindLabel, typeDomainForKind } from "@/lib/shared/ingredient-type";
 import { calcPricePerJin } from "@/lib/shared/spec-parser";
 import { getJinFactors } from "@/lib/server/unit-factors";
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     const validation = validateQuery(ingredientQuerySchema, searchParams);
     if (!validation.success) return validation.response;
 
-    const { l1Code, l2Code, kind, q, page, pageSize } = validation.data;
+    const { l1Code, l2Code, typeL1Id, kind, q, page, pageSize } = validation.data;
     const where: Prisma.IngredientWhereInput = { deletedAt: null };
     const categoryFilters: Prisma.IngredientWhereInput[] = [];
     if (l2Code) {
@@ -32,6 +32,9 @@ export async function GET(req: NextRequest) {
         select: { code: true },
       });
       categoryFilters.push({ l2Code: { in: children.map((c) => c.code) } });
+    }
+    if (typeL1Id) {
+      categoryFilters.push({ ingredientTypeL1Id: typeL1Id });
     }
     // 模块边界过滤：原料清单与调味品/香料清单按 Ingredient.kind 划分
     if (kind) {
@@ -53,6 +56,9 @@ export async function GET(req: NextRequest) {
         orderBy: { id: "desc" },
         skip,
         take: pageSize,
+        include: {
+          ingredientTypeL1: true,
+        },
       }),
       prisma.ingredient.count({ where }),
     ]);
@@ -76,6 +82,7 @@ export async function POST(req: NextRequest) {
       alias,
       kind,
       seasoningType,
+      typeL1Id,
       l2Code,
       l3Code,
       purchaseUnit,
@@ -110,10 +117,16 @@ export async function POST(req: NextRequest) {
     }
     // 类型查表校验（zod 只做形态校验，真源是类型字典；可空 = 未设置，转化时再拦截）
     const typeDomain = typeDomainForKind(kind);
-    const finalSeasoningType = typeDomain ? seasoningType ?? null : null;
-    if (typeDomain && finalSeasoningType) {
-      const typeError = await validateTypeForCreate(typeDomain, finalSeasoningType);
-      if (typeError) return badRequest(typeError);
+    let finalSeasoningType: string | null = null;
+    let finalTypeL1Id: number | null = null;
+    if (typeDomain) {
+      if (!typeL1Id) return badRequest("调味品/香料必须选择一级分类");
+      const resolved = await resolveAssignableL1(typeDomain, typeL1Id);
+      if (!resolved.ok) return badRequest(resolved.error);
+      finalTypeL1Id = resolved.row.id;
+      finalSeasoningType = resolved.row.name;
+    } else if (seasoningType) {
+      return badRequest("食材不能设置调味品/香料分类");
     }
     const prefix = kind === "seasoning" ? "SEA" : kind === "spice" ? "SPI" : "ING";
 
@@ -138,6 +151,7 @@ export async function POST(req: NextRequest) {
         l2Code: finalL2Code,
         l3Code: finalL3Code,
         seasoningType: finalSeasoningType,
+        ingredientTypeL1Id: finalTypeL1Id,
         purchaseUnit: purchaseUnit ?? null,
         stockUnit: stockUnit ?? null,
         unitsPerPurchase: unitsPerPurchase ?? 1,
@@ -148,6 +162,9 @@ export async function POST(req: NextRequest) {
         defaultSupplierId: defaultSupplierId ?? null,
         season: season ?? "四季",
         storage: storage ?? "常温",
+      },
+      include: {
+        ingredientTypeL1: true,
       },
     });
     await logOperation(req, {

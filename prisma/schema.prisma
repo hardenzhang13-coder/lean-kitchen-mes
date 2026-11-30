@@ -37,20 +37,50 @@ model PortionProfile {
   @@map("portion_profiles")
 }
 
-// 原材料类型字典（2026-11-29）：「类型就是分类」——调味品分类/香料分类均为单层类型字典
-model IngredientTypeDict {
+// 旧单层类型字典：仅保留一个发布周期用于回滚兼容，新代码不再读写。
+model LegacyIngredientTypeDict {
   id          Int     @id @default(autoincrement())
-  // 字典域：seasoning=调味品分类 / spice=香料分类
   domain      String  @map("domain") @db.VarChar(10)
-  // 类型名即落库值（Ingredient.seasoning_type / SeasoningProduct.product_type 存的就是该字符串），全表唯一
   name        String  @unique @db.VarChar(20)
   description String?
   isActive    Boolean @default(true) @map("is_active")
-  // 展示顺序：越小越靠前
   sortOrder   Int     @default(0) @map("sort_order")
 
   @@index([domain, sortOrder])
   @@map("ingredient_type_dicts")
+}
+
+// 调味品/香料一级分类：调味品/香料原材料档案直接归属一级。
+model IngredientTypeL1 {
+  id          Int                @id @default(autoincrement())
+  domain      String             @map("domain") @db.VarChar(10)
+  name        String             @db.VarChar(50)
+  description String?
+  isActive    Boolean            @default(true) @map("is_active")
+  sortOrder   Int                @default(0) @map("sort_order")
+  children    IngredientTypeL2[]
+  ingredients Ingredient[]
+
+  @@unique([domain, name])
+  @@index([domain, sortOrder])
+  @@map("ingredient_type_l1s")
+}
+
+// 调味品/香料二级分类：仅转化产物选择。isSystem=true 的「未细分」只承载迁移存量。
+model IngredientTypeL2 {
+  id                Int                @id @default(autoincrement())
+  parentId          Int                @map("parent_id")
+  name              String             @db.VarChar(50)
+  description       String?
+  isActive          Boolean            @default(true) @map("is_active")
+  isSystem          Boolean            @default(false) @map("is_system")
+  sortOrder         Int                @default(0) @map("sort_order")
+  parent            IngredientTypeL1   @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  seasoningProducts SeasoningProduct[]
+
+  @@unique([parentId, name])
+  @@index([parentId, sortOrder])
+  @@map("ingredient_type_l2s")
 }
 
 model IngredientCategoryL1 {
@@ -108,98 +138,102 @@ model Unit {
   name         String   @unique
   category     String
   // 重量类单位必填：1 单位合多少克（斤=500、公斤=1000、克=1），驱动换算逻辑
-  gramsPerUnit Decimal? @db.Decimal(10, 2) @map("grams_per_unit")
+  gramsPerUnit Decimal? @map("grams_per_unit") @db.Decimal(10, 2)
   isActive     Boolean  @default(true) @map("is_active")
 
   @@map("units")
 }
 
 model Supplier {
-  id       Int               @id @default(autoincrement())
-  name     String
-  contact  String?
-  phone    String?
-  remark   String?
-  receipts PurchaseReceipt[]
-  ingredients     Ingredient[]
+  id               Int               @id @default(autoincrement())
+  name             String
+  contact          String?
+  phone            String?
+  remark           String?
+  receipts         PurchaseReceipt[]
+  ingredients      Ingredient[]
   sauceIngredients SauceIngredient[]
-  purchasePlans   PurchasePlan[]
+  purchasePlans    PurchasePlan[]
 
   @@map("suppliers")
 }
 
 model Ingredient {
-  id             Int                   @id @default(autoincrement())
-  code           String                @unique
-  name           String
-  alias          String?
+  id                 Int                   @id @default(autoincrement())
+  code               String                @unique
+  name               String
+  alias              String?
   // 大类边界：food=食材（挂一二级分类）/ seasoning=调味品 / spice=香料（均为独立体系，不挂分类树，归类走类型字典）
-  kind           String                @default("food") @map("kind") @db.VarChar(20)
-  // 原材料类型（kind=seasoning/spice 时必填）：值来自类型字典 ingredient_type_dicts 对应域（域与 kind 同名）；转化产物继承此类型归档
-  seasoningType  String?               @map("seasoning_type") @db.VarChar(20)
+  kind               String                @default("food") @map("kind") @db.VarChar(20)
+  // 旧分类名称快照，仅保留一个发布周期用于回滚兼容。
+  seasoningType      String?               @map("seasoning_type") @db.VarChar(20)
+  // 调味品/香料原材料只归属一级分类；二级分类在转化产物时选择。
+  ingredientTypeL1Id Int?                  @map("ingredient_type_l1_id")
   // 一二级分类（仅食材：一二级必填、三级可选；调味品/香料不挂分类置空）
-  l2Code         String?               @map("l2_code")
+  l2Code             String?               @map("l2_code")
   // 三级分类（可选，不做强限制；须为其 l2Code 的子级）
-  l3Code         String?               @map("l3_code")
-  purchaseSpec   String?               @map("purchase_spec")
-  purchaseUnit   String?               @map("purchase_unit")
-  stockUnit      String?               @map("stock_unit")
+  l3Code             String?               @map("l3_code")
+  purchaseSpec       String?               @map("purchase_spec")
+  purchaseUnit       String?               @map("purchase_unit")
+  stockUnit          String?               @map("stock_unit")
   // 入库数量：每 1 个采购单位对应的入库单位数（如 200g/袋*10袋 填 10；散称 = 1）
-  unitsPerPurchase Int                 @default(1) @map("units_per_purchase")
-  latestRefPrice Decimal?              @map("latest_ref_price") @db.Decimal(10, 2)
-  pricePerJin    Decimal?              @map("price_per_jin") @db.Decimal(10, 4)
+  unitsPerPurchase   Int                   @default(1) @map("units_per_purchase")
+  latestRefPrice     Decimal?              @map("latest_ref_price") @db.Decimal(10, 2)
+  pricePerJin        Decimal?              @map("price_per_jin") @db.Decimal(10, 4)
   // 出成率（%）：建档默认值，转化净料/调料时预填可改；空 = 未设置
-  yieldRate      Decimal?              @map("yield_rate") @db.Decimal(5, 2)
-  season         String                @default("四季") @map("season")
-  storage        String                @default("常温") @map("storage")
-  createdAt      DateTime              @default(now()) @map("created_at")
-  deletedAt      DateTime?             @map("deleted_at")
-  inventory      Inventory?
-  defaultSupplierId Int?                @map("default_supplier_id")
-  defaultSupplier   Supplier?             @relation(fields: [defaultSupplierId], references: [id])
-  ledger         InventoryLedger[]
-  netIngredients NetIngredient[]
-  receiptItems   PurchaseReceiptItem[]
-  seasoningProducts SeasoningProduct[]
+  yieldRate          Decimal?              @map("yield_rate") @db.Decimal(5, 2)
+  season             String                @default("四季") @map("season")
+  storage            String                @default("常温") @map("storage")
+  createdAt          DateTime              @default(now()) @map("created_at")
+  deletedAt          DateTime?             @map("deleted_at")
+  inventory          Inventory?
+  defaultSupplierId  Int?                  @map("default_supplier_id")
+  defaultSupplier    Supplier?             @relation(fields: [defaultSupplierId], references: [id])
+  ledger             InventoryLedger[]
+  netIngredients     NetIngredient[]
+  receiptItems       PurchaseReceiptItem[]
+  seasoningProducts  SeasoningProduct[]
+  ingredientTypeL1   IngredientTypeL1?     @relation(fields: [ingredientTypeL1Id], references: [id])
 
   @@index([kind])
+  @@index([ingredientTypeL1Id])
   @@map("ingredients")
 }
 
 model NetIngredient {
-  id                 Int               @id @default(autoincrement())
-  code               String            @unique
-  name               String
-  sourceIngredientId Int?              @map("source_ingredient_id")
+  id                  Int             @id @default(autoincrement())
+  code                String          @unique
+  name                String
+  sourceIngredientId  Int?            @map("source_ingredient_id")
   // 历史遗留字段：早期小料的自由文本规格（如「切末」），新数据不再写入，保留兼容
-  spec               String?
+  spec                String?
   // 出成率（%）：净料/小料必填（原料转化口径）
-  yieldRate          Decimal?          @map("yield_rate") @db.Decimal(5, 2)
+  yieldRate           Decimal?        @map("yield_rate") @db.Decimal(5, 2)
   // 封装规格（g），净料/小料必填
-  packageSpec        Int?              @map("package_spec")
+  packageSpec         Int?            @map("package_spec")
   // 包装物料，如 密封袋
-  packageMaterial    String            @default("密封袋") @map("package_material")
+  packageMaterial     String          @default("密封袋") @map("package_material")
   // 包装尺寸，如 35cm×30cm
-  packageSize        String            @default("50cm×40cm") @map("package_size")
+  packageSize         String          @default("50cm×40cm") @map("package_size")
   // 份量（小碗菜 / 社区口径）：净料、小料与菜品共用同一套枚举，新建必填，存量可空
-  portion            String?           @map("portion") @db.VarChar(50)
+  portion             String?         @map("portion") @db.VarChar(50)
   // 封装加工费（元/斤），空 = 0；净料/小料使用
-  processingFeePerJin Decimal?         @map("processing_fee_per_jin") @db.Decimal(10, 2)
+  processingFeePerJin Decimal?        @map("processing_fee_per_jin") @db.Decimal(10, 2)
   // 毛利率（%）：空 = 0；出库价 = 成本价 ÷ (1 - 毛利率/100)，真毛利率口径
-  grossMarginRate    Decimal?          @map("gross_margin_rate") @db.Decimal(5, 2)
+  grossMarginRate     Decimal?        @map("gross_margin_rate") @db.Decimal(5, 2)
   // 净料单价：净料/小料统一为 元/斤（原料每斤单价 ÷ 出成率）
-  unitPrice          Decimal           @map("unit_price") @db.Decimal(10, 2)
+  unitPrice           Decimal         @map("unit_price") @db.Decimal(10, 2)
   // 计量单位：统一 g（历史小料曾用 10g，已废弃）
-  unit               String            @default("g") @map("unit")
-  l2Code             String            @map("l2_code")
+  unit                String          @default("g") @map("unit")
+  l2Code              String          @map("l2_code")
   // 三级分类（可选，不做强限制；须为其 l2Code 的子级）
-  l3Code             String?           @map("l3_code")
-  storage            String            @default("冷藏") @map("storage")
-  createdAt          DateTime          @default(now()) @map("created_at")
-  updatedAt          DateTime          @updatedAt @map("updated_at")
-  deletedAt          DateTime?         @map("deleted_at")
-  dishNetDetails     DishNetDetail[]
-  sourceIngredient   Ingredient?       @relation(fields: [sourceIngredientId], references: [id])
+  l3Code              String?         @map("l3_code")
+  storage             String          @default("冷藏") @map("storage")
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+  deletedAt           DateTime?       @map("deleted_at")
+  dishNetDetails      DishNetDetail[]
+  sourceIngredient    Ingredient?     @relation(fields: [sourceIngredientId], references: [id])
 
   @@index([sourceIngredientId])
   @@index([deletedAt])
@@ -228,55 +262,54 @@ model NetPackaging {
 // ⚠️ 业务剥离（2026-11-25 调味品升级）：成品酱料改走 SeasoningProduct（外购口径），
 // 本表与配方机制只读保留（先例：SelfProductionOrder），页面与写 API 已下线，不再接新数据
 model SauceIngredient {
-  id        Int      @id @default(autoincrement())
-  code      String   @unique
-  name      String
+  id                  Int                 @id @default(autoincrement())
+  code                String              @unique
+  name                String
   // 自制 / 外购
-  type      String
+  type                String
   // 外购字段（同调料录入逻辑）：品牌、采购规格、采购单位、零售参考价（元/采购单位）
-  brand          String?
-  purchaseSpec   String?   @map("purchase_spec")
-  purchaseUnit   String?   @map("purchase_unit")
-  latestRefPrice Decimal?  @map("latest_ref_price") @db.Decimal(10, 2)
+  brand               String?
+  purchaseSpec        String?             @map("purchase_spec")
+  purchaseUnit        String?             @map("purchase_unit")
+  latestRefPrice      Decimal?            @map("latest_ref_price") @db.Decimal(10, 2)
   // 每斤单价（元/斤）：服务端按采购规格自动换算，换算不出可手填；外购酱料成本价口径
-  pricePerJin    Decimal?  @map("price_per_jin") @db.Decimal(10, 4)
+  pricePerJin         Decimal?            @map("price_per_jin") @db.Decimal(10, 4)
   // 毛利率（%）：空 = 0；真毛利率口径，出库价 = 成本价 ÷ (1 - 毛利率/100)
-  grossMarginRate Decimal? @map("gross_margin_rate") @db.Decimal(5, 2)
+  grossMarginRate     Decimal?            @map("gross_margin_rate") @db.Decimal(5, 2)
   // 加工费（元/斤）：自制酱料加工环节每斤成本，计入成本价；空 = 0
-  processingFeePerJin Decimal? @map("processing_fee_per_jin") @db.Decimal(10, 2)
+  processingFeePerJin Decimal?            @map("processing_fee_per_jin") @db.Decimal(10, 2)
   // 封装规格（g）：标准封装单位克数；标准规格价（元/份）= 出库价 × 封装规格 ÷ 500，计算字段不落库
-  packageSpec    Int?     @map("package_spec")
-  storage        String   @default("常温") @map("storage")
+  packageSpec         Int?                @map("package_spec")
+  storage             String              @default("常温") @map("storage")
   // 备注（延伸用途，如「还可烹制虾仁、鱼类」）
-  remark         String?
-  createdAt      DateTime @default(now()) @map("created_at")
-  updatedAt      DateTime @updatedAt @map("updated_at")
-  deletedAt      DateTime? @map("deleted_at")
-  recipeDetails  SauceRecipeDetail[]
-  defaultSupplierId Int?            @map("default_supplier_id")
-  defaultSupplier   Supplier?       @relation(fields: [defaultSupplierId], references: [id])
-  dishSauceDetails DishSauceDetail[]
+  remark              String?
+  createdAt           DateTime            @default(now()) @map("created_at")
+  updatedAt           DateTime            @updatedAt @map("updated_at")
+  deletedAt           DateTime?           @map("deleted_at")
+  recipeDetails       SauceRecipeDetail[]
+  defaultSupplierId   Int?                @map("default_supplier_id")
+  defaultSupplier     Supplier?           @relation(fields: [defaultSupplierId], references: [id])
+  dishSauceDetails    DishSauceDetail[]
 
   @@map("sauce_ingredients")
 }
 
 // 自制酱料配方明细：镜像菜品 BOM 行，是酱料的成本来源
 model SauceRecipeDetail {
-  id      Int      @id @default(autoincrement())
-  sauceId Int      @map("sauce_id")
+  id       Int             @id @default(autoincrement())
+  sauceId  Int             @map("sauce_id")
   // net（净料/小料，引用 net_ingredients）/ seasoning（调料，引用 ingredients 中 SEA 调味品子树）
-  lineType String  @map("line_type")
-  refId    Int     @map("ref_id")
-  amountG  Decimal @map("amount_g") @db.Decimal(10, 2)
+  lineType String          @map("line_type")
+  refId    Int             @map("ref_id")
+  amountG  Decimal         @map("amount_g") @db.Decimal(10, 2)
   // 行成本（元）：保存时按当时价格体系计算（净料/小料按出库价、调料按每斤单价）
-  cost     Decimal? @db.Decimal(10, 2)
+  cost     Decimal?        @db.Decimal(10, 2)
   sauce    SauceIngredient @relation(fields: [sauceId], references: [id], onDelete: Cascade)
 
   @@unique([sauceId, lineType, refId])
   @@index([refId])
   @@map("sauce_recipe_details")
 }
-
 
 model Dish {
   id               Int                   @id @default(autoincrement())
@@ -322,51 +355,55 @@ model DishNetDetail {
 }
 
 model DishSeasoningDetail {
-  id       Int      @id @default(autoincrement())
-  dishId   Int      @map("dish_id")
+  id       Int               @id @default(autoincrement())
+  dishId   Int               @map("dish_id")
   type     String // minor(小料，仅存量) / seasoning(调料)
   // 存量旧口径行直引原料（ingredients）；新行为 0 且用 specId 引产物
-  sourceId Int      @map("source_id")
+  sourceId Int               @map("source_id")
   // 调料产物（standard_seasonings.id）：按克用量，空 = 存量旧口径行（直接引用采购调味品）
-  specId   Int?     @map("spec_id")
-  amountG  Decimal  @map("amount_g") @db.Decimal(10, 2)
+  specId   Int?              @map("spec_id")
+  amountG  Decimal           @map("amount_g") @db.Decimal(10, 2)
   brand    String?
-  cost     Decimal? @db.Decimal(10, 2)
-  dish     Dish     @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  cost     Decimal?          @db.Decimal(10, 2)
+  dish     Dish              @relation(fields: [dishId], references: [id], onDelete: Cascade)
   product  SeasoningProduct? @relation(fields: [specId], references: [id])
 
   @@index([specId])
   @@map("dish_seasoning_details")
 }
 
-// 调料产物（调味品/香料标准化转化）：同构产物（调味品域三种 + 香料域字典类型），类型继承来源档案
+// 调料产物（调味品/香料标准化转化）：转化时在来源一级分类下选择二级分类。
 // 物理表名沿用 standard_seasonings（存量 spec_id 外键零触碰）
 model SeasoningProduct {
-  id                 Int               @id @default(autoincrement())
-  code               String            @unique
-  name               String
-  // 产物类型：继承来源档案的 seasoning_type 快照（值来自类型字典对应域）
-  productType        String            @map("product_type") @db.VarChar(20)
+  id                   Int                   @id @default(autoincrement())
+  code                 String                @unique
+  name                 String
+  // 旧产物二级分类名称快照，仅保留一个发布周期用于回滚兼容。
+  productType          String                @map("product_type") @db.VarChar(20)
+  // 新两级分类体系的稳定归属（二级分类 ID）；旧 product_type 仅保留一个发布周期。
+  productTypeId        Int?                  @map("product_type_id")
   // 来源档案（ingredients 中 kind=seasoning/spice，2026-11-29 放宽），必填
-  sourceIngredientId Int?              @map("source_ingredient_id")
+  sourceIngredientId   Int?                  @map("source_ingredient_id")
   // 出成率（%）：必填；转化单价 = 来源每斤单价 ÷ (出成率/100)
-  yieldRate          Decimal?          @map("yield_rate") @db.Decimal(5, 2)
+  yieldRate            Decimal?              @map("yield_rate") @db.Decimal(5, 2)
   // 封装规格（g）：标准封装单位克数；标准规格价（元/份）= 出库价 × 封装规格 ÷ 500
-  packageSpec        Int               @map("package_spec")
+  packageSpec          Int                   @map("package_spec")
   // 单价（元/斤）= 来源每斤单价 ÷ (出成率/100)；服务端派生
-  unitPrice          Decimal           @map("unit_price") @db.Decimal(10, 2)
+  unitPrice            Decimal               @map("unit_price") @db.Decimal(10, 2)
   // 封装加工费（元/斤），空 = 0
-  processingFeePerJin Decimal?         @map("processing_fee_per_jin") @db.Decimal(10, 2)
+  processingFeePerJin  Decimal?              @map("processing_fee_per_jin") @db.Decimal(10, 2)
   // 毛利率（%），空 = 0；出库价 = 成本价 ÷ (1 - 毛利率/100)
-  grossMarginRate    Decimal?          @map("gross_margin_rate") @db.Decimal(5, 2)
-  storage            String            @default("常温") @map("storage")
-  createdAt          DateTime          @default(now()) @map("created_at")
-  updatedAt          DateTime          @updatedAt @map("updated_at")
-  deletedAt          DateTime?         @map("deleted_at")
-  sourceIngredient   Ingredient?       @relation(fields: [sourceIngredientId], references: [id])
+  grossMarginRate      Decimal?              @map("gross_margin_rate") @db.Decimal(5, 2)
+  storage              String                @default("常温") @map("storage")
+  createdAt            DateTime              @default(now()) @map("created_at")
+  updatedAt            DateTime              @updatedAt @map("updated_at")
+  deletedAt            DateTime?             @map("deleted_at")
+  sourceIngredient     Ingredient?           @relation(fields: [sourceIngredientId], references: [id])
+  productTypeRef       IngredientTypeL2?     @relation(fields: [productTypeId], references: [id])
   dishSeasoningDetails DishSeasoningDetail[]
 
   @@index([sourceIngredientId])
+  @@index([productTypeId])
   @@index([deletedAt])
   @@map("standard_seasonings")
 }
@@ -400,21 +437,21 @@ model DishProcess {
 }
 
 model Store {
-  id        Int        @id @default(autoincrement())
-  code      String     @unique
-  name      String     @unique
-  manager   String?
-  phone     String?
-  address   String?
+  id             Int             @id @default(autoincrement())
+  code           String          @unique
+  name           String          @unique
+  manager        String?
+  phone          String?
+  address        String?
   // 门店场景：打通份量档案 portion_profiles.scenario（设置模块份量页维护）
-  scenario  String?    @map("scenario")
+  scenario       String?         @map("scenario")
   // 系统内置门店（不可删除、不可停用）
-  isSystem  Boolean    @default(false) @map("is_system")
-  isActive  Boolean    @default(true) @map("is_active")
-  createdAt DateTime   @default(now()) @map("created_at")
-  updatedAt DateTime   @updatedAt @map("updated_at")
-  deletedAt DateTime?  @map("deleted_at")
-  schedules Schedule[]
+  isSystem       Boolean         @default(false) @map("is_system")
+  isActive       Boolean         @default(true) @map("is_active")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+  deletedAt      DateTime?       @map("deleted_at")
+  schedules      Schedule[]
   outboundOrders OutboundOrder[]
 
   @@index([deletedAt])
@@ -422,62 +459,62 @@ model Store {
 }
 
 model Schedule {
-  id            Int            @id @default(autoincrement())
-  code          String?        @unique
-  title         String
-  scheduleDate  DateTime       @map("schedule_date") @db.Date
-  status        String         @default("待生效")
-  storeId       Int            @map("store_id")
-  operator      String?
-  createdAt     DateTime       @default(now()) @map("created_at")
-  updatedAt     DateTime       @updatedAt @map("updated_at")
-  cuttingOrders CuttingOrder[]
-  purchasePlans PurchasePlan[]
-  items         ScheduleItem[]
+  id                 Int                      @id @default(autoincrement())
+  code               String?                  @unique
+  title              String
+  scheduleDate       DateTime                 @map("schedule_date") @db.Date
+  status             String                   @default("待生效")
+  storeId            Int                      @map("store_id")
+  operator           String?
+  createdAt          DateTime                 @default(now()) @map("created_at")
+  updatedAt          DateTime                 @updatedAt @map("updated_at")
+  cuttingOrders      CuttingOrder[]
+  purchasePlans      PurchasePlan[]
+  items              ScheduleItem[]
   productionPlanRefs ProductionPlanSchedule[]
-  store         Store                 @relation(fields: [storeId], references: [id])
+  store              Store                    @relation(fields: [storeId], references: [id])
 
   @@map("schedules")
 }
 
 model ScheduleItem {
-  id         Int      @id @default(autoincrement())
-  scheduleId Int      @map("schedule_id")
-  dishId     Int      @map("dish_id")
-  quantity   Int
-  actualSoldQty Decimal?  @db.Decimal(10, 2) @map("actual_sold_qty") // 实际售出份数（空 = 未回录）
+  id             Int       @id @default(autoincrement())
+  scheduleId     Int       @map("schedule_id")
+  dishId         Int       @map("dish_id")
+  quantity       Int
+  actualSoldQty  Decimal?  @map("actual_sold_qty") @db.Decimal(10, 2) // 实际售出份数（空 = 未回录）
   soldRecordedAt DateTime? @map("sold_recorded_at") // 本行最后回录时间
   soldRecordedBy String?   @map("sold_recorded_by") // 本行最后回录人（显示名）
-  dish       Dish     @relation(fields: [dishId], references: [id])
-  schedule   Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  dish           Dish      @relation(fields: [dishId], references: [id])
+  schedule       Schedule  @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
 
   @@map("schedule_items")
 }
 
 model PurchasePlan {
-  id                Int      @id @default(autoincrement())
-  scheduleId        Int      @map("schedule_id")
-  sourceType        String   @map("source_type") // ingredient / seasoning / sauce（小料已按出成率并入 ingredient）
-  sourceId          Int      @map("source_id")
-  sourceCode        String?  @map("source_code") // 食材/酱料档案编码（基础数据，非拼接）
-  itemName          String   @map("item_name")
-  l2Code            String?  @map("l2_code")
-  grossNeed         Decimal  @map("gross_need") @db.Decimal(10, 2) // 毛料需求（克）：净需求 × 100 ÷ 出成率
-  stockDeducted     Decimal  @map("stock_deducted") @db.Decimal(10, 2) // 实际抵扣库存（斤），封顶毛料需求斤数
-  suggestedPurchase Decimal  @map("suggested_purchase") @db.Decimal(10, 2) // 建议采购量（采购单位个数；规格无法换算时为斤）
-  estimatedAmount   Decimal? @map("estimated_amount") @db.Decimal(10, 2) // 预估金额（元）= 需采购斤数 × 每斤单价
+  id                Int       @id @default(autoincrement())
+  scheduleId        Int       @map("schedule_id")
+  sourceType        String    @map("source_type") // ingredient / seasoning / sauce（小料已按出成率并入 ingredient）
+  sourceId          Int       @map("source_id")
+  sourceCode        String?   @map("source_code") // 食材/酱料档案编码（基础数据，非拼接）
+  itemName          String    @map("item_name")
+  l2Code            String?   @map("l2_code")
+  grossNeed         Decimal   @map("gross_need") @db.Decimal(10, 2) // 毛料需求（克）：净需求 × 100 ÷ 出成率
+  stockDeducted     Decimal   @map("stock_deducted") @db.Decimal(10, 2) // 实际抵扣库存（斤），封顶毛料需求斤数
+  suggestedPurchase Decimal   @map("suggested_purchase") @db.Decimal(10, 2) // 建议采购量（采购单位个数；规格无法换算时为斤）
+  estimatedAmount   Decimal?  @map("estimated_amount") @db.Decimal(10, 2) // 预估金额（元）= 需采购斤数 × 每斤单价
   unit              String
-  purchaseSpec      String?  @map("purchase_spec")
-  priceUnit         String?  @map("price_unit")
-  actualPurchase    Decimal? @map("actual_purchase") @db.Decimal(10, 2)
-  actualAmount      Decimal? @map("actual_amount") @db.Decimal(10, 2)
-  supplierId        Int?     @map("supplier_id")
-  supplierName      String?  @map("supplier_name")
+  purchaseSpec      String?   @map("purchase_spec")
+  priceUnit         String?   @map("price_unit")
+  actualPurchase    Decimal?  @map("actual_purchase") @db.Decimal(10, 2)
+  actualAmount      Decimal?  @map("actual_amount") @db.Decimal(10, 2)
+  supplierId        Int?      @map("supplier_id")
+  supplierName      String?   @map("supplier_name")
   supplier          Supplier? @relation(fields: [supplierId], references: [id])
-  status            String   @default("pending")
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
-  schedule          Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  status            String    @default("pending")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  schedule          Schedule  @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
 
   @@map("purchase_plans")
 }
@@ -503,16 +540,16 @@ model CuttingOrder {
 }
 
 model PurchaseReceipt {
-  id             Int                   @id @default(autoincrement())
-  receiptDate    DateTime              @map("receipt_date") @db.Date
-  supplierId     Int?                  @map("supplier_id")
-  supplierName   String?               @map("supplier_name")
-  summary        String? // 采购摘要
-  totalAmount    Decimal               @map("total_amount") @db.Decimal(10, 2)
-  operator       String?
-  imageUrl       String?               @map("image_url")
-  purchasingUnit String                @default("切配中心") @map("purchasing_unit")
-  imageHash      String?               @map("image_hash")
+  id              Int                    @id @default(autoincrement())
+  receiptDate     DateTime               @map("receipt_date") @db.Date
+  supplierId      Int?                   @map("supplier_id")
+  supplierName    String?                @map("supplier_name")
+  summary         String? // 采购摘要
+  totalAmount     Decimal                @map("total_amount") @db.Decimal(10, 2)
+  operator        String?
+  imageUrl        String?                @map("image_url")
+  purchasingUnit  String                 @default("切配中心") @map("purchasing_unit")
+  imageHash       String?                @map("image_hash")
   status          String                 @default("待结算") // 待结算 / 已结算 / 已作废
   createdAt       DateTime               @default(now()) @map("created_at")
   reimbursementId Int?                   @map("reimbursement_id")
@@ -602,7 +639,6 @@ model User {
   logs           OperationLog[]
 
   @@index([deletedAt])
-
   @@map("users")
 }
 
@@ -622,23 +658,23 @@ model OperationLog {
 
 // 切配中心生产计划单：跨店汇总「进行中」排程单的切配工单与采购计划（生成时快照固化）
 model ProductionPlan {
-  id          Int      @id @default(autoincrement())
-  code        String?  @unique // 编号：PPL-生产日期-当日序号
-  title       String
-  planDate    DateTime @map("plan_date") @db.Date
-  status      String   @default("待生效") // 与排程单一致：待生效 / 进行中 / 已完成
-  operator    String?
-  remark      String? // 备注（新建/编辑时填写）
-  cuttingJson Json?    @map("cutting_json") // 汇总切配工单明细快照
-  purchaseJson Json?   @map("purchase_json") // 汇总采购计划明细快照
-  sourceScheduleJson Json? @map("source_schedule_json") // 来源门店排程及菜单快照
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-  deletedAt   DateTime? @map("deleted_at")
-  schedules   ProductionPlanSchedule[]
-  selfOrders  ProductionPlanSelfOrder[]
-  stockBatches PreppedStockBatch[]
-  outboundOrders OutboundOrder[]
+  id                 Int                       @id @default(autoincrement())
+  code               String?                   @unique // 编号：PPL-生产日期-当日序号
+  title              String
+  planDate           DateTime                  @map("plan_date") @db.Date
+  status             String                    @default("待生效") // 与排程单一致：待生效 / 进行中 / 已完成
+  operator           String?
+  remark             String? // 备注（新建/编辑时填写）
+  cuttingJson        Json?                     @map("cutting_json") // 汇总切配工单明细快照
+  purchaseJson       Json?                     @map("purchase_json") // 汇总采购计划明细快照
+  sourceScheduleJson Json?                     @map("source_schedule_json") // 来源门店排程及菜单快照
+  createdAt          DateTime                  @default(now()) @map("created_at")
+  updatedAt          DateTime                  @updatedAt @map("updated_at")
+  deletedAt          DateTime?                 @map("deleted_at")
+  schedules          ProductionPlanSchedule[]
+  selfOrders         ProductionPlanSelfOrder[]
+  stockBatches       PreppedStockBatch[]
+  outboundOrders     OutboundOrder[]
 
   @@map("production_plans")
 }
@@ -657,18 +693,18 @@ model ProductionPlanSchedule {
 
 // 内部生产单：净菜切配中心按日期内部生产的净料/小料份数（不写切配工单，纳入计划时才折算）
 model SelfProductionOrder {
-  id          Int      @id @default(autoincrement())
-  code        String?  @unique // 编号：SPO-生产日期-当日序号
-  title       String
-  produceDate DateTime @map("produce_date") @db.Date
-  status      String   @default("待生效") // 待生效 / 进行中 / 已完成
-  operator    String?
-  remark      String?
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-  items       SelfProductionItem[]
+  id                 Int                       @id @default(autoincrement())
+  code               String?                   @unique // 编号：SPO-生产日期-当日序号
+  title              String
+  produceDate        DateTime                  @map("produce_date") @db.Date
+  status             String                    @default("待生效") // 待生效 / 进行中 / 已完成
+  operator           String?
+  remark             String?
+  createdAt          DateTime                  @default(now()) @map("created_at")
+  updatedAt          DateTime                  @updatedAt @map("updated_at")
+  items              SelfProductionItem[]
   productionPlanRefs ProductionPlanSelfOrder[]
-  outboundOrders OutboundOrder[]
+  outboundOrders     OutboundOrder[]
 
   @@index([produceDate, status])
   @@map("self_production_orders")
@@ -676,11 +712,11 @@ model SelfProductionOrder {
 
 // 内部生产单明细：已下线只读，sourceType 为历史值（可能含 minor），sourceId 弱引用 net_ingredients.id
 model SelfProductionItem {
-  id         Int     @id @default(autoincrement())
-  orderId    Int     @map("order_id")
-  sourceType String  @map("source_type") // net / minor（历史值，不再新写入）
-  sourceId   Int     @map("source_id")
-  portions   Decimal @db.Decimal(12, 2) // 目标份数
+  id         Int                 @id @default(autoincrement())
+  orderId    Int                 @map("order_id")
+  sourceType String              @map("source_type") // net / minor（历史值，不再新写入）
+  sourceId   Int                 @map("source_id")
+  portions   Decimal             @db.Decimal(12, 2) // 目标份数
   order      SelfProductionOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@unique([orderId, sourceId])
@@ -690,10 +726,10 @@ model SelfProductionItem {
 
 // 生产计划单 ↔ 来源内部生产单（溯源）
 model ProductionPlanSelfOrder {
-  id          Int                @id @default(autoincrement())
-  planId      Int                @map("plan_id")
-  selfOrderId Int                @map("self_order_id")
-  plan        ProductionPlan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  id          Int                 @id @default(autoincrement())
+  planId      Int                 @map("plan_id")
+  selfOrderId Int                 @map("self_order_id")
+  plan        ProductionPlan      @relation(fields: [planId], references: [id], onDelete: Cascade)
   selfOrder   SelfProductionOrder @relation(fields: [selfOrderId], references: [id], onDelete: Cascade)
 
   @@unique([planId, selfOrderId])
@@ -747,17 +783,17 @@ model PreppedStockLedger {
 // 生产批次库存：以切配计划单为批次，按净菜行追踪批次剩余量。
 // 聚合表 prepped_stock 仍是总账；出库时同事务内做“批次余量 + 总账余量”双校验。
 model PreppedStockBatch {
-  id               Int      @id @default(autoincrement())
-  productionPlanId Int      @map("production_plan_id")
-  sourceType       String   @map("source_type") // net（minor 为历史值，2026-11-28 迁移归一为 net）
-  sourceId         Int      @map("source_id")
-  packageSpec      Int?     @map("package_spec")
-  plannedPortions  Decimal  @default(0) @map("planned_portions") @db.Decimal(12, 2)
-  producedPortions Decimal  @default(0) @map("produced_portions") @db.Decimal(12, 2)
-  currentPortions  Decimal  @default(0) @map("current_portions") @db.Decimal(12, 2)
-  currentQty       Decimal  @default(0) @map("current_qty") @db.Decimal(14, 2)
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  id               Int            @id @default(autoincrement())
+  productionPlanId Int            @map("production_plan_id")
+  sourceType       String         @map("source_type") // net（minor 为历史值，2026-11-28 迁移归一为 net）
+  sourceId         Int            @map("source_id")
+  packageSpec      Int?           @map("package_spec")
+  plannedPortions  Decimal        @default(0) @map("planned_portions") @db.Decimal(12, 2)
+  producedPortions Decimal        @default(0) @map("produced_portions") @db.Decimal(12, 2)
+  currentPortions  Decimal        @default(0) @map("current_portions") @db.Decimal(12, 2)
+  currentQty       Decimal        @default(0) @map("current_qty") @db.Decimal(14, 2)
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
   plan             ProductionPlan @relation(fields: [productionPlanId], references: [id], onDelete: Restrict)
 
   @@unique([productionPlanId, sourceType, sourceId])
@@ -767,31 +803,31 @@ model PreppedStockBatch {
 }
 
 model OutboundOrder {
-  id               Int      @id @default(autoincrement())
-  code             String   @unique // OUT-YYYYMMDD-NNN（当日序号）
-  subjectType      String   @default("store") @map("subject_type") // store / cutting_center
-  scheduleId       Int?     @map("schedule_id") // 排程单来源（历史/排程出库）
-  selfOrderId      Int?     @map("self_order_id") // 切配中心出库来源内部生产单
-  productionPlanId Int?     @map("production_plan_id") // 生产批次来源：切配计划单
-  storeId          Int?     @map("store_id") // 门店收货主体；切配中心历史主体为空
+  id               Int                  @id @default(autoincrement())
+  code             String               @unique // OUT-YYYYMMDD-NNN（当日序号）
+  subjectType      String               @default("store") @map("subject_type") // store / cutting_center
+  scheduleId       Int?                 @map("schedule_id") // 排程单来源（历史/排程出库）
+  selfOrderId      Int?                 @map("self_order_id") // 切配中心出库来源内部生产单
+  productionPlanId Int?                 @map("production_plan_id") // 生产批次来源：切配计划单
+  storeId          Int?                 @map("store_id") // 门店收货主体；切配中心历史主体为空
   // 来源快照：排程出库取排程单；批次出库取切配计划单
-  scheduleCode     String?  @map("schedule_code")
-  scheduleTitle    String   @map("schedule_title")
-  scheduleDate     DateTime @map("schedule_date") @db.Date
+  scheduleCode     String?              @map("schedule_code")
+  scheduleTitle    String               @map("schedule_title")
+  scheduleDate     DateTime             @map("schedule_date") @db.Date
   // 业务出库时间；存量行由迁移回填为 created_at
-  outboundAt       DateTime @map("outbound_at")
-  totalPortions    Decimal  @map("total_portions") @db.Decimal(12, 2)
-  totalAmount      Decimal  @map("total_amount") @db.Decimal(12, 2)
-  asPlanned        Boolean  @default(true) @map("as_planned") // 排程口径使用；批次拆店出库恒为 true
-  status           String   @default("confirmed") // confirmed / voided
+  outboundAt       DateTime             @map("outbound_at")
+  totalPortions    Decimal              @map("total_portions") @db.Decimal(12, 2)
+  totalAmount      Decimal              @map("total_amount") @db.Decimal(12, 2)
+  asPlanned        Boolean              @default(true) @map("as_planned") // 排程口径使用；批次拆店出库恒为 true
+  status           String               @default("confirmed") // confirmed / voided
   operator         String? // 库管负责人（制单人）
   remark           String?
-  createdAt        DateTime @default(now()) @map("created_at")
-  voidedAt         DateTime? @map("voided_at")
-  voidReason       String?   @map("void_reason")
-  store            Store?   @relation(fields: [storeId], references: [id], onDelete: Restrict)
+  createdAt        DateTime             @default(now()) @map("created_at")
+  voidedAt         DateTime?            @map("voided_at")
+  voidReason       String?              @map("void_reason")
+  store            Store?               @relation(fields: [storeId], references: [id], onDelete: Restrict)
   selfOrder        SelfProductionOrder? @relation(fields: [selfOrderId], references: [id], onDelete: Restrict)
-  productionPlan   ProductionPlan? @relation(fields: [productionPlanId], references: [id], onDelete: Restrict)
+  productionPlan   ProductionPlan?      @relation(fields: [productionPlanId], references: [id], onDelete: Restrict)
   items            OutboundOrderItem[]
 
   @@index([storeId])
@@ -803,24 +839,24 @@ model OutboundOrder {
 }
 
 model OutboundOrderItem {
-  id                Int      @id @default(autoincrement())
-  outboundOrderId   Int      @map("outbound_order_id")
-  sourceType        String   @map("source_type") // net（minor 为历史单据值，保留不迁移）
-  sourceId          Int      @map("source_id")
-  itemCode          String?  @map("item_code")
-  itemName          String   @map("item_name")
-  l1Name            String?  @map("l1_name")
-  l2Name            String?  @map("l2_name")
-  packageSpec       Int?     @map("package_spec")
-  requiredPortions  Decimal  @map("required_portions") @db.Decimal(12, 2)
-  requiredQty       Decimal  @map("required_qty") @db.Decimal(14, 2)
-  availablePortions Decimal  @map("available_portions") @db.Decimal(12, 2)
-  shippedPortions   Decimal  @map("shipped_portions") @db.Decimal(12, 2)
-  shippedQty        Decimal  @map("shipped_qty") @db.Decimal(14, 2)
-  pricePerJin       Decimal? @map("price_per_jin") @db.Decimal(10, 2) // 出库价快照（元/斤）
-  amount            Decimal  @map("amount") @db.Decimal(12, 2) // 行金额 = 标准规格价（元/份）× 出库份数
-  prepStatus        String   @default("normal") @map("prep_status") // normal / insufficient / unfinished
-  sortIndex         Int      @map("sort_index")
+  id                Int           @id @default(autoincrement())
+  outboundOrderId   Int           @map("outbound_order_id")
+  sourceType        String        @map("source_type") // net（minor 为历史单据值，保留不迁移）
+  sourceId          Int           @map("source_id")
+  itemCode          String?       @map("item_code")
+  itemName          String        @map("item_name")
+  l1Name            String?       @map("l1_name")
+  l2Name            String?       @map("l2_name")
+  packageSpec       Int?          @map("package_spec")
+  requiredPortions  Decimal       @map("required_portions") @db.Decimal(12, 2)
+  requiredQty       Decimal       @map("required_qty") @db.Decimal(14, 2)
+  availablePortions Decimal       @map("available_portions") @db.Decimal(12, 2)
+  shippedPortions   Decimal       @map("shipped_portions") @db.Decimal(12, 2)
+  shippedQty        Decimal       @map("shipped_qty") @db.Decimal(14, 2)
+  pricePerJin       Decimal?      @map("price_per_jin") @db.Decimal(10, 2) // 出库价快照（元/斤）
+  amount            Decimal       @map("amount") @db.Decimal(12, 2) // 行金额 = 标准规格价（元/份）× 出库份数
+  prepStatus        String        @default("normal") @map("prep_status") // normal / insufficient / unfinished
+  sortIndex         Int           @map("sort_index")
   outboundOrder     OutboundOrder @relation(fields: [outboundOrderId], references: [id], onDelete: Cascade)
 
   @@map("outbound_order_items")

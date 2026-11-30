@@ -111,7 +111,7 @@ export default function ClassesPage() {
           variant="topbar"
           showBack
           title="原料分类"
-          description="食材走一、二、三级分类树（三级可选）；调味品与香料的分类即其类型（单层字典），三者相互独立。被引用的分类/类型不可删除，可停用使新单据不再可选"
+          description="食材走一、二、三级分类树（三级可选）；调味品与香料走独立的一、二级分类树。被引用的分类不可删除，可停用使新单据不再可选"
         />
       }
     >

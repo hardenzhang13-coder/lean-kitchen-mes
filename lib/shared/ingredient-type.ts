@@ -1,6 +1,4 @@
-// 原材料类型字典域（2026-11-29「类型就是分类」）：
-// 调味品分类 / 香料分类均为单层类型字典（ingredient_type_dicts），域与 Ingredient.kind 同名。
-// 类型名（name）即落库值：Ingredient.seasoning_type 与 SeasoningProduct.product_type 存的就是该字符串。
+// 原材料分类域：调味品 / 香料。每个域使用独立的一级、二级分类树。
 
 export const INGREDIENT_TYPE_DOMAINS = ["seasoning", "spice"] as const;
 export type IngredientTypeDomain = (typeof INGREDIENT_TYPE_DOMAINS)[number];
@@ -34,12 +32,57 @@ export function typeDomainForKind(kind: string | null | undefined): IngredientTy
   return kind && isIngredientTypeDomain(kind) ? kind : null;
 }
 
-/** 客户端选项行（GET /api/ingredient-types 返回形态） */
-export interface IngredientTypeLike {
+/** 二级分类（业务档案的实际归属） */
+export interface IngredientTypeL2Like {
+  id: number;
+  parentId: number;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  isSystem: boolean;
+  sortOrder: number;
+}
+
+/** 一级分类 + 二级子级（GET /api/ingredient-types 返回形态） */
+export interface IngredientTypeL1Like {
+  id: number;
+  domain: IngredientTypeDomain;
   name: string;
   description: string | null;
   isActive: boolean;
   sortOrder: number;
+  children: IngredientTypeL2Like[];
+}
+
+/** 兼容旧命名；新代码应使用 IngredientTypeL2Like。 */
+export type IngredientTypeLike = IngredientTypeL2Like;
+
+export const SYSTEM_UNCLASSIFIED_TYPE_NAME = "未细分";
+
+export function flattenIngredientTypeTree(
+  tree: readonly IngredientTypeL1Like[]
+): IngredientTypeL2Like[] {
+  return tree.flatMap((row) => row.children);
+}
+
+export function findIngredientTypeL2(
+  tree: readonly IngredientTypeL1Like[],
+  typeId: number | null | undefined
+): { l1: IngredientTypeL1Like; l2: IngredientTypeL2Like } | null {
+  if (typeId == null) return null;
+  for (const l1 of tree) {
+    const l2 = l1.children.find((child) => child.id === typeId);
+    if (l2) return { l1, l2 };
+  }
+  return null;
+}
+
+export function formatIngredientTypePath(
+  l1Name: string | null | undefined,
+  l2Name: string | null | undefined
+): string {
+  if (!l1Name) return l2Name || "—";
+  return `${l1Name} / ${l2Name || SYSTEM_UNCLASSIFIED_TYPE_NAME}`;
 }
 
 /** Ingredient.kind 三值与中文标签（日志/文案统一口径） */

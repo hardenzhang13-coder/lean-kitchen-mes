@@ -36,7 +36,10 @@ import {
 } from "@/app/components/ingredients/net-ingredient-form-fields";
 import { useNetIngredientForm } from "@/app/components/ingredients/use-net-ingredient-form";
 import { formatPercent, formatDateTime } from "@/lib/shared/display-format";
-import { getIngredientTypeDomainOption } from "@/lib/shared/ingredient-type";
+import {
+  getIngredientTypeDomainOption,
+  type IngredientTypeL1Like,
+} from "@/lib/shared/ingredient-type";
 
 export type IngredientDetailKind = "raw" | "seasoning" | "spice" | "net";
 
@@ -67,8 +70,10 @@ export type RawDetail = {
   l2Code?: string | null;
   /** 三级分类（可选，不做强限制） */
   l3Code?: string | null;
-  /** 原材料类型（kind=seasoning/spice）：值来自类型字典对应域 */
+  /** 兼容旧名称快照；新分类以 ingredientType 关系为准 */
   seasoningType?: string | null;
+  ingredientTypeL1Id?: number | null;
+  ingredientTypeL1?: IngredientTypeL1Like | null;
   purchaseSpec: string | null;
   purchaseUnit: string | null;
   stockUnit: string | null;
@@ -175,7 +180,8 @@ export function IngredientDetailSheet({
             l2Code: raw.l2Code ?? undefined,
             l3Code: raw.l3Code ?? null,
             alias: raw.alias,
-            seasoningType: raw.seasoningType,
+            typeL1Id:
+              raw.ingredientTypeL1?.id ?? raw.ingredientTypeL1Id ?? null,
             purchaseSpec: raw.purchaseSpec,
             purchaseUnit: raw.purchaseUnit,
             stockUnit: raw.stockUnit,
@@ -663,7 +669,7 @@ function RawDetailContent({
   l3Name?: string;
   kind: IngredientDetailKind;
 }) {
-  // 类型字段称呼随域：调味品=调料分类 / 香料=香料分类（「类型就是分类」）
+  // 分类字段称呼随域：调味品=调料分类 / 香料=香料分类
   const typeFieldLabel =
     getIngredientTypeDomainOption(kind === "spice" ? "spice" : "seasoning")?.fieldLabel ??
     "分类";
@@ -679,10 +685,10 @@ function RawDetailContent({
         {kind !== "raw" && (
           <InfoCell
             label={typeFieldLabel}
-            value={data.seasoningType || "—"}
+            value={data.ingredientTypeL1?.name ?? data.seasoningType ?? "—"}
           />
         )}
-        {/* 调味品/香料不挂分类树，归类走类型字典；仅食材展示分类 */}
+        {/* 调味品/香料走独立两级分类；仅食材展示食材分类树 */}
         {kind === "raw" && (
           <InfoCell
             label="分类"

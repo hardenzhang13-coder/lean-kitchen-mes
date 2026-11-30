@@ -13,7 +13,7 @@
 | | `ingredient_categories_l1` | 食材一级分类 | ✅ |
 | | `ingredient_categories_l2` | 食材二级分类 | ✅ |
 | | `ingredient_categories_l3` | 食材三级分类（2026-11-28，可选层） | ✅ |
-| | `ingredient_type_dicts` | 原材料类型字典（2026-11-29；调味品/香料分类 = 单层类型字典） | ✅ |
+| | `ingredient_type_l1s` / `ingredient_type_l2s` | 调味品/香料一级、二级分类（2026-11-30） | ✅ |
 | | `units` | 单位字典 | ✅ |
 | | `suppliers` | 供应商 | ✅ |
 | | `stores` | 门店 | ✅ |
@@ -74,7 +74,7 @@
 | name | varchar(50) | 如 蔬菜、畜肉 |
 | domain | varchar(10) | 分类域（2026-11-28，迁移 20261128140000）：food=食材 / seasoning=调味品；两域共用三表，code 命名空间共享 |
 
-数据：8条（VEG蔬菜 / MEA畜肉 / POU禽蛋 / AQU水产 / DRY干货 / BEA豆制品 / PRC加工制品 / GRA米面粮油）。调味品域 SEA 树已删除（2026-11-29，迁移 20261129120000，无业务引用；「类型就是分类」改走类型字典）
+数据：8条（VEG蔬菜 / MEA畜肉 / POU禽蛋 / AQU水产 / DRY干货 / BEA豆制品 / PRC加工制品 / GRA米面粮油）。调味品域 SEA 树已删除；调味品/香料自 2026-11-30 起走独立两级分类表。
 
 ---
 
@@ -91,8 +91,8 @@
 
 数据：40条，逐条导入现有 JSON。调味品域 SEA-SPC / SEA-SAU / SEA-OIL 已删除（2026-11-29）。
 
-- **调味品/香料分类 = 类型字典（2026-11-29）**：「类型就是分类」——调味品分类与香料分类均为单层字典 `ingredient_type_dicts`（见 §1.3.2），不再占用分类三表；调味品域 SEA 分类树（无业务引用）随迁移 20261129120000 整树删除。历史：2026-11-28 曾建 domain=seasoning 双域分类树（建错方向）；2026-11-25 曾移除旧 SEA 食材分类树（SEA / SEA-SOL / SEA-LIQ）
-- **调味品/香料独立体系（2026-11-25 起，香料 2026-11-29 新增）**：均不挂食材分类体系，落 `ingredients.kind`（food / seasoning / spice，边界唯一真源）；类型落在**档案的 `seasoning_type`**（建档时选择，值来自类型字典对应域），转化产物按此类型归档（产物只能由「转化」生成，无独立新增入口）。历史：`20261124170000_seasoning_type` 曾把三种类型落在 `ingredients.seasoning_type`，当天升级为产物字段，复核后又回归调味品档案
+- **调味品/香料分类 = 独立两级分类树（2026-11-30）**：旧单层 `ingredient_type_dicts` 只保留一个发布周期用于回滚；新表 `ingredient_type_l1s` / `ingredient_type_l2s` 承载一级、二级。现有五类迁为一级，每个一级自动带系统「未细分」二级。
+- **调味品/香料独立体系（2026-11-25 起，香料 2026-11-29 新增）**：均不挂食材分类体系，`ingredients.kind` 是边界唯一真源；原材料档案只归属一级分类 `ingredients.ingredient_type_l1_id`，二级分类仅在转化产物时选择并写入 `standard_seasonings.product_type_id`。旧 `seasoning_type` / `product_type` 只保留名称快照用于回滚兼容。
 
 ---
 
@@ -114,21 +114,38 @@
 
 ---
 
-### 1.3.2 `ingredient_type_dicts` — 原材料类型字典（2026-11-29，迁移 20261129120000）
+### 1.3.2 调味品/香料两级分类（2026-11-30，迁移 20261130150000）
+
+本体系从旧单层 `ingredient_type_dicts` 演进而来；旧表保留一个发布周期，不再作为权威来源。
+
+#### `ingredient_type_l1s` — 一级分类（原材料档案归属）
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | id | serial PK | |
 | domain | varchar(10) | 字典域：seasoning=调味品分类 / spice=香料分类（与 `ingredients.kind` 同名） |
-| name | varchar(20) UNIQUE | 类型名**全表唯一且即落库值**（`ingredients.seasoning_type` / `standard_seasonings.product_type` 存的就是该字符串） |
+| name | varchar(50) | 一级业务大类；`(domain,name)` 唯一 |
 | description | text 可空 | 说明 |
 | is_active | boolean | 停用后新单据不可选（建档/转化拦截），存量档案与产物保留 |
 | sort_order | int | 展示顺序 |
 
-- 「类型就是分类」：调味品分类与香料分类均为本表单层字典；seed 仅空表初始化五条（单品调料/复合调料/成品酱料/东方香料/西方香料）
-- 写校验真源 `lib/server/ingredient-type-utils.ts`（create 严格须命中启用行 / update 放行现值，kind 切换不放行）；客户端 `lib/client/use-ingredient-types.ts`（60s 缓存）
-- 改名由 `/api/ingredient-types/[id]` 事务级联两表（档案 seasoning_type + 产物 product_type）并记日志；被档案或产物引用时禁止删除、可停用
-- 管理入口：设置 › 原料分类 三页签（食材分类树 / 调味品分类 / 香料分类）
+#### `ingredient_type_l2s` — 二级分类（仅转化产物选择）
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| id | serial PK | 转化产物引用的稳定 ID |
+| parent_id | int | 关联一级分类，FK 级联删除 |
+| name | varchar(50) | 二级分类名；`(parent_id,name)` 唯一 |
+| description | text 可空 | 说明 |
+| is_active | boolean | 一级停用时同事务级联停用 |
+| is_system | boolean | 每级自动生成的「未细分」，只承载迁移存量 |
+| sort_order | int | 同父级排序；系统「未细分」固定最后 |
+
+- 原料档案只使用 `ingredients.ingredient_type_l1_id`；转化产物使用 `standard_seasonings.product_type_id`，且二级必须属于来源档案的一级。
+- 新建及再次保存调味品/香料原材料时只需选择一级；转化调料时必须选择该一级下的正式二级，系统「未细分」不可主动选择。
+- 一级删除仅在整棵分类树无原料/产物引用时允许；二级被引用时禁止删除，可停用。
+- seed 仅当一级分类表为空时初始化五个一级 + 系统二级，不预置任何业务二级。
+- 管理入口：设置 › 原料分类 三页签；客户端 `lib/client/use-ingredient-types.ts` 不做跨页面 TTL 缓存。
 
 ---
 
@@ -244,8 +261,9 @@
 | code | varchar(20) UNIQUE | 编号 ING-0001 |
 | name | varchar(100) | 名称，如 带皮五花肉 |
 | alias | varchar(100) | 常用别名 |
-| kind | varchar(20) | 大类边界：food=食材（挂食材域分类）/ seasoning=调味品 / spice=香料（2026-11-29 新增；后两者为独立体系，不挂分类树，归类走类型字典）；**边界唯一真源**，替代旧 SEA 分类判定 |
-| seasoning_type | varchar(20) 可空 | 原材料类型：值来自类型字典 `ingredient_type_dicts` 对应域（域与 kind 同名，kind=seasoning/spice 建档必填）；转化产物按此类型归档，改类型同事务级联未删除产物 |
+| kind | varchar(20) | 大类边界：food=食材（挂食材域分类）/ seasoning=调味品 / spice=香料；后两者为独立体系，不挂食材分类树，原材料只走 ingredient_type_l1_id；**边界唯一真源** |
+| ingredient_type_l1_id | int 可空 | 调味品/香料原材料归属的一级分类 ID（`ingredient_type_l1s`）；kind=seasoning/spice 新建和再次保存必填 |
+| seasoning_type | varchar(20) 可空 | 旧二级名称快照，仅保留一个发布周期用于回滚；新代码不以其为权威 |
 | l2_code | varchar(20) 可空 | 所属二级分类，关联 l2.code；仅 kind=food 使用（必填，domain=food），kind≠food 服务端强制置 null（2026-11-29） |
 | l3_code | varchar(20) 可空 | 所属三级分类，关联 l3.code（2026-11-28，迁移 20261128140000）；可选层不做强限制，须为 l2_code 子级 |
 | 计量单位 | varchar(20) | 库存管理的基准单位，如 斤、瓶、个 |
@@ -345,18 +363,19 @@
 ### 2.5 `standard_seasonings` — 调料产物表（Prisma 模型 `SeasoningProduct`；2026-11-25 升级，迁移 20261125110000 + 20261125173000）
 
 > **2026-11-25 调味品模块整体升级**：`StandardSeasoning` 改名 `SeasoningProduct`（物理表名不动，存量 `dish_seasoning_details.spec_id` 外键零触碰）；**菜品 BOM 选产物、按克计价**（行成本 = 产物出库价 × g ÷ 500）。
-> 同日复核后收敛为**纯转化口径**（迁移 `20261125173000_seasoning_type_on_ingredient`）：类型回到调味品档案（`ingredients.seasoning_type`），产物只能由「转化」生成、类型继承来源；`source_mode` 与全部外购字段、份量字段一并移除。
+> 同日复核后收敛为**纯转化口径**（迁移 `20261125173000_seasoning_type_on_ingredient`）：分类回到调味品档案，产物只能由「转化」生成、分类继承来源；`source_mode` 与全部外购字段、份量字段一并移除。
 > 三种产物（单品调料 / 复合调料 / 成品酱料）**同构**——只是叫法，无配方；酱料配方机制（SauceIngredient 自制 + SauceRecipeDetail）业务剥离，模型与历史数据只读保留。
-> **2026-11-29 香料产物并入**：转化来源放宽至 `kind∈{seasoning,spice}`（无 schema 变更），香料产物与调味品产物**同表同链路**，product_type 继承来源档案类型（香料域初始值：东方香料 / 西方香料）。
+> **2026-11-29 香料产物并入**：转化来源放宽至 `kind∈{seasoning,spice}`，香料产物与调味品产物**同表同链路**；2026-11-30 起转化时在来源一级下选择产物二级。
 
-调味品/香料（`ingredients.kind∈{seasoning,spice}`，建档时选定 `seasoning_type`）经「转化」（出成率 + 封装规格）形成的标准化规格产物；产物类型继承来源档案的 `seasoning_type`（快照，改来源类型时同事务级联；来源类型须命中启用字典行）。新编号从 SP-0001 起（存量 SEA-SP-xxxx 编号保留）。
+调味品/香料（`ingredients.kind∈{seasoning,spice}`，建档时只选一级分类）经「转化」（选择该一级下的二级分类 + 出成率 + 封装规格）形成的标准化规格产物。来源已有产物时不得直接更换一级分类。新编号从 SP-0001 起（存量 SEA-SP-xxxx 编号保留）。
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | id | int PK | |
 | code | varchar(191) UNIQUE | 编号 SP-0001（存量 SEA-SP-xxxx 为历史编号） |
 | name | varchar(191) | **产物名称**：默认沿用来源调味品名，可改 |
-| product_type | varchar(20) | 产物类型：**继承来源档案的 `seasoning_type`**（快照，值来自类型字典对应域） |
+| product_type_id | int 可空 | 转化时选择的产物二级分类 ID；必须属于来源档案一级 |
+| product_type | varchar(20) | 旧二级名称快照，仅保留一个发布周期用于回滚 |
 | source_ingredient_id | int FK→ingredients.id 可空 | **来源档案**（kind=seasoning/spice，业务必填） |
 | yield_rate | decimal(5,2) 可空 | 出成率 %：转化单价 = 来源每斤单价 ÷ (出成率/100) |
 | package_spec | int | **封装规格（g）**：统一以 g 计；新建默认 500g |

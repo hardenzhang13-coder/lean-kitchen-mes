@@ -170,7 +170,7 @@ describe("新增食材的连续录入", () => {
     expect(result.current.form.name).toBe("带皮五花肉");
   });
 
-  it("调味品不挂分类树：即使表单带分类值，保存也恒提交 null", async () => {
+  it("调味品不挂食材分类树：只提交一级分类 ID，食材分类恒为 null", async () => {
     const seaCategories = [
       {
         code: "SEA",
@@ -192,7 +192,7 @@ describe("新增食材的连续录入", () => {
     act(() => {
       result.current.handleChange("name", "八角");
       result.current.handleChange("alias", "八角");
-      result.current.handleChange("seasoningType", "single");
+      result.current.handleChange("typeL1Id", "1");
       result.current.handleChange("purchaseSpec", "散称");
       result.current.handleChange("purchaseUnit", "斤");
       result.current.handleChange("stockUnit", "斤");
@@ -210,9 +210,9 @@ describe("新增食材的连续录入", () => {
     );
     const body = JSON.parse(String((postCall?.[1] as RequestInit).body));
     expect(body.kind).toBe("seasoning");
-    // 归类走「调料分类」（seasoningType）；l2Code/l3Code 恒为 null
+    // 原材料只归属一级分类；食材分类恒为 null
     expect(body.l2Code).toBeNull();
     expect(body.l3Code).toBeNull();
-    expect(body.seasoningType).toBe("single");
+    expect(body.typeL1Id).toBe(1);
   });
 });

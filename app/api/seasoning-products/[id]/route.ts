@@ -18,12 +18,11 @@ import {
 import { syncBomCostsForSeasoningProduct } from "@/lib/server/seasoning-spec-sync";
 import { recalcIncompleteDocumentsForSeasoningProduct } from "@/lib/server/seasoning-spec-recalc";
 import { BomSyncConflictError } from "@/lib/server/incomplete-document-recalc";
-import { validateTypeForCreate } from "@/lib/server/ingredient-type-utils";
 import {
-  getIngredientTypeDomainOption,
-  ingredientKindLabel,
-  typeDomainForKind,
-} from "@/lib/shared/ingredient-type";
+  resolveAssignableL1,
+  resolveAssignableTypeForL1,
+} from "@/lib/server/ingredient-type-utils";
+import { typeDomainForKind } from "@/lib/shared/ingredient-type";
 
 const SOURCE_INCLUDE = {
   sourceIngredient: {
@@ -36,7 +35,12 @@ const SOURCE_INCLUDE = {
       purchaseSpec: true,
       pricePerJin: true,
       seasoningType: true,
+      ingredientTypeL1Id: true,
+      ingredientTypeL1: true,
     },
+  },
+  productTypeRef: {
+    include: { parent: true },
   },
 } as const;
 
@@ -67,6 +71,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const {
       name,
       sourceIngredientId,
+      typeL2Id,
       yieldRate,
       packageSpec,
       processingFeePerJin,
@@ -96,31 +101,36 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           throw new Error("必须填写封装规格（g）");
         }
 
-        // 来源（调味品/香料）必须存在且已设置启用类型；产物类型跟随来源（快照）
-        let finalProductType = existing.productType;
-        if (sourceChanged) {
-          const source = await tx.ingredient.findFirst({
-            where: {
-              id: finalSourceId,
-              deletedAt: null,
-              kind: { in: ["seasoning", "spice"] },
-            },
-            select: { id: true, kind: true, seasoningType: true },
-          });
-          if (!source) throw new Error("来源调味品或香料不存在或已删除");
-          const sourceLabel = ingredientKindLabel(source.kind);
-          const typeDomain = typeDomainForKind(source.kind);
-          const typeFieldLabel =
-            getIngredientTypeDomainOption(typeDomain)?.fieldLabel ?? "分类";
-          if (!source.seasoningType || !typeDomain) {
-            throw new Error(
-              `来源${sourceLabel}未设置${typeFieldLabel}，请先在${sourceLabel}档案中选择${typeFieldLabel}`
-            );
-          }
-          const typeError = await validateTypeForCreate(typeDomain, source.seasoningType, tx);
-          if (typeError) throw new Error(typeError);
-          finalProductType = source.seasoningType;
+        const source = await tx.ingredient.findFirst({
+          where: {
+            id: finalSourceId,
+            deletedAt: null,
+            kind: { in: ["seasoning", "spice"] },
+          },
+          select: { id: true, kind: true, ingredientTypeL1Id: true },
+        });
+        if (!source) throw new Error("来源调味品或香料不存在或已删除");
+        const typeDomain = typeDomainForKind(source.kind);
+        if (!source.ingredientTypeL1Id || !typeDomain) {
+          throw new Error("来源档案未设置一级分类，请先完善来源档案");
         }
+        const resolvedL1 = await resolveAssignableL1(
+          typeDomain,
+          source.ingredientTypeL1Id,
+          tx
+        );
+        if (!resolvedL1.ok) throw new Error(resolvedL1.error);
+        const requestedTypeL2Id = typeL2Id ?? existing.productTypeId;
+        if (!requestedTypeL2Id) throw new Error("转化时必须选择二级分类");
+        const resolvedType = await resolveAssignableTypeForL1(
+          typeDomain,
+          resolvedL1.row.id,
+          requestedTypeL2Id,
+          tx
+        );
+        if (!resolvedType.ok) throw new Error(resolvedType.error);
+        const finalProductType = resolvedType.row.name;
+        const finalProductTypeId = resolvedType.row.id;
 
         const finalFee =
           processingFeePerJin === undefined
@@ -151,6 +161,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           data: {
             name: finalName,
             productType: finalProductType,
+            productTypeId: finalProductTypeId,
             sourceIngredientId: finalSourceId,
             yieldRate: finalYieldRate,
             packageSpec: finalPackageSpec,

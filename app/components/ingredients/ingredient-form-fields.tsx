@@ -20,10 +20,10 @@ import {
   type IngredientTypeDomain,
 } from "@/lib/shared/ingredient-type";
 
-/** 表单模式：ingredient=食材（挂分类树）；seasoning/spice=调味品/香料（归类走各自类型字典）；auto=兼容旧食材布局 */
+/** 表单模式：ingredient=食材（挂分类树）；seasoning/spice=调味品/香料（归类走各自两级分类）；auto=兼容旧食材布局 */
 export type IngredientFormMode = "ingredient" | "seasoning" | "spice" | "auto";
 
-/** mode → 类型字典域（食材无类型字段返回 null） */
+/** mode → 调味品/香料分类域（食材无该字段返回 null） */
 function typeDomainForMode(mode: IngredientFormMode): IngredientTypeDomain | null {
   return mode === "seasoning" || mode === "spice" ? mode : null;
 }
@@ -64,8 +64,8 @@ export interface IngredientFormData {
   /** 三级分类（可选，不做强限制）；空字符串 = 不限三级 */
   l3Code: string;
   alias: string;
-  /** 原材料类型（mode=seasoning/spice）：值来自类型字典对应域；转化产物按此归档 */
-  seasoningType: string;
+  /** 调味品/香料一级分类 ID（mode=seasoning/spice 时必填） */
+  typeL1Id: string;
   purchaseSpec: string;
   purchaseUnit: string;
   stockUnit: string;
@@ -110,21 +110,26 @@ export function IngredientFormFields({
     [units]
   );
 
-  // 类型选项唯一真源 = 类型字典（设置 › 原料分类维护）；食材模式不拉取
+  // 分类树唯一真源 = 设置 › 原料分类；食材模式不拉取
   const typeDomain = typeDomainForMode(mode);
   const { types: dictTypes } = useIngredientTypes(typeDomain);
-  const typeSelectOptions = useMemo(() => {
-    const names = (dictTypes ?? []).map((t) => t.name);
-    // 降级：字典未加载/现值已停用不在启用列表时，保留现值可选，避免编辑丢值
-    if (form.seasoningType && !names.includes(form.seasoningType)) {
-      names.push(form.seasoningType);
-    }
-    return names.map((name) => ({ value: name, label: name }));
-  }, [dictTypes, form.seasoningType]);
+  const typeL1Options = useMemo(
+    () =>
+      (dictTypes ?? []).map((row) => ({
+        value: String(row.id),
+        label: row.name,
+      })),
+    [dictTypes]
+  );
+  const selectedTypeL1 = useMemo(
+    () => (dictTypes ?? []).find((row) => String(row.id) === form.typeL1Id),
+    [dictTypes, form.typeL1Id]
+  );
 
   const isTyped = typeDomain != null;
   const modeLabel = INGREDIENT_MODE_LABELS[mode];
   const typeFieldLabel = getIngredientTypeDomainOption(typeDomain)?.fieldLabel ?? "分类";
+  const typeLevelPrefix = mode === "spice" ? "香料" : "调料";
   const aliasLabel = mode === "ingredient" ? "品牌名称" : "商品名称";
   const hidePlaceholderOnFocus = mode === "ingredient";
   const namePlaceholder =
@@ -177,7 +182,7 @@ export function IngredientFormFields({
 
         <FormLayout variant={layout}>
           <FormSection title="基础信息" cols={groupCols} className="h-full">
-            {/* 调味品/香料不挂分类树：归类走下方类型字典字段（seasoningType）体系 */}
+            {/* 调味品/香料走独立两级分类，不挂食材分类树 */}
             {!isTyped && (
               <FormField
                 label="食材分类"
@@ -202,6 +207,7 @@ export function IngredientFormFields({
 
             <FormField
               label={aliasLabel}
+              required={isTyped}
               readOnly={viewMode}
               error={errors.alias}
               hint="采购包装或标签上的品牌名称，用于采购识别与检索"
@@ -221,19 +227,20 @@ export function IngredientFormFields({
 
             {isTyped && (
               <FormField
-                label={typeFieldLabel}
+                label={`${typeLevelPrefix}一级分类`}
+                required
                 readOnly={viewMode}
-                error={errors.seasoningType}
-                hint="转化出的调料按此分类归档，修改会级联已有调料；分类在「设置 › 原料分类」维护"
+                error={errors.typeL1Id}
+                hint={`分类在「设置 › 原料分类 › ${typeFieldLabel}」维护；二级分类在转化调料时选择`}
               >
                 {viewMode ? (
-                  <ReadOnlyValue value={form.seasoningType} />
+                  <ReadOnlyValue value={selectedTypeL1?.name || "—"} />
                 ) : (
                   <SelectField
-                    value={form.seasoningType}
-                    onChange={(value) => onChange("seasoningType", value)}
-                    options={typeSelectOptions}
-                    placeholder={`选择${typeFieldLabel}`}
+                    value={form.typeL1Id}
+                    onChange={(value) => onChange("typeL1Id", value)}
+                    options={typeL1Options}
+                    placeholder="选择一级分类"
                   />
                 )}
               </FormField>

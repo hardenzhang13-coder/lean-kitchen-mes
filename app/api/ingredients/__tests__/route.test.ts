@@ -2,19 +2,20 @@ import { NextRequest } from "next/server";
 
 import { prisma } from "@/lib/server/prisma";
 import { logOperation } from "@/lib/server/api-auth";
-import { POST } from "../route";
+import { GET, POST } from "../route";
 
 jest.mock("@/lib/server/prisma", () => ({
   prisma: {
     ingredient: {
       findMany: jest.fn(),
+      count: jest.fn(),
       findFirst: jest.fn(),
       create: jest.fn(),
     },
     ingredientCategoryL2: {
       findUnique: jest.fn(),
     },
-    ingredientTypeDict: {
+    ingredientTypeL1: {
       findUnique: jest.fn(),
     },
     unit: {
@@ -28,9 +29,14 @@ jest.mock("@/lib/server/api-auth", () => ({
 }));
 
 const mockedPrisma = prisma as unknown as {
-  ingredient: { findMany: jest.Mock; findFirst: jest.Mock; create: jest.Mock };
+  ingredient: {
+    findMany: jest.Mock;
+    count: jest.Mock;
+    findFirst: jest.Mock;
+    create: jest.Mock;
+  };
   ingredientCategoryL2: { findUnique: jest.Mock };
-  ingredientTypeDict: { findUnique: jest.Mock };
+  ingredientTypeL1: { findUnique: jest.Mock };
   unit: { findMany: jest.Mock };
 };
 const mockedLogOperation = logOperation as jest.Mock;
@@ -46,7 +52,7 @@ const spiceBody = {
   name: "干八角",
   alias: "广西八角",
   kind: "spice",
-  seasoningType: "东方香料",
+  typeL1Id: 4,
   purchaseSpec: "500g/袋",
   purchaseUnit: "袋",
   stockUnit: "斤",
@@ -61,8 +67,10 @@ describe("POST /api/ingredients（香料建档）", () => {
       id: 9,
       ...data,
     }));
-    mockedPrisma.ingredientTypeDict.findUnique.mockResolvedValue({
+    mockedPrisma.ingredientTypeL1.findUnique.mockResolvedValue({
+      id: 4,
       domain: "spice",
+      name: "东方香料",
       isActive: true,
     });
     mockedPrisma.unit.findMany.mockResolvedValue([]);
@@ -74,15 +82,18 @@ describe("POST /api/ingredients（香料建档）", () => {
       createRequest({ ...spiceBody, l2Code: "SEA-SPC", l3Code: "X" })
     );
     expect(res.status).toBe(201);
-    expect(mockedPrisma.ingredient.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        code: expect.stringMatching(/^SPI-/),
-        kind: "spice",
-        l2Code: null,
-        l3Code: null,
-        seasoningType: "东方香料",
-      }),
-    });
+    expect(mockedPrisma.ingredient.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          code: expect.stringMatching(/^SPI-/),
+          kind: "spice",
+          l2Code: null,
+          l3Code: null,
+          seasoningType: "东方香料",
+          ingredientTypeL1Id: 4,
+        }),
+      })
+    );
     // 非食材不做出入库分类校验
     expect(mockedPrisma.ingredientCategoryL2.findUnique).not.toHaveBeenCalled();
     expect(mockedLogOperation).toHaveBeenCalledWith(
@@ -94,20 +105,22 @@ describe("POST /api/ingredients（香料建档）", () => {
   });
 
   it("香料类型不在字典时拒绝建档", async () => {
-    mockedPrisma.ingredientTypeDict.findUnique.mockResolvedValue(null);
+    mockedPrisma.ingredientTypeL1.findUnique.mockResolvedValue(null);
     const res = await POST(
-      createRequest({ ...spiceBody, seasoningType: "不存在的类型" })
+      createRequest({ ...spiceBody, typeL1Id: 999 })
     );
     expect(res.status).toBe(400);
     expect(mockedPrisma.ingredient.create).not.toHaveBeenCalled();
   });
 
   it("香料类型跨域（调味品域）时拒绝建档", async () => {
-    mockedPrisma.ingredientTypeDict.findUnique.mockResolvedValue({
+    mockedPrisma.ingredientTypeL1.findUnique.mockResolvedValue({
+      id: 1,
       domain: "seasoning",
+      name: "单品调料",
       isActive: true,
     });
-    const res = await POST(createRequest({ ...spiceBody, seasoningType: "单品调料" }));
+    const res = await POST(createRequest({ ...spiceBody, typeL1Id: 1 }));
     expect(res.status).toBe(400);
     expect(mockedPrisma.ingredient.create).not.toHaveBeenCalled();
   });
@@ -118,5 +131,28 @@ describe("POST /api/ingredients（香料建档）", () => {
     );
     expect(res.status).toBe(400);
     expect(mockedPrisma.ingredient.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/ingredients（两级分类筛选）", () => {
+  it("调味品按一级分类过滤", async () => {
+    mockedPrisma.ingredient.findMany.mockResolvedValue([]);
+    mockedPrisma.ingredient.count.mockResolvedValue(0);
+
+    const req = new NextRequest(
+      "http://localhost/api/ingredients?kind=seasoning&typeL1Id=1&page=1&pageSize=20"
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    expect(mockedPrisma.ingredient.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: expect.arrayContaining([
+            { ingredientTypeL1Id: 1 },
+            { kind: "seasoning" },
+          ]),
+        }),
+      })
+    );
   });
 });

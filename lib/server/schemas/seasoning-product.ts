@@ -7,6 +7,8 @@ import { z } from "zod";
 export const createSeasoningProductSchema = z.object({
   name: z.string().min(1).max(100),
   sourceIngredientId: z.number().int().positive(),
+  // 转化时在来源档案的一级分类下选择二级分类。
+  typeL2Id: z.number().int().positive(),
   yieldRate: z.number().min(0.01).max(500),
   // 封装规格（g），必填：标准规格价的计算基础
   packageSpec: z.number().int().min(1).max(1000000),
@@ -20,8 +22,12 @@ export const createSeasoningProductSchema = z.object({
 export const updateSeasoningProductSchema = createSeasoningProductSchema.partial();
 
 export const seasoningProductQuerySchema = z.object({
-  // 产物类型筛选：类型字典动态值，zod 只做形态校验
-  productType: z.string().trim().min(1).max(20).optional(),
+  // 来源原料域与两级分类筛选。
+  sourceKind: z.enum(["seasoning", "spice"]).optional(),
+  typeL1Id: z.coerce.number().int().positive().optional(),
+  typeL2Id: z.coerce.number().int().positive().optional(),
+  // 旧产物类型名筛选仅保留一个发布周期。
+  productType: z.string().trim().min(1).max(50).optional(),
   sourceIngredientId: z.coerce.number().int().positive().optional(),
   q: z.string().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),

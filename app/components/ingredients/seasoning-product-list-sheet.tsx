@@ -18,12 +18,17 @@ import {
   SeasoningProductFormItem,
 } from "@/app/components/ingredients/seasoning-product-form-dialog";
 import { toast } from "sonner";
+import type { IngredientTypeL2Like } from "@/lib/shared/ingredient-type";
 
 export type SeasoningProductListRow = {
   id: number;
   code: string;
   name: string;
   productType: string | null;
+  productTypeId: number | null;
+  productTypeRef?: (IngredientTypeL2Like & {
+    parent: { id: number; name: string; domain: string };
+  }) | null;
   packageSpec: number | null;
   yieldRate: number | null;
   unitPrice: number | null;
@@ -40,6 +45,8 @@ export type SeasoningProductListRow = {
     purchaseSpec: string | null;
     pricePerJin: number | null;
     seasoningType: string | null;
+    ingredientTypeL1Id: number | null;
+    ingredientTypeL1: { id: number; name: string; domain: string } | null;
     yieldRate: number | null;
   } | null;
 };
@@ -172,6 +179,11 @@ export function SeasoningProductListSheet({
             ? Number(rows[0].sourceIngredient.pricePerJin)
             : null,
         seasoningType: rows[0]?.sourceIngredient?.seasoningType ?? null,
+        typeL1Id: rows[0]?.sourceIngredient?.ingredientTypeL1Id ?? null,
+        typeL1Name:
+          rows[0]?.sourceIngredient?.ingredientTypeL1?.name ??
+          rows[0]?.productTypeRef?.parent.name ??
+          null,
         yieldRate:
           rows[0]?.sourceIngredient?.yieldRate != null
             ? Number(rows[0].sourceIngredient.yieldRate)
@@ -259,6 +271,9 @@ export function SeasoningProductListSheet({
                     id: row.id,
                     code: row.code,
                     name: row.name,
+                    typeL2Id: row.productTypeRef?.isSystem
+                      ? null
+                      : row.productTypeId,
                     productType: row.productType,
                     packageSpec: row.packageSpec,
                     yieldRate: row.yieldRate,

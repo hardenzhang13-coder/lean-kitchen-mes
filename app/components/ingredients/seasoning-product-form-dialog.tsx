@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, PackageOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
+import { SeasoningTypeTag } from "@/app/components/ui/seasoning-type-tag";
 import {
   DialogFooter,
   DialogHeader,
@@ -26,6 +27,7 @@ export type SeasoningProductFormItem = {
   id?: number;
   code?: string;
   name?: string;
+  typeL2Id?: number | null;
   productType?: string | null;
   packageSpec?: number | null;
   yieldRate?: number | null;
@@ -41,6 +43,8 @@ interface SeasoningProductFormDialogProps {
   /** 编辑态初始数据；缺省为新建 */
   initialData?: SeasoningProductFormItem;
   onSuccess?: (savedId: number) => void;
+  /** 编辑态请求删除：由外层打开标准删除确认 */
+  onRequestDelete?: (item: SeasoningProductFormItem) => void;
   /** 点击「查看已有产物」时回调，由外层打开产物列表抽屉（转化场景） */
   onViewExisting?: () => void;
 }
@@ -51,6 +55,8 @@ function buildInitialForm(
 ): SeasoningProductFormData {
   return {
     name: initialData?.name ?? source.name ?? "",
+    typeL2Id:
+      initialData?.typeL2Id != null ? String(initialData.typeL2Id) : "",
     packageSpec:
       initialData?.packageSpec != null ? String(initialData.packageSpec) : "500",
     yieldRate:
@@ -75,6 +81,7 @@ function validateSeasoningProductForm(
 ): RecordFormErrors {
   const next: RecordFormErrors = {};
   if (!values.name.trim()) next.name = "调料名称不能为空";
+  if (!values.typeL2Id) next.typeL2Id = "请选择二级分类";
   const spec = Number(values.packageSpec);
   if (!Number.isFinite(spec) || spec <= 0) {
     next.packageSpec = "请填写规格（g）";
@@ -92,6 +99,7 @@ export function SeasoningProductFormDialog({
   source,
   initialData,
   onSuccess,
+  onRequestDelete,
   onViewExisting,
 }: SeasoningProductFormDialogProps) {
   const isEdit = Boolean(initialData?.id);
@@ -113,6 +121,7 @@ export function SeasoningProductFormDialog({
       const payload = {
         name: values.name.trim(),
         sourceIngredientId: source.id,
+        typeL2Id: Number(values.typeL2Id),
         packageSpec: Number(values.packageSpec),
         yieldRate: Number(values.yieldRate),
         processingFeePerJin:
@@ -184,10 +193,7 @@ export function SeasoningProductFormDialog({
     [setField]
   );
 
-  // 产物类型继承来源调味品的 seasoningType，标题直接点明转化目标类型
-  const typeLabel =
-    initialData?.productType ?? source.seasoningType ?? "调料";
-  const dialogTitle = isEdit ? `编辑${typeLabel}` : `转化为${typeLabel}`;
+  const dialogTitle = isEdit ? "编辑调料" : "转化调料";
 
   // 来源调味品摘要（头部展示）
   const sourceSummary = (
@@ -200,14 +206,12 @@ export function SeasoningProductFormDialog({
           ·
         </span>
         <span className="font-medium text-foreground">{source.name}</span>
-        {source.purchaseSpec ? (
+        {source.typeL1Name ? (
           <>
             <span aria-hidden="true" className="text-muted-foreground">
               ·
             </span>
-            <span className="text-muted-foreground">
-              采购规格 {source.purchaseSpec}
-            </span>
+            <SeasoningTypeTag type={source.typeL1Name} />
           </>
         ) : null}
       </div>
@@ -249,6 +253,15 @@ export function SeasoningProductFormDialog({
         </div>
 
         <DialogFooter className="border-t px-6 py-4">
+          {isEdit && initialData && onRequestDelete ? (
+            <SkeuButton
+              variant="danger"
+              className="mr-auto"
+              onClick={() => onRequestDelete(initialData)}
+            >
+              删除
+            </SkeuButton>
+          ) : null}
           <SkeuButton
             variant="outline"
             onClick={() => onOpenChange(false)}

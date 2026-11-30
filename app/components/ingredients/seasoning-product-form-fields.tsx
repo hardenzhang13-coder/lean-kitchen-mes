@@ -12,10 +12,14 @@ import {
   FormSection,
 } from "@/app/components/ui/form-field";
 import { deriveSeasoningProductPrices } from "@/lib/shared/seasoning-spec";
+import { SelectField } from "@/app/components/ui/select-field";
+import { useIngredientTypes } from "@/lib/client/use-ingredient-types";
 
 export interface SeasoningProductFormData {
   /** 产物名称：转化默认沿用来源调味品名，可改 */
   name: string;
+  /** 转化产物二级分类 ID */
+  typeL2Id: string;
   /** 规格（g）：新建默认 500 */
   packageSpec: string;
   /** 出成率（%） */
@@ -36,8 +40,11 @@ export interface SeasoningProductSource {
   purchaseSpec?: string | null;
   /** 来源当前每斤单价，用于派生单价 */
   pricePerJin?: number | null;
-  /** 来源类型：产物类型随之归档，不在表单内选择 */
+  /** 旧分类名称快照，仅兼容 */
   seasoningType?: string | null;
+  /** 来源一级分类：产物只能在该一级下选择二级 */
+  typeL1Id?: number | null;
+  typeL1Name?: string | null;
   /** 来源建档默认出成率（%）：新建产物时预填，可修改 */
   yieldRate?: number | null;
 }
@@ -45,7 +52,7 @@ export interface SeasoningProductSource {
 export interface SeasoningProductFormFieldsProps {
   form: SeasoningProductFormData;
   onChange: (field: keyof SeasoningProductFormData, value: string) => void;
-  /** 来源调味品（转化入口必传，只读展示；产物类型继承来源，不提供切换） */
+  /** 来源调味品/香料（只读展示；产物二级分类在表单内选择） */
   source: SeasoningProductSource;
   errors?: Record<string, string>;
   /** 查看模式：所有输入控件只读 */
@@ -65,6 +72,16 @@ export function SeasoningProductFormFields({
   viewMode = false,
 }: SeasoningProductFormFieldsProps) {
   const sourceLabel = source.kind === "spice" ? "香料" : "调味品";
+  const { types } = useIngredientTypes(
+    source.kind === "spice" ? "spice" : source.kind === "seasoning" ? "seasoning" : null
+  );
+  const sourceL1 = types?.find((row) => row.id === source.typeL1Id) ?? null;
+  const typeL2Options = (sourceL1?.children ?? [])
+    .filter((row) => row.isActive && !row.isSystem)
+    .map((row) => ({ value: String(row.id), label: row.name }));
+  const selectedTypeL2 = sourceL1?.children.find(
+    (row) => String(row.id) === form.typeL2Id
+  );
   // 价格链路与净料同构，唯一真源在 lib/shared/seasoning-spec.ts
   const prices = useMemo(
     () =>
@@ -92,7 +109,7 @@ export function SeasoningProductFormFields({
 
   return (
     <div className="space-y-4">
-      <FormSection cols={1} className={sectionClassName}>
+      <FormSection cols={2} className={sectionClassName}>
         <FormField
           label="调料名称"
           required
@@ -108,6 +125,36 @@ export function SeasoningProductFormFields({
               onChange={(e) => onChange("name", e.target.value)}
               placeholder="如 蒸鱼双椒酱"
               className="h-11 text-base px-4"
+            />
+          )}
+        </FormField>
+        <FormField
+          label="二级分类"
+          required
+          readOnly={viewMode}
+          error={errors?.typeL2Id}
+          hint={
+            sourceL1
+              ? `来源一级分类：${sourceL1.name}`
+              : "来源尚未设置一级分类，请先完善来源档案"
+          }
+        >
+          {viewMode ? (
+            <ReadOnlyValue value={selectedTypeL2?.name || "—"} />
+          ) : typeL2Options.length > 0 ? (
+            <SelectField
+              value={form.typeL2Id}
+              onChange={(value) => onChange("typeL2Id", value)}
+              options={typeL2Options}
+              placeholder="选择二级分类"
+            />
+          ) : (
+            <ReadOnlyValue
+              value={
+                sourceL1
+                  ? "该一级分类尚未配置正式二级"
+                  : "请先完善来源一级分类"
+              }
             />
           )}
         </FormField>

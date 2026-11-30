@@ -1,12 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pencil, ArrowRightLeft, Eye } from "lucide-react";
+import { Pencil, ArrowRightLeft } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import {
-  SkeuActionButton,
-  SkeuIconAction,
-} from "@/app/components/ui/skeu-row-action";
+import { SkeuActionButton } from "@/app/components/ui/skeu-row-action";
 import { EmptyValue } from "@/app/components/ui/empty-value";
 import { IngredientDetailSheet } from "@/app/components/ingredients/ingredient-detail-sheet";
 import { IngredientFormDialog } from "@/app/components/ingredients/ingredient-form-dialog";
@@ -16,7 +13,9 @@ import type { RawDetail } from "@/app/components/ingredients/ingredient-detail-s
 import { DataTable } from "@/app/components/ui/data-table";
 import { CodeText } from "@/app/components/ui/code-text";
 import { ListToolbar } from "@/app/components/ui/list-toolbar";
+import { CategoryFilter } from "@/app/components/ui/category-filter";
 import { SeasoningTypeTag } from "@/app/components/ui/seasoning-type-tag";
+import { DeleteConfirmDialog } from "@/app/components/ui/delete-confirm-dialog";
 import {
   DEFAULT_PAGE_SIZE,
   formatPageSummary,
@@ -28,6 +27,7 @@ import { formatMoney } from "@/lib/shared/display-format";
 import {
   getIngredientTypeDomainOption,
   INGREDIENT_KIND_LABELS,
+  type IngredientTypeL1Like,
 } from "@/lib/shared/ingredient-type";
 
 type Ingredient = {
@@ -36,6 +36,8 @@ type Ingredient = {
   name: string;
   alias: string | null;
   seasoningType: string | null;
+  ingredientTypeL1Id: number | null;
+  ingredientTypeL1: IngredientTypeL1Like | null;
   purchaseSpec: string | null;
   purchaseUnit: string | null;
   stockUnit: string | null;
@@ -56,6 +58,7 @@ type Unit = {
 
 export interface SeasoningListPanelProps {
   units: Unit[];
+  types: IngredientTypeL1Like[];
   refreshToken: number;
   /** 原料层域：seasoning=调味品 / spice=香料（同构镜像，差异仅文案与 kind 过滤） */
   sourceKind?: "seasoning" | "spice";
@@ -65,11 +68,12 @@ export interface SeasoningListPanelProps {
 
 /**
  * 调味品/香料原料层列表（「调味品」「全部香料」页签）：扁平清单。
- * 两者均不挂分类树——归类走各自类型字典（seasoningType）体系。
+ * 两者均不挂食材分类树——归类走各自的一级/二级分类体系。
  * 行操作：查看 / 编辑 / 转化（生成调料产物档案）。
  */
 export function SeasoningListPanel({
   units,
+  types,
   refreshToken,
   sourceKind = "seasoning",
   onTransformed,
@@ -80,6 +84,7 @@ export function SeasoningListPanel({
   const [data, setData] = useState<Ingredient[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [l1Filter, setL1Filter] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [pagination, setPagination] = useState<{
@@ -89,6 +94,7 @@ export function SeasoningListPanel({
   const [detailId, setDetailId] = useState<number | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailEdit, setDetailEdit] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Ingredient | null>(null);
   // 「转化」：以该调味品为原料创建调料产物（SeasoningProduct）
   const [convertSourceId, setConvertSourceId] = useState<number | null>(null);
   const [convertDialogOpen, setConvertDialogOpen] = useState(false);
@@ -104,6 +110,7 @@ export function SeasoningListPanel({
         pageSize: String(pageSize),
       });
       if (search.trim()) params.set("q", search.trim());
+      if (l1Filter) params.set("typeL1Id", l1Filter);
       const ingRes = await fetch(`/api/ingredients?${params.toString()}`);
       const json = await ingRes.json();
       setData(json.data || []);
@@ -113,7 +120,7 @@ export function SeasoningListPanel({
     } finally {
       setLoading(false);
     }
-  }, [page, pageSize, search, sourceKind]);
+  }, [l1Filter, page, pageSize, search, sourceKind]);
 
   useEffect(() => {
     const timer = setTimeout(fetchData, 300);
@@ -125,6 +132,19 @@ export function SeasoningListPanel({
     setPage(1);
   }, [search]);
   /* eslint-enable react-hooks/set-state-in-effect */
+
+  const categoryTree = useMemo(
+    () =>
+      types.map((l1) => ({
+        code: String(l1.id),
+        name: l1.name,
+        children: l1.children.map((l2) => ({
+          code: String(l2.id),
+          name: l2.name,
+        })),
+      })),
+    [types]
+  );
 
   const openView = (row: Ingredient) => {
     setDetailId(row.id);
@@ -145,7 +165,7 @@ export function SeasoningListPanel({
   >({
     buildInitialData: (row) => ({
       alias: row.alias,
-      seasoningType: row.seasoningType,
+      typeL1Id: row.ingredientTypeL1Id,
       purchaseSpec: row.purchaseSpec,
       purchaseUnit: row.purchaseUnit,
       stockUnit: row.stockUnit,
@@ -171,15 +191,38 @@ export function SeasoningListPanel({
   const openConvert = useCallback(
     (id: number) => {
       const row = data.find((item) => item.id === id);
-      if (!row?.seasoningType) {
-        toast.error(`请先在${kindLabel}档案中选择${typeFieldLabel}`);
+      if (!row?.ingredientTypeL1Id) {
+        toast.error(`请先在${kindLabel}档案中选择一级分类`);
         return;
       }
       setConvertSourceId(id);
       setConvertDialogOpen(true);
     },
-    [data, kindLabel, typeFieldLabel]
+    [data, kindLabel]
   );
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      const res = await fetch(`/api/ingredients/${deleteTarget.id}`, {
+        method: "DELETE",
+      });
+      const json: unknown = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const message =
+          typeof json === "object" && json !== null && "error" in json
+            ? String((json as { error?: unknown }).error ?? "删除失败")
+            : "删除失败";
+        toast.error(message);
+        return;
+      }
+      toast.success("删除成功");
+      setDeleteTarget(null);
+      fetchData();
+    } catch {
+      toast.error("删除失败，请稍后重试");
+    }
+  };
 
   return (
     <>
@@ -194,9 +237,24 @@ export function SeasoningListPanel({
             searchPlaceholder="搜索名称..."
             onReset={() => {
               setSearch("");
+              setL1Filter("");
               setPage(1);
             }}
-          />
+            hasFilters={!!l1Filter}
+          >
+            <CategoryFilter
+              categories={categoryTree}
+              l1={l1Filter}
+              l2=""
+              l1Only
+              onChange={(l1) => {
+                setL1Filter(l1);
+                setPage(1);
+              }}
+              className="w-[160px]"
+              title={`筛选${typeFieldLabel}`}
+            />
+          </ListToolbar>
         </CardHeader>
         <CardContent className="skeu-panel-body flex min-h-0 flex-1 flex-col px-0 pb-0">
           <DataTable<Ingredient>
@@ -235,11 +293,11 @@ export function SeasoningListPanel({
                 cell: (row) => row.alias || <EmptyValue />,
               },
               {
-                header: typeFieldLabel,
-                className: "w-[96px]",
+                header: "一级分类",
+                className: "w-[130px]",
                 cell: (row) =>
-                  row.seasoningType ? (
-                    <SeasoningTypeTag type={row.seasoningType} />
+                  row.ingredientTypeL1 ? (
+                    <SeasoningTypeTag type={row.ingredientTypeL1.name} />
                   ) : (
                     <EmptyValue />
                   ),
@@ -316,18 +374,8 @@ export function SeasoningListPanel({
             emptyState={{ title: "暂无数据" }}
             rowActions={(row) => (
               <>
-                <SkeuIconAction
-                  label={`查看${kindLabel} ${row.name}`}
-                  tip="查看"
-                  icon={<Eye className="h-4 w-4" />}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    openView(row);
-                  }}
-                />
-                <SkeuIconAction
-                  label={`编辑${kindLabel} ${row.name}`}
-                  tip="编辑"
+                <SkeuActionButton
+                  label="编辑"
                   icon={<Pencil className="h-4 w-4" />}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -360,6 +408,12 @@ export function SeasoningListPanel({
         onCopy={(record) => {
           openCopy(record as RawDetail);
         }}
+        onDelete={(id) => {
+          const row = data.find((item) => item.id === id);
+          if (!row) return;
+          setDetailOpen(false);
+          setDeleteTarget(row);
+        }}
         onConvert={(id) => {
           setDetailOpen(false);
           openConvert(id);
@@ -387,6 +441,8 @@ export function SeasoningListPanel({
                 ? Number(convertSourceRow.pricePerJin)
                 : null,
             seasoningType: convertSourceRow.seasoningType,
+            typeL1Id: convertSourceRow.ingredientTypeL1Id,
+            typeL1Name: convertSourceRow.ingredientTypeL1?.name ?? null,
             yieldRate:
               convertSourceRow.yieldRate != null
                 ? Number(convertSourceRow.yieldRate)
@@ -408,6 +464,15 @@ export function SeasoningListPanel({
         sourceIngredientId={convertSourceId}
         sourceName={convertSourceRow?.name ?? null}
         sourceCode={convertSourceRow?.code ?? null}
+      />
+
+      <DeleteConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        message={`确定要删除${kindLabel}「${deleteTarget?.name ?? ""}」吗？此操作不可撤销。`}
+        onConfirm={handleDelete}
       />
     </>
   );

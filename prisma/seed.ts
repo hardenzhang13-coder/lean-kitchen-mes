@@ -88,19 +88,33 @@ async function main() {
   ];
   await prisma.ingredientCategoryL2.createMany({ data: l2Categories, skipDuplicates: true });
 
-  // 3.1 原材料类型字典（2026-11-29「类型就是分类」）：调味品分类/香料分类均为单层类型字典，
-  //     替代 11-28 建错方向的 SEA 分类树（已随迁移删除）。
-  //     仅空表初始化：运营在设置页改名/删除后，部署不得重建基线（防「删了又回来」）。
-  const typeDictCount = await prisma.ingredientTypeDict.count();
-  if (typeDictCount === 0) {
-    await prisma.ingredientTypeDict.createMany({
-      data: [
+  // 3.1 调味品/香料两级分类（2026-11-30）：
+  //     现有五类作为一级分类，每个一级自动带系统“未细分”二级；
+  //     不预置任何正式二级，业务在设置页按实际口径维护。
+  //     仅一级表为空时初始化，运营删除/改名后部署不得重建。
+  const typeL1Count = await prisma.ingredientTypeL1.count();
+  if (typeL1Count === 0) {
+    await prisma.$transaction(async (tx) => {
+      const l1Rows = [
         { domain: "seasoning", name: "单品调料", description: "单一品种的调味原料（如盐、糖、味精、生抽）", sortOrder: 1 },
         { domain: "seasoning", name: "复合调料", description: "多种原料复配的调味粉/汁（如十三香、椒盐、卤水汁）", sortOrder: 2 },
         { domain: "seasoning", name: "成品酱料", description: "开袋即用的成品酱（如豆瓣酱、甜面酱、番茄酱）", sortOrder: 3 },
         { domain: "spice", name: "东方香料", description: "中式烹饪常用香料（如八角、桂皮、花椒、香叶）", sortOrder: 1 },
         { domain: "spice", name: "西方香料", description: "西式烹饪常用香料（如迷迭香、百里香、罗勒）", sortOrder: 2 },
-      ],
+      ];
+      await tx.ingredientTypeL1.createMany({ data: l1Rows });
+      const createdL1 = await tx.ingredientTypeL1.findMany({
+        select: { id: true },
+      });
+      await tx.ingredientTypeL2.createMany({
+        data: createdL1.map((row) => ({
+          parentId: row.id,
+          name: "未细分",
+          description: "历史数据迁移占位；请尽快归入正式二级分类",
+          isSystem: true,
+          sortOrder: 2147483647,
+        })),
+      });
     });
   }
 

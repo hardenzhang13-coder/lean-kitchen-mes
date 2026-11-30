@@ -12,6 +12,26 @@ const dictRows = [
     description: "中式烹饪常用香料",
     isActive: true,
     sortOrder: 1,
+    children: [
+      {
+        id: 11,
+        parentId: 1,
+        name: "芳香类",
+        description: null,
+        isActive: true,
+        isSystem: false,
+        sortOrder: 1,
+      },
+      {
+        id: 12,
+        parentId: 1,
+        name: "未细分",
+        description: "历史数据迁移占位",
+        isActive: true,
+        isSystem: true,
+        sortOrder: 2147483647,
+      },
+    ],
   },
   {
     id: 2,
@@ -20,6 +40,7 @@ const dictRows = [
     description: null,
     isActive: false,
     sortOrder: 2,
+    children: [],
   },
 ];
 
@@ -38,28 +59,34 @@ async function flush() {
 beforeEach(() => {
   jest.clearAllMocks();
   global.fetch = fetchMock;
-  fetchMock.mockImplementation(async () => jsonResponse({ success: true, data: dictRows }));
+  fetchMock.mockImplementation(async () =>
+    jsonResponse({ success: true, data: dictRows })
+  );
 });
 
-describe("TypeDictPanel（原材料类型字典面板）", () => {
-  it("按 domain 拉取字典并渲染名称与状态", async () => {
+describe("TypeDictPanel（两级原材料分类）", () => {
+  it("按 domain 拉取分类树并渲染一级及展开后的二级", async () => {
     render(<TypeDictPanel domain="spice" />);
     await flush();
 
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/ingredient-types?domain=spice&includeInactive=1")
+      expect.stringContaining("/api/ingredient-types?domain=spice&includeInactive=1"),
+      expect.objectContaining({ cache: "no-store" })
     );
     expect(screen.getByText("东方香料")).toBeInTheDocument();
     expect(screen.getByText("西方香料")).toBeInTheDocument();
-    expect(screen.getByText("启用中")).toBeInTheDocument();
-    expect(screen.getByText("已停用")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "展开 东方香料" }));
+    expect(screen.getByText("芳香类")).toBeInTheDocument();
+    expect(screen.getByText("未细分")).toBeInTheDocument();
+    expect(screen.getByText("系统保留")).toBeInTheDocument();
   });
 
-  it("新增提交携带当前 domain", async () => {
+  it("新增一级提交携带当前 domain", async () => {
     render(<TypeDictPanel domain="spice" />);
     await flush();
 
-    fireEvent.click(screen.getByRole("button", { name: /新增类型/ }));
+    fireEvent.click(screen.getByRole("button", { name: /新增一级分类/ }));
     fireEvent.change(screen.getByPlaceholderText("如 东方香料"), {
       target: { value: "南亚香料" },
     });
@@ -78,6 +105,30 @@ describe("TypeDictPanel（原材料类型字典面板）", () => {
     });
   });
 
+  it("在一级行内新增二级时提交 parentId", async () => {
+    render(<TypeDictPanel domain="spice" />);
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "展开 东方香料" }));
+
+    const addButtons = screen.getAllByRole("button", { name: /添加二级/ });
+    fireEvent.click(addButtons[0]);
+    fireEvent.change(screen.getByPlaceholderText("如 芳香类"), {
+      target: { value: "辛香类" },
+    });
+    fetchMock.mockImplementation(async () => jsonResponse({ id: 13 }, true, 201));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await flush();
+
+    const postCall = fetchMock.mock.calls.find(
+      ([url, init]) => url === "/api/ingredient-types" && init?.method === "POST"
+    );
+    expect(JSON.parse(String(postCall?.[1]?.body))).toEqual({
+      name: "辛香类",
+      description: null,
+      parentId: 1,
+    });
+  });
+
   it("删除被引用时展示后端 409 文案", async () => {
     render(<TypeDictPanel domain="spice" />);
     await flush();
@@ -85,7 +136,14 @@ describe("TypeDictPanel（原材料类型字典面板）", () => {
     const deleteButtons = screen.getAllByRole("button", { name: /删除/ });
     fireEvent.click(deleteButtons[0]);
     fetchMock.mockImplementation(async () =>
-      jsonResponse({ error: "该类型已被 2 个原材料、1 个产物引用，不可删除；如不再使用请改为停用" }, false, 409)
+      jsonResponse(
+        {
+          error:
+            "该一级分类及其二级分类已被 2 个原料、1 个产物引用，不可删除；如不再使用请改为停用",
+        },
+        false,
+        409
+      )
     );
     fireEvent.click(screen.getByRole("button", { name: "删除" }));
     await flush();

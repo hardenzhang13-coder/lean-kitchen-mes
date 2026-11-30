@@ -8,9 +8,10 @@ import { INGREDIENT_KINDS } from "@/lib/shared/ingredient-type";
 const ingredientFields = {
   name: z.string().min(1).max(100),
   alias: z.string().max(100).optional(),
-  // 原材料类型（kind=seasoning/spice 时必填）：值来自类型字典对应域；
-  // zod 只做形态校验，合法性由路由层查表（lib/server/ingredient-type-utils.ts）
+  // 旧类型名仅保留一个发布周期；新代码写 typeL2Id。
   seasoningType: z.string().trim().min(1).max(20).nullish(),
+  // 一级分类 ID（kind=seasoning/spice 时必填）；二级分类在转化产物时选择。
+  typeL1Id: z.number().int().positive().nullish(),
   // 二级分类：仅 food 使用（必填，路由层校验）；调味品/香料归类走类型字典，恒为 null
   l2Code: z.string().min(1).max(20).nullish(),
   // 三级分类（可选，不做强限制；须为 l2Code 的子级；仅 food 域）
@@ -52,6 +53,7 @@ export const updateIngredientSchema = z
 export const ingredientQuerySchema = z.object({
   l1Code: z.string().optional(),
   l2Code: z.string().optional(),
+  typeL1Id: z.coerce.number().int().positive().optional(),
   // 模块边界：raw = 仅食材（排除调味品/香料）；seasoning = 仅调味品；spice = 仅香料；缺省返回全部（采购识别等跨体系场景）
   kind: z.enum(["raw", "seasoning", "spice"]).optional(),
   q: z.string().max(100).optional(),
