@@ -24,8 +24,19 @@
 ### 门禁与遗留
 - 各批均过 verify（批6 时 90 suites / 487 tests）；批1 过 migrate diff 空迁移。
 - kind 切换守卫：PUT 时 kindChanged 则 current 传 null，跨域旧类型不能按「保持现值」放行。
-- **浏览器回归待办**：香料建档 → 转化 → 产物页签 → BOM 选料 → 首页节点；/ui-kit SeasoningTypeTag 新类型补样。
-- **部署前三件套待办**：批1 含 DELETE 分类行的破坏性迁移，部署前须生产只读盘点（三表 domain 分布 + ingredients 引用计数 + 产物孤儿行数）留档；未 push，上线由浩哥定。
+- **浏览器回归已通过**（2026-11-30）：香料建档 SPI-0001（东方香料，l2/l3 置 null）→ 转化 SP-0006（30÷0.95=¥31.58 三档价格联动）→ 东方香料页签（字典驱动、URL tab=类型名）→ 菜品 BOM 选香料产物按克计价（5g=¥0.32，保存后服务端成本一致，随后恢复菜品原状）→ 首页香料节点计数（1/东方1/西方0）与跳转。本地登录问题同日修复：孤儿 dev server 占 3000 端口 + Turbopack 陈旧缓存致登录 API 返回 HTML 404，kill + 清 .next 重启恢复；admin 密码本地无记录，用 scripts/tmp/mint-session.ts 铸 JWT 注入。
+- /ui-kit SeasoningTypeTag 新类型补样：已在批7 完成（东方/西方/自定义类型样张）。
+- **生产只读盘点已执行**（2026-11-30，脚本 `scripts/audit-ingredient-type-dict.sql`，留档 `scripts/tmp/prod-audit-type-dict-20261130.out`），**全部放行**：
+  | 项 | 生产值 | 判定 |
+  |---|---|---|
+  | ① SEA 分类树 | L1×1（SEA 调味品）+ L2×3（SEA-OIL 油脂 / SEA-SAU 酱料 / SEA-SPC 香辛料）+ L3×0 = **4 行** | 与迁移 DELETE 预期行数一致 |
+  | ② 业务表弱引用（ingredients.l2/l3、net_ingredients.l3） | **全 0** | 防御置空 UPDATE 不碰任何行 |
+  | ④ seasoning_type 值分布 | food 103 行全 NULL；seasoning 5 行 = 成品酱料 3 + 单品调料 2 | 全部命中字典初始值，无非法值 |
+  | ⑤ 产物孤儿行 | 3 行产物全部有来源，**孤儿 0** | ✓ |
+  | ⑥ kind 分布 | food/ING- 103、seasoning/SEA- 5，无 spice 行 | 符合上线前预期 |
+  | ⑦ ingredient_type_dicts | 表不存在（ERROR 1146） | 确认迁移未跑过，符合预期 |
+- **踩坑**：Windows ssh stdin 管道会把 UTF-8 中文重编码为 GBK 致 mysql 语法错误——生产 SQL 走 stdin 时须用 ASCII 别名版（`scripts/tmp/audit-type-dict-ascii.sql`），中文留档版仅作仓库文档。
+- **部署待办**：三件套已齐（迁移逐行审计 ✅ / seed 写操作审计 ✅ / 生产只读盘点 ✅）；未 push，上线由浩哥定。
 
 
 ## 2026-11-28 — 原料库分类体系统一升级（去小料 + 三级分类 + 原料分类双域）
