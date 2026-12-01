@@ -26,6 +26,5 @@ INSERT IGNORE INTO units (name, category, grams_per_unit, is_active) VALUES ('�
 INSERT IGNORE INTO units (name, category, grams_per_unit, is_active) VALUES ('桶', 'count', NULL, 1);
 
 -- 门店
-INSERT IGNORE INTO stores (code, name, created_at, updated_at) VALUES ('ST-0001', '新金食堂', NOW(3), NOW(3))
-INSERT IGNORE INTO stores (code, name, created_at, updated_at) VALUES ('ST-0002', '明天吃啥首店', NOW(3), NOW(3))
-INSERT IGNORE INTO stores (code, name, created_at, updated_at) VALUES ('ST-0003', '测试店-社区', NOW(3), NOW(3))
+INSERT IGNORE INTO stores (code, name, created_at, updated_at) VALUES ('ST-0001', '新金食堂', NOW(3), NOW(3));
+INSERT IGNORE INTO stores (code, name, created_at, updated_at) VALUES ('ST-0002', '明天吃啥首店', NOW(3), NOW(3));

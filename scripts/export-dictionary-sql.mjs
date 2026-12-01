@@ -45,17 +45,19 @@ for (const u of units) {
 }
 lines.push("");
 
-// 2. 门店（唯一键 name；预置两家，只增不改）
-const stores = await prisma.store.findMany({ orderBy: { id: "asc" } });
+// 2. 门店（系统预置两家，与 prisma/seed.ts 常量一致；不导本地库，避免测试店漏进基线）
 lines.push("-- 门店");
-for (const s of stores) {
-  lines.push(`INSERT IGNORE INTO stores (code, name, created_at, updated_at) VALUES (${q(s.code)}, ${q(s.name)}, NOW(3), NOW(3))`);
+for (const s of [
+  { code: "ST-0001", name: "新金食堂" },
+  { code: "ST-0002", name: "明天吃啥首店" },
+]) {
+  lines.push(`INSERT IGNORE INTO stores (code, name, created_at, updated_at) VALUES (${q(s.code)}, ${q(s.name)}, NOW(3), NOW(3));`);
 }
 lines.push("");
 
 const out = "scripts/dictionary-baseline.sql";
 writeFileSync(out, lines.join("\n"), "utf-8");
 console.log(`已生成 ${out}`);
-console.log(`  单位 ${units.length} / 门店 ${stores.length}`);
+console.log(`  单位 ${units.length} / 门店 2（系统预置）`);
 
 await prisma.$disconnect();
