@@ -170,7 +170,7 @@ export default function OutboundDetailPage({
         ? "排程单"
         : data.productionPlanId != null
           ? "生产批次"
-          : "出库单";
+          : "手工出库";
 
   return (
     <div className={embedded ? "flex flex-col gap-6" : "flex flex-col gap-6 p-8"}>

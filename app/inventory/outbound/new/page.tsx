@@ -23,6 +23,7 @@ import {
 import { PageHeader } from "@/app/components/ui/page-header";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { StatusBadge } from "@/app/components/ui/status-badge";
+import { SkeuSegmented } from "@/app/components/ui/skeu-segmented";
 import { FormField, FormSection } from "@/app/components/ui/form-field";
 import { LoadingState } from "@/app/components/ui/loading-state";
 import { toast } from "sonner";
@@ -48,6 +49,36 @@ interface BatchDoc {
   itemCount: number;
   totalPortions: number;
   totalQty: number;
+}
+
+/** 出库来源：排程单为主流程，切配单为次，无来源单据为手工出库 */
+type OutboundMode = "schedule" | "batch" | "manual";
+
+const OUTBOUND_MODES = [
+  { value: "schedule", label: "排程单" },
+  { value: "batch", label: "切配单" },
+  { value: "manual", label: "手工出库" },
+] as const;
+
+interface ScheduleDoc {
+  id: number;
+  code: string | null;
+  title: string;
+  date: string;
+  status: string;
+  dishCount: number;
+  totalQuantity: number;
+}
+
+interface StockRow {
+  id: number;
+  sourceId: number;
+  code: string;
+  name: string;
+  l1Name: string;
+  l2Name: string;
+  portions: number;
+  qtyG: number;
 }
 
 interface QuoteLine {
@@ -163,21 +194,33 @@ export default function NewOutboundPage({
   const [batches, setBatches] = useState<BatchDoc[]>([]);
   const [storeId, setStoreId] = useState<number | null>(null);
   const [batchId, setBatchId] = useState<number | null>(null);
+  const [mode, setMode] = useState<OutboundMode>("schedule");
+  const [scheduleId, setScheduleId] = useState<number | null>(null);
+  const [schedules, setSchedules] = useState<ScheduleDoc[]>([]);
+  const [stockRows, setStockRows] = useState<StockRow[]>([]);
+  const [manualIds, setManualIds] = useState<number[]>([]);
   const [lines, setLines] = useState<QuoteLine[]>([]);
   const [shipMap, setShipMap] = useState<Record<string, string>>({});
   const [outboundTime, setOutboundTime] = useState("");
   const [remark, setRemark] = useState("");
   const [storeSearch, setStoreSearch] = useState("");
+  const [scheduleSearch, setScheduleSearch] = useState("");
   const [batchSearch, setBatchSearch] = useState("");
+  const [stockSearch, setStockSearch] = useState("");
   const [storesLoading, setStoresLoading] = useState(true);
   const [batchesLoading, setBatchesLoading] = useState(true);
+  const [schedulesLoading, setSchedulesLoading] = useState(false);
+  const [stockLoading, setStockLoading] = useState(false);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [storesError, setStoresError] = useState<string | null>(null);
   const [batchesError, setBatchesError] = useState<string | null>(null);
+  const [schedulesError, setSchedulesError] = useState<string | null>(null);
+  const [stockError, setStockError] = useState<string | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const quoteRequestRef = useRef(0);
+  const scheduleRequestRef = useRef(0);
 
   const loadStores = useCallback(async () => {
     setStoresLoading(true);
@@ -209,19 +252,63 @@ export default function NewOutboundPage({
     }
   }, []);
 
+  /** 排程候选：有切配工单且尚未出库过的排程（进行中 / 已完成均可） */
+  const loadSchedules = useCallback(async (id: number) => {
+    const requestId = scheduleRequestRef.current + 1;
+    scheduleRequestRef.current = requestId;
+    setSchedulesLoading(true);
+    setSchedulesError(null);
+    try {
+      const rows = await fetchAllPages<ScheduleDoc>(
+        `/api/schedules?availableForOutbound=1&storeId=${id}`
+      );
+      if (scheduleRequestRef.current !== requestId) return;
+      setSchedules(
+        rows.sort(
+          (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+        )
+      );
+    } catch (e) {
+      if (scheduleRequestRef.current !== requestId) return;
+      setSchedules([]);
+      setSchedulesError(e instanceof Error ? e.message : "加载排程单失败");
+    } finally {
+      if (scheduleRequestRef.current === requestId) setSchedulesLoading(false);
+    }
+  }, []);
+
+  /** 手工出库选料：当前净菜库存 */
+  const loadStock = useCallback(async () => {
+    setStockLoading(true);
+    setStockError(null);
+    try {
+      const rows = await fetchAllPages<StockRow>("/api/prepped-stock");
+      setStockRows(rows);
+    } catch (e) {
+      setStockRows([]);
+      setStockError(e instanceof Error ? e.message : "加载净菜库存失败");
+    } finally {
+      setStockLoading(false);
+    }
+  }, []);
+
   /* eslint-disable react-hooks/set-state-in-effect -- 数据获取 effect：React 官方推荐模式；setState 均发生在 await 后的异步回调中。 */
   useEffect(() => {
     setOutboundTime(toDatetimeInputValue(new Date()));
     void loadStores();
     void loadBatches();
-  }, [loadStores, loadBatches]);
+    void loadStock();
+  }, [loadStores, loadBatches, loadStock]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const resetSourceSelection = () => {
     quoteRequestRef.current += 1;
     setBatchId(null);
+    setScheduleId(null);
+    setManualIds([]);
     setLines([]);
     setShipMap({});
+    setScheduleSearch("");
     setBatchSearch("");
     setQuoteError(null);
     setQuoteLoading(false);
@@ -230,17 +317,16 @@ export default function NewOutboundPage({
   const pickStore = (id: number) => {
     setStoreId(id);
     resetSourceSelection();
+    if (mode === "schedule") void loadSchedules(id);
   };
 
   const loadQuote = useCallback(
-    async (planId: number, store?: number | null) => {
+    async (query: string) => {
       const requestId = quoteRequestRef.current + 1;
       quoteRequestRef.current = requestId;
       setQuoteLoading(true);
       setQuoteError(null);
       try {
-        // 批次口径按收货门店回显该店的排程需求份数（2026-12-01 口径）
-        const query = `productionPlanId=${planId}${store != null ? `&storeId=${store}` : ""}`;
         const res = await fetch(`/api/outbound-orders?${query}`);
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "加载出库明细失败");
@@ -264,16 +350,57 @@ export default function NewOutboundPage({
     []
   );
 
-  const pickBatch = (id: number) => {
-    setBatchId(id);
+  /** 排程单来源（主流程）：行按该排程的切配需求回显 */
+  const pickSchedule = (id: number) => {
+    setScheduleId(id);
+    setBatchId(null);
+    setManualIds([]);
     setLines([]);
     setShipMap({});
-    void loadQuote(id, storeId);
+    void loadQuote(`scheduleId=${id}`);
+  };
+
+  /** 切配单来源（次要）：行按该店在计划下的排程需求回显 */
+  const pickBatch = (id: number) => {
+    setBatchId(id);
+    setScheduleId(null);
+    setManualIds([]);
+    setLines([]);
+    setShipMap({});
+    void loadQuote(
+      `productionPlanId=${id}${storeId != null ? `&storeId=${storeId}` : ""}`
+    );
+  };
+
+  /** 手工出库来源（无单据）：行来自用户勾选的净菜，可用量为净菜总库存 */
+  const toggleManualItem = (id: number) => {
+    const nextIds = manualIds.includes(id)
+      ? manualIds.filter((x) => x !== id)
+      : [...manualIds, id];
+    setManualIds(nextIds);
+    setLines([]);
+    setShipMap({});
+    if (nextIds.length === 0) {
+      quoteRequestRef.current += 1;
+      setQuoteError(null);
+      setQuoteLoading(false);
+      return;
+    }
+    void loadQuote(`manual=1&sourceIds=${nextIds.join(",")}`);
+  };
+
+  const changeMode = (next: OutboundMode) => {
+    setMode(next);
+    resetSourceSelection();
+    setView("select");
+    if (next === "schedule" && storeId != null) void loadSchedules(storeId);
   };
 
   const goToDetail = () => {
     if (storeId == null) return;
-    if (batchId == null) return;
+    if (mode === "schedule" && scheduleId == null) return;
+    if (mode === "batch" && batchId == null) return;
+    if (mode === "manual" && manualIds.length === 0) return;
     if (quoteLoading) return;
     setView("detail");
   };
@@ -286,6 +413,27 @@ export default function NewOutboundPage({
         store.code.toLowerCase().includes(keyword)
     );
   }, [storeSearch, stores]);
+
+  const filteredSchedules = useMemo(() => {
+    const keyword = scheduleSearch.trim().toLowerCase();
+    if (!keyword) return schedules;
+    return schedules.filter(
+      (item) =>
+        item.title.toLowerCase().includes(keyword) ||
+        (item.code ?? "").toLowerCase().includes(keyword) ||
+        new Date(item.date).toLocaleDateString("zh-CN").includes(keyword)
+    );
+  }, [scheduleSearch, schedules]);
+
+  const filteredStock = useMemo(() => {
+    const keyword = stockSearch.trim().toLowerCase();
+    if (!keyword) return stockRows;
+    return stockRows.filter(
+      (row) =>
+        row.name.toLowerCase().includes(keyword) ||
+        row.code.toLowerCase().includes(keyword)
+    );
+  }, [stockRows, stockSearch]);
 
   const filteredBatches = useMemo(() => {
     const keyword = batchSearch.trim().toLowerCase();
@@ -304,13 +452,22 @@ export default function NewOutboundPage({
     return null;
   }, [outboundTime]);
 
+  /** 有排程需求的行：出库上限 = min(需求, 可用)；手工行（需求 0）：上限 = 可用 */
+  const lineLimit = (line: QuoteLine): number =>
+    line.requiredPortions > 0
+      ? Math.min(line.requiredPortions, line.availablePortions)
+      : line.availablePortions;
+
   const getLineError = useCallback(
     (line: QuoteLine): string | null => {
       const shipped = parseShipped(shipMap[line.key] ?? "");
       if (shipped === null) return "请输入有效出库数";
       if (shipped < 0) return "出库数不能为负数";
-      if (shipped > line.availablePortions) {
-        return `最多可出 ${formatPortionsCount(line.availablePortions)}`;
+      const limit = lineLimit(line);
+      if (shipped > limit) {
+        return line.requiredPortions > 0
+          ? `最多可出 ${formatPortionsCount(limit)} 份（排程需求 ${formatPortionsCount(line.requiredPortions)} 份）`
+          : `最多可出 ${formatPortionsCount(limit)} 份`;
       }
       return null;
     },
@@ -346,7 +503,9 @@ export default function NewOutboundPage({
 
   const submit = async () => {
     if (storeId == null || lines.length === 0) return;
-    if (batchId == null) return;
+    if (mode === "schedule" && scheduleId == null) return;
+    if (mode === "batch" && batchId == null) return;
+    if (mode === "manual" && manualIds.length === 0) return;
 
     const timeError = getOutboundTimeError();
     if (timeError) {
@@ -371,7 +530,11 @@ export default function NewOutboundPage({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           storeId,
-          productionPlanId: batchId,
+          ...(mode === "schedule"
+            ? { scheduleId }
+            : mode === "batch"
+              ? { productionPlanId: batchId }
+              : {}),
           outboundAt: parseOutboundTime(outboundTime)?.toISOString(),
           remark: remark.trim() || undefined,
           items: lines.map((line) => ({
@@ -400,12 +563,18 @@ export default function NewOutboundPage({
   };
 
   const timeError = getOutboundTimeError();
-  const canProceed = storeId != null && batchId != null && !quoteLoading;
+  const sourceReady =
+    mode === "schedule"
+      ? scheduleId != null
+      : mode === "batch"
+        ? batchId != null
+        : manualIds.length > 0;
+  const canProceed = storeId != null && sourceReady && !quoteLoading;
   const canSubmit =
     !submitting &&
     !quoteLoading &&
     storeId != null &&
-    batchId != null &&
+    sourceReady &&
     timeError === null &&
     invalidLines.length === 0 &&
     summary.shipP > 0;
@@ -502,6 +671,13 @@ export default function NewOutboundPage({
   const batchPanel = (
     <section className="skeu-panel flex min-h-0 flex-col overflow-hidden">
       <div className="skeu-panel-toolbar flex shrink-0 flex-wrap items-center gap-3 px-3.5 py-3">
+        <SkeuSegmented
+          value={mode}
+          onChange={(value) => changeMode(value as OutboundMode)}
+          options={[...OUTBOUND_MODES]}
+          ariaLabel="出库来源类型"
+          className="shrink-0"
+        />
         <Input
           className="ml-auto h-10 w-full max-w-[280px] min-w-[180px]"
           placeholder="搜索切配单编号或日期"
@@ -561,6 +737,150 @@ export default function NewOutboundPage({
       </div>
     </section>
   );
+
+  const schedulePanel = (
+    <section className="skeu-panel flex min-h-0 flex-col overflow-hidden">
+      <div className="skeu-panel-toolbar flex shrink-0 flex-wrap items-center gap-3 px-3.5 py-3">
+        <SkeuSegmented
+          value={mode}
+          onChange={(value) => changeMode(value as OutboundMode)}
+          options={[...OUTBOUND_MODES]}
+          ariaLabel="出库来源类型"
+          className="shrink-0"
+        />
+        <Input
+          className="ml-auto h-10 w-full max-w-[280px] min-w-[180px]"
+          placeholder="搜索排程标题、编号或日期"
+          aria-label="搜索排程单"
+          disabled={storeId === null}
+          value={scheduleSearch}
+          onChange={(event) => setScheduleSearch(event.target.value)}
+        />
+      </div>
+      <div className="skeu-scroll min-h-0 flex-1 overflow-y-auto px-3.5 pt-3 pb-3">
+        {storeId === null ? (
+          <div className="flex h-full min-h-[240px] items-center justify-center rounded-lg border border-dashed text-center">
+            <p className="text-sm text-muted-foreground">请先选择收货门店</p>
+          </div>
+        ) : schedulesLoading ? (
+          <LoadingState type="list" rows={4} className="px-0" />
+        ) : schedulesError ? (
+          <InlineError
+            message={schedulesError}
+            onRetry={() => void loadSchedules(storeId)}
+          />
+        ) : filteredSchedules.length === 0 ? (
+          <div className="rounded-lg border border-dashed p-8 text-center">
+            <p className="font-medium">该门店暂无可出库排程</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
+            {filteredSchedules.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => pickSchedule(item.id)}
+                aria-pressed={scheduleId === item.id}
+                className={
+                  "min-h-28 rounded-lg border p-4 text-left transition-colors hover:border-primary hover:bg-muted/40 " +
+                  (scheduleId === item.id
+                    ? "border-primary bg-primary/5"
+                    : "border-border")
+                }
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <span className="min-w-0 flex-1 truncate font-medium" title={item.title}>
+                    {item.title}
+                  </span>
+                  <StatusBadge status={item.status} />
+                </div>
+                <div className="mt-1 font-mono text-xs text-muted-foreground">
+                  {item.code ?? "排程单 #" + item.id}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                  <span className="flex items-center gap-1.5">
+                    <CalendarDays className="h-3.5 w-3.5" />
+                    {new Date(item.date).toLocaleDateString("zh-CN")}
+                  </span>
+                  <span className="tabular-nums">
+                    {item.dishCount} 类 / {item.totalQuantity} 份
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+
+  const manualPanel = (
+    <section className="skeu-panel flex min-h-0 flex-col overflow-hidden">
+      <div className="skeu-panel-toolbar flex shrink-0 flex-wrap items-center gap-3 px-3.5 py-3">
+        <SkeuSegmented
+          value={mode}
+          onChange={(value) => changeMode(value as OutboundMode)}
+          options={[...OUTBOUND_MODES]}
+          ariaLabel="出库来源类型"
+          className="shrink-0"
+        />
+        <Input
+          className="ml-auto h-10 w-full max-w-[280px] min-w-[180px]"
+          placeholder="搜索净料名称或编号"
+          aria-label="搜索净菜库存"
+          value={stockSearch}
+          onChange={(event) => setStockSearch(event.target.value)}
+        />
+      </div>
+      <div className="skeu-scroll min-h-0 flex-1 overflow-y-auto px-3.5 pt-3 pb-3">
+        {stockLoading ? (
+          <LoadingState type="list" rows={4} className="px-0" />
+        ) : stockError ? (
+          <InlineError message={stockError} onRetry={() => void loadStock()} />
+        ) : filteredStock.length === 0 ? (
+          <div className="rounded-lg border border-dashed p-8 text-center">
+            <p className="font-medium">暂无净菜库存</p>
+          </div>
+        ) : (
+          <ul className="space-y-2.5">
+            {filteredStock.map((row) => (
+              <li key={row.id}>
+                <button
+                  type="button"
+                  onClick={() => toggleManualItem(row.sourceId)}
+                  aria-pressed={manualIds.includes(row.sourceId)}
+                  className={
+                    "flex min-h-16 w-full items-center justify-between gap-3 rounded-lg border px-3.5 py-3 text-left transition-colors hover:border-primary hover:bg-muted/40 " +
+                    (manualIds.includes(row.sourceId)
+                      ? "border-primary bg-primary/5"
+                      : "border-border")
+                  }
+                >
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-2 font-medium">
+                      {manualIds.includes(row.sourceId) ? (
+                        <span className="text-primary">✓</span>
+                      ) : null}
+                      <span className="truncate">{row.name}</span>
+                    </span>
+                    <span className="mt-1 block font-mono text-xs text-muted-foreground">
+                      {row.code} · {row.l1Name} / {row.l2Name}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
+                    库存 {formatPortionsCount(row.portions)} 份
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+
+  const sourcePanel =
+    mode === "schedule" ? schedulePanel : mode === "batch" ? batchPanel : manualPanel;
 
   const operationArea = (
     <div
@@ -650,7 +970,7 @@ export default function NewOutboundPage({
           <div className="flex min-h-0 flex-1 flex-col gap-4">
             <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(300px,4fr)_minmax(0,8fr)]">
               {storeList}
-              {batchPanel}
+              {sourcePanel}
             </div>
           </div>
         </>
@@ -668,7 +988,15 @@ export default function NewOutboundPage({
             <InlineError
               message={quoteError}
               onRetry={() => {
-                if (batchId != null) void loadQuote(batchId, storeId);
+                if (mode === "schedule" && scheduleId != null) {
+                  void loadQuote(`scheduleId=${scheduleId}`);
+                } else if (mode === "batch" && batchId != null) {
+                  void loadQuote(
+                    `productionPlanId=${batchId}${storeId != null ? `&storeId=${storeId}` : ""}`
+                  );
+                } else if (mode === "manual" && manualIds.length > 0) {
+                  void loadQuote(`manual=1&sourceIds=${manualIds.join(",")}`);
+                }
               }}
             />
           ) : (
@@ -684,7 +1012,9 @@ export default function NewOutboundPage({
                     <TableHead className="text-right">单价</TableHead>
                     <TableHead className="text-right">计划出库数（份）</TableHead>
                     <TableHead className="text-right">计划量</TableHead>
-                    <TableHead className="text-right">批次余量（份）</TableHead>
+                    <TableHead className="text-right">
+                      {mode === "manual" ? "库存份数" : "批次余量（份）"}
+                    </TableHead>
                     <TableHead className="text-right">本次出库数（份）</TableHead>
                     <TableHead className="text-right">金额</TableHead>
                     <TableHead>备货状态</TableHead>
@@ -746,7 +1076,7 @@ export default function NewOutboundPage({
                             }}
                             type="number"
                             min={0}
-                            max={line.availablePortions}
+                            max={lineLimit(line)}
                             step={0.5}
                             inputMode="decimal"
                             aria-label={`${line.itemName} 本次出库数`}

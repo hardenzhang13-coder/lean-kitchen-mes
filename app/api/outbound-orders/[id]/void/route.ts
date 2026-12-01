@@ -20,7 +20,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const operator = user?.username || null;
 
   try {
-    let scheduleRestored = false;
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
         SELECT id
@@ -66,37 +65,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           }))
       );
 
-      // 最后一张有效出库单作废后，排程重新回到可出库状态
-      // （仅直连排程出库；批次出库的排程状态由切配完成生产驱动，不随出库作废回滚）
-      if (order.scheduleId != null) {
-        await tx.$queryRaw`
-          SELECT id
-          FROM schedules
-          WHERE id = ${order.scheduleId}
-          FOR UPDATE
-        `;
-        const otherActiveCount = await tx.outboundOrder.count({
-          where: {
-            scheduleId: order.scheduleId,
-            status: "confirmed",
-            id: { not: orderId },
-          },
-        });
-        if (otherActiveCount === 0) {
-          await tx.schedule.updateMany({
-            where: { id: order.scheduleId, status: "已完成" },
-            data: { status: "进行中" },
-          });
-          scheduleRestored = true;
-        }
-      }
+      // 排程状态与出库解耦（2026-12-01 口径）：排程完成只由切配「完成生产入库」驱动，
+      // 出库作废只回滚库存与批次，不再改排程状态。
     });
 
     await logOperation(req, {
       action: "UPDATE",
       entity: "OutboundOrder",
       entityId: orderId,
-      description: `作废出库单 #${orderId}：${reason.trim()}${scheduleRestored ? "；来源排程已恢复可出库" : ""}`,
+      description: `作废出库单 #${orderId}：${reason.trim()}`,
     });
 
     return success({ ok: true });

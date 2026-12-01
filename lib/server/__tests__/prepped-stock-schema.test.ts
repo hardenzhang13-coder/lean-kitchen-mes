@@ -37,18 +37,13 @@ describe("createOutboundSchema", () => {
     }
   });
 
-  it("拒绝未指定排程单或生产批次", () => {
+  it("允许无来源单据的手工出库（不填排程单与切配单）", () => {
     const result = createOutboundSchema.safeParse({
       storeId: 1,
       items: [{ sourceType: "net", sourceId: 1, shippedPortions: 1 }],
     });
 
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error.issues[0]?.message).toBe(
-        "排程单出库与生产批次出库二选一"
-      );
-    }
+    expect(result.success).toBe(true);
   });
 
   it("拒绝未指定收货门店", () => {

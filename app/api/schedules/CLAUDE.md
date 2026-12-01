@@ -51,7 +51,7 @@
 - `q` — 按标题 / 单号（code）/ 门店名 / 菜品名搜索（OR 匹配）
 - `storeId` — 按门店筛选
 - `availableForPlan` / `excludePlanId` — 生产计划单选择来源排程时使用
-- `availableForOutbound` — 库存创建出库单来源列表；强制进行中 + 有切配工单 + 关联未删除生产计划已完成
+- `availableForOutbound` — 库存创建出库单来源列表；条件：有切配工单 + 状态 ∈(进行中, 已完成) + 尚未出库过（2026-12-01 口径：排程在切配入库时即置已完成，仍需可作为出库来源）
 - `page` / `pageSize` — 分页
 
 响应会附加 `totalQuantity`（总份数）和 `dishCount`（菜品种数）；排序为 `scheduleDate` 倒序、`createdAt` 倒序。

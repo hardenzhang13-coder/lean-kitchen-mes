@@ -75,7 +75,7 @@ export default async function OutboundPrintPage({
         ? "排程单"
         : detail.productionPlanId != null
           ? "生产批次"
-          : "出库单";
+          : "手工出库";
 
   return (
     <div className="print-root">

@@ -38,7 +38,7 @@ export const createOutboundSchema = z.object({
     .int({ message: "内部生产单无效" })
     .positive({ message: "内部生产单无效" })
     .optional(),
-  /** 生产批次来源：切配计划单 ID；scheduleId 与 productionPlanId 二选一 */
+  /** 生产批次来源：切配计划单 ID；与 scheduleId 最多填一个 */
   productionPlanId: z
     .number({ message: "生产批次无效" })
     .int({ message: "生产批次无效" })
@@ -69,7 +69,8 @@ export const createOutboundSchema = z.object({
   const sourceCount = [value.scheduleId, value.productionPlanId].filter(
     (source) => source != null
   ).length;
-  if (sourceCount !== 1) {
+  // 排程单 / 切配单 最多填一个；都不填 = 手工出库（无来源单据）
+  if (sourceCount > 1) {
     ctx.addIssue({
       code: "custom",
       path: ["scheduleId"],
@@ -96,6 +97,20 @@ export const batchOutboundQuoteSchema = z.object({
     .positive({ message: "生产批次无效" }),
   /** 收货门店：批次行按该店在计划下关联排程的切配需求回显（2026-12-01 口径） */
   storeId: z.coerce.number().int().positive().optional(),
+});
+
+/** 手工出库报价：无来源单据，行为用户自选的净料 */
+export const manualOutboundQuoteSchema = z.object({
+  manual: z.coerce.boolean().optional(),
+  sourceIds: z
+    .string({ message: "净料选择无效" })
+    .transform((value) =>
+      value
+        .split(",")
+        .map((v) => Number(v.trim()))
+        .filter((v) => Number.isInteger(v) && v > 0)
+    )
+    .pipe(z.array(z.number().int().positive()).min(1, "请至少选择一行出库明细").max(500)),
 });
 
 export const productionBatchQuerySchema = z.object({

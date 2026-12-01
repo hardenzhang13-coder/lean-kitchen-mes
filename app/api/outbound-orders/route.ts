@@ -6,6 +6,7 @@ import { validateBody, validateQuery } from "@/lib/server/validate";
 import {
   batchOutboundQuoteSchema,
   createOutboundSchema,
+  manualOutboundQuoteSchema,
   outboundQuerySchema,
 } from "@/lib/server/schemas/prepped-stock";
 import { applyStockChanges } from "@/lib/server/prepped-stock";
@@ -13,6 +14,7 @@ import {
   getOutboundLines,
   getProductionBatchOutboundLines,
   getSelfOrderOutboundLines,
+  getStockOutboundLines,
   limitOutboundLinesToProductionBatch,
   type OutboundLine,
 } from "@/lib/server/outbound-utils";
@@ -25,6 +27,9 @@ type CreateOutboundItem = {
   sourceId: number;
   shippedPortions: number;
 };
+
+/** 手工出库（无来源单据）的来源标题 */
+const MANUAL_OUTBOUND_TITLE = "手工出库";
 
 function dayPrefix(d: Date): string {
   const y = d.getFullYear();
@@ -68,7 +73,13 @@ function prepareOutboundLineData(lines: OutboundLine[], items: CreateOutboundIte
       l.standardPackagePrice != null
         ? calcPortionAmount(l.standardPackagePrice, shipped)
         : 0;
-    // 需求为 0 的行（整批余量回退口径）不参与是否按计划的判定
+    // 有排程需求的行不允许超需求出库（2026-12-01 口径）；需求为 0 的行（手工出库）只受可用量约束
+    if (l.requiredPortions > 0 && shipped > l.requiredPortions) {
+      throw new Error(
+        `${l.itemName} 出库份数超过排程需求（需求 ${l.requiredPortions} 份），请调整排程需求或改用手工出库`
+      );
+    }
+    // 需求为 0 的行（手工出库 / 无关联排程的批次行）不参与是否按计划的判定
     if (l.requiredPortions > 0 && shipped !== l.requiredPortions) asPlanned = false;
     totalPortions = round2(totalPortions + shipped);
     totalAmount = round2(totalAmount + amount);
@@ -98,6 +109,18 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const listValidation = validateQuery(outboundQuerySchema, searchParams);
   void listValidation;
+
+  if (searchParams.has("manual")) {
+    const v = validateQuery(manualOutboundQuoteSchema, searchParams);
+    if (!v.success) return v.response;
+    try {
+      const lines = await getStockOutboundLines(prisma, v.data.sourceIds);
+      return success({ lines });
+    } catch (e) {
+      logger.error({ err: e }, "GET manual outbound lines failed");
+      return internalError("获取净菜库存出库明细失败");
+    }
+  }
 
   if (searchParams.has("productionPlanId")) {
     const v = validateQuery(batchOutboundQuoteSchema, searchParams);
@@ -205,6 +228,7 @@ export async function POST(req: NextRequest) {
   } = validation.data;
   const outboundTime = outboundAt ?? new Date();
   const batchMode = productionPlanId != null;
+  const scheduleMode = scheduleId != null;
 
   const user = getUserFromRequest(req);
   const operator = user?.username || null;
@@ -213,7 +237,7 @@ export async function POST(req: NextRequest) {
     const sourceCount = [scheduleId, productionPlanId].filter(
       (source) => source != null
     ).length;
-    if (sourceCount !== 1) {
+    if (sourceCount > 1) {
       return error("排程单出库与生产批次出库二选一");
     }
 
@@ -240,7 +264,6 @@ export async function POST(req: NextRequest) {
         scheduleTitle: string;
         scheduleDate: Date;
       };
-      let sourceScheduleId: number | null = null;
 
       if (batchMode) {
         const planId = productionPlanId as number;
@@ -273,7 +296,7 @@ export async function POST(req: NextRequest) {
           scheduleTitle: plan.title,
           scheduleDate: plan.planDate,
         };
-      } else {
+      } else if (scheduleMode) {
         const numericScheduleId = scheduleId as number;
         await tx.$queryRaw`
           SELECT id
@@ -293,8 +316,9 @@ export async function POST(req: NextRequest) {
           },
         });
         if (!schedule) throw new Error("排程不存在");
-        if (schedule.status !== "进行中") {
-          throw new Error("只有进行中的排程可以出库");
+        // 2026-12-01 口径：切配完成生产入库后排程即「已完成」，此时仍需能按排程出库
+        if (schedule.status !== "进行中" && schedule.status !== "已完成") {
+          throw new Error("只有进行中或已完成的排程可以出库");
         }
         if (schedule.storeId !== storeId) {
           throw new Error("收货门店与排程单门店不一致");
@@ -327,13 +351,23 @@ export async function POST(req: NextRequest) {
             lines
           );
         }
-        sourceScheduleId = schedule.id;
         source = {
           scheduleId: schedule.id,
           productionPlanId: scheduleBatchPlanId,
           scheduleCode: schedule.code,
           scheduleTitle: schedule.title,
           scheduleDate: schedule.scheduleDate,
+        };
+      } else {
+        // 手工出库：无排程单、无切配单，行为用户自选的净料（可用量取净菜总库存）
+        const manualIds = [...new Set(items.map((i) => i.sourceId))];
+        lines = await getStockOutboundLines(tx, manualIds);
+        source = {
+          scheduleId: null,
+          productionPlanId: null,
+          scheduleCode: null,
+          scheduleTitle: MANUAL_OUTBOUND_TITLE,
+          scheduleDate: outboundTime,
         };
       }
 
@@ -412,15 +446,8 @@ export async function POST(req: NextRequest) {
               }))
           );
 
-          // 排程完成由切配计划「完成生产入库」驱动（2026-12-01 口径）；
-          // 批次出库不再回写排程状态——批次余量是真实净菜库存，多生产/尾差属常态。
-          // 直连排程出库（未走切配计划）仍保留「出库成功即完成」。
-          if (!batchMode && sourceScheduleId != null) {
-            await tx.schedule.update({
-              where: { id: sourceScheduleId },
-              data: { status: "已完成" },
-            });
-          }
+          // 排程完成只由切配计划「完成生产入库」驱动（2026-12-01 口径）：
+          // 出库只管发货，不再回写排程状态——批次余量是真实净菜库存，多生产/尾差属常态。
 
           return {
             id: order.id,

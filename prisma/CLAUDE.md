@@ -148,7 +148,7 @@ SauceIngredient / SauceRecipeDetail / DishSauceDetail（酱料配方机制，业
 | `PreppedStock` | 净菜当前库存（份 + g 双单位），唯一键 `(sourceType, sourceId)` |
 | `PreppedStockLedger` | 净菜库存流水，不可删除，记录 `changeType`（stock_in / stock_out / stock_rollback） |
 | `PreppedStockBatch` | 生产批次库存：批次 = 切配计划单（PPL），按净菜行追踪生产量与批次余量；总库存仍以 `PreppedStock` 为准 |
-| `OutboundOrder` | 净菜出库单：`outbound_at` 是业务出库时间；新建支持生产批次（`production_plan_id` + 收货门店）或门店排程单来源，内部生产单来源仍下线。批次可拆多店多单，出库同步扣批次余量与总库存。**批次口径的行按「收货门店在计划下关联排程的切配需求」回显**（需求份数 = 工单需求量 ÷ 封装规格，默认出库 = min(需求, 批次余量)，多余产量留库存；2026-12-01）；门店与本计划无关联排程时回退整批余量。批次出库**不再回写排程状态** |
+| `OutboundOrder` | 净菜出库单：`outbound_at` 是业务出库时间。**三种来源（2026-12-01 口径）**：①**排程单（主流程）**——行按该排程切配工单需求回显（需求份数 = requiredQty ÷ 封装规格），可用量取净菜总库存，若该排程关联未删除的切配单则压到该批次余量；②**切配单（生产批次，次要）**——行按该收货门店在计划下关联排程的需求回显，门店无关联排程时回退整批余量；③**无来源手工出库**——行由用户自选净料，可用量为总库存、需求为 0。**有排程需求的行不允许超需求出库**（服务端 `prepareOutboundLineData` 校验）；批次可拆多店多单，出库同步扣批次余量与总库存；**出库不回写排程状态**（排程完成只由切配入库驱动） |
 | `OutboundOrderItem` | 出库单明细快照（含出库价与金额） |
 | `Inventory` | 旧原料库存，已停用 |
 | `InventoryLedger` | 旧库存流水，已停用 |

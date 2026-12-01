@@ -53,12 +53,24 @@ export async function GET(req: NextRequest) {
       ];
     }
     if (availableForOutbound) {
-      // 出库来源必须是生产已入库、尚未出库的进行中排程
-      where.status = "进行中";
+      // 出库来源：有切配工单、且尚未出库过的排程（2026-12-01 口径）
+      // 排程在「切配完成生产入库」时即置「已完成」，此时仍需能按排程出库，故状态含已完成；
+      // 是否关联已完成的切配单只决定可用量压不压批次余量，不作为候选条件。
+      where.status = { in: ["进行中", "已完成"] };
       where.cuttingOrders = { some: {} };
-      where.productionPlanRefs = {
-        some: { plan: { deletedAt: null, status: "已完成" } },
-      };
+      // 同一张排程限一张有效出库单 → 已有出库单的不再作为候选
+      const shipped = await prisma.outboundOrder.findMany({
+        where: { status: "confirmed", scheduleId: { not: null } },
+        select: { scheduleId: true },
+      });
+      const shippedIds = [
+        ...new Set(
+          shipped
+            .map((o) => o.scheduleId)
+            .filter((id): id is number => id != null)
+        ),
+      ];
+      if (shippedIds.length > 0) where.id = { notIn: shippedIds };
     }
 
     if (availableForPlan) {

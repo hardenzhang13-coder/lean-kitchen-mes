@@ -277,6 +277,38 @@ export async function getProductionBatchOutboundLines(
 }
 
 /**
+ * 手工出库（无排程单、无切配单）：行来自用户自选的净料，
+ * 可用量取净菜总库存，无「计划需求」概念（需求=0，出库上限=可用量）。
+ */
+export async function getStockOutboundLines(
+  tx: Prisma.TransactionClient | PrismaClientLike,
+  sourceIds: number[]
+): Promise<OutboundLine[]> {
+  if (!sourceIds.length) return [];
+
+  const lines = await buildOutboundLines(
+    tx,
+    sourceIds.map((id) => ({
+      sourceType: "net",
+      sourceId: id,
+      itemCode: null,
+      itemName: null,
+      l2Code: null,
+      packageSpec: null,
+      requiredQty: null,
+      requiredPortions: null,
+      prepared: true,
+    }))
+  );
+
+  // 手工出库没有需求可对照，默认给到全部可用量，由用户自行改
+  return lines.map((line) => ({
+    ...line,
+    suggestedPortions: line.availablePortions,
+  }));
+}
+
+/**
  * 排程出库的计划行仍来自本排程切配工单，
  * 但可用量必须二次限制到其归属 PPL 批次，避免绕过批次余量。
  */

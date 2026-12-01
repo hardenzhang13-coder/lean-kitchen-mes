@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { getOutboundLines, getProductionBatchOutboundLines, getSelfOrderOutboundLines, limitOutboundLinesToProductionBatch, type OutboundLine } from "../outbound-utils";
+import { getOutboundLines, getProductionBatchOutboundLines, getSelfOrderOutboundLines, getStockOutboundLines, limitOutboundLinesToProductionBatch, type OutboundLine } from "../outbound-utils";
 
 interface MockOptions {
   selfOrder?: unknown;
@@ -295,6 +295,35 @@ describe("getProductionBatchOutboundLines", () => {
 
     expect(line.prepStatus).toBe("unfinished");
     expect(line.suggestedPortions).toBe(0);
+  });
+});
+
+describe("getStockOutboundLines（手工出库）", () => {
+  it("无来源单据：行取自所选净料，可用量为净菜总库存、无需求概念", async () => {
+    const tx = createTx({
+      nets: [net],
+      stock: [{ sourceType: "net", sourceId: 100, currentPortions: 8 }],
+      ...categories,
+    });
+
+    const [line] = await getStockOutboundLines(tx, [100]);
+
+    expect(line).toMatchObject({
+      key: "net:100",
+      itemName: "土豆丝",
+      packageSpec: 500,
+      requiredPortions: 0,
+      requiredQty: 0,
+      availablePortions: 8,
+      prepStatus: "normal",
+      suggestedPortions: 8,
+    });
+  });
+
+  it("未选净料时返回空行", async () => {
+    const tx = createTx({ nets: [net], ...categories });
+
+    await expect(getStockOutboundLines(tx, [])).resolves.toEqual([]);
   });
 });
 
