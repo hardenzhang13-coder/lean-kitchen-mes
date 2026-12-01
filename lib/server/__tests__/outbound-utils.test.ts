@@ -131,7 +131,7 @@ describe("getSelfOrderOutboundLines", () => {
 });
 
 describe("getProductionBatchOutboundLines", () => {
-  it("使用批次余量而非聚合库存，且默认出库数为 0", async () => {
+  it("门店无关联排程时回退整批余量口径", async () => {
     const tx = createTx({
       batches: [
         {
@@ -142,12 +142,13 @@ describe("getProductionBatchOutboundLines", () => {
           currentQty: 3000,
         },
       ],
+      cuttingOrders: [],
       nets: [net],
       stock: [{ sourceType: "net", sourceId: 100, currentPortions: 99 }],
       ...categories,
     });
 
-    const [line] = await getProductionBatchOutboundLines(tx, 8);
+    const [line] = await getProductionBatchOutboundLines(tx, 8, 1);
 
     expect(line).toMatchObject({
       key: "net:100",
@@ -156,6 +157,144 @@ describe("getProductionBatchOutboundLines", () => {
       prepStatus: "normal",
       suggestedPortions: 6,
     });
+  });
+
+  it("按门店排程需求回显：需求 3 份、批次余 10 份时默认出库 3 份", async () => {
+    const tx = createTx({
+      batches: [
+        {
+          sourceType: "net",
+          sourceId: 100,
+          packageSpec: 500,
+          currentPortions: 10,
+          currentQty: 5000,
+        },
+      ],
+      cuttingOrders: [
+        {
+          sourceType: "net",
+          sourceId: 100,
+          sourceCode: "NET-100",
+          itemName: "土豆丝",
+          l2Code: "VEG-LEF",
+          packageSpec: 500,
+          requiredQty: 1500,
+          status: "completed",
+        },
+      ],
+      nets: [net],
+      stock: [{ sourceType: "net", sourceId: 100, currentPortions: 10 }],
+      ...categories,
+    });
+
+    const [line] = await getProductionBatchOutboundLines(tx, 8, 1);
+
+    expect(line).toMatchObject({
+      key: "net:100",
+      requiredPortions: 3,
+      requiredQty: 1500,
+      availablePortions: 10,
+      prepStatus: "normal",
+      suggestedPortions: 3,
+    });
+  });
+
+  it("该门店有其他需求但本净料无需求时不出现该行（余量留库存）", async () => {
+    const otherNet = { ...net, id: 101, code: "NET-101", name: "土豆片" };
+    const tx = createTx({
+      batches: [
+        {
+          sourceType: "net",
+          sourceId: 100,
+          packageSpec: 500,
+          currentPortions: 10,
+          currentQty: 5000,
+        },
+      ],
+      cuttingOrders: [
+        {
+          sourceType: "net",
+          sourceId: 101,
+          sourceCode: "NET-101",
+          itemName: "土豆片",
+          l2Code: "VEG-LEF",
+          packageSpec: 500,
+          requiredQty: 1500,
+          status: "completed",
+        },
+      ],
+      nets: [net, otherNet],
+      stock: [],
+      ...categories,
+    });
+
+    const lines = await getProductionBatchOutboundLines(tx, 8, 1);
+
+    expect(lines.map((line) => line.key)).toEqual(["net:101"]);
+  });
+
+  it("有需求但批次无余量时可用量为 0 并标记量不足", async () => {
+    const tx = createTx({
+      batches: [],
+      cuttingOrders: [
+        {
+          sourceType: "net",
+          sourceId: 100,
+          sourceCode: "NET-100",
+          itemName: "土豆丝",
+          l2Code: "VEG-LEF",
+          packageSpec: 500,
+          requiredQty: 1500,
+          status: "completed",
+        },
+      ],
+      nets: [net],
+      stock: [{ sourceType: "net", sourceId: 100, currentPortions: 5 }],
+      ...categories,
+    });
+
+    const [line] = await getProductionBatchOutboundLines(tx, 8, 1);
+
+    expect(line).toMatchObject({
+      requiredPortions: 3,
+      availablePortions: 0,
+      prepStatus: "insufficient",
+      suggestedPortions: 0,
+    });
+  });
+
+  it("切配工单未完成时标记未切配且默认不出库", async () => {
+    const tx = createTx({
+      batches: [
+        {
+          sourceType: "net",
+          sourceId: 100,
+          packageSpec: 500,
+          currentPortions: 10,
+          currentQty: 5000,
+        },
+      ],
+      cuttingOrders: [
+        {
+          sourceType: "net",
+          sourceId: 100,
+          sourceCode: "NET-100",
+          itemName: "土豆丝",
+          l2Code: "VEG-LEF",
+          packageSpec: 500,
+          requiredQty: 1500,
+          status: "pending",
+        },
+      ],
+      nets: [net],
+      stock: [{ sourceType: "net", sourceId: 100, currentPortions: 10 }],
+      ...categories,
+    });
+
+    const [line] = await getProductionBatchOutboundLines(tx, 8, 1);
+
+    expect(line.prepStatus).toBe("unfinished");
+    expect(line.suggestedPortions).toBe(0);
   });
 });
 

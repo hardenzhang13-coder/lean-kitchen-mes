@@ -49,11 +49,7 @@ async function nextOutboundCode(
   return `${prefix}${String(seq).padStart(3, "0")}`;
 }
 
-function prepareOutboundLineData(
-  lines: OutboundLine[],
-  items: CreateOutboundItem[],
-  fixedAsPlanned: boolean
-) {
+function prepareOutboundLineData(lines: OutboundLine[], items: CreateOutboundItem[]) {
   const itemMap = new Map(items.map((i) => [`${i.sourceType}:${i.sourceId}`, i]));
   let totalPortions = 0;
   let totalAmount = 0;
@@ -72,7 +68,8 @@ function prepareOutboundLineData(
       l.standardPackagePrice != null
         ? calcPortionAmount(l.standardPackagePrice, shipped)
         : 0;
-    if (!fixedAsPlanned && shipped !== l.requiredPortions) asPlanned = false;
+    // 需求为 0 的行（整批余量回退口径）不参与是否按计划的判定
+    if (l.requiredPortions > 0 && shipped !== l.requiredPortions) asPlanned = false;
     totalPortions = round2(totalPortions + shipped);
     totalAmount = round2(totalAmount + amount);
     return {
@@ -108,7 +105,8 @@ export async function GET(req: NextRequest) {
     try {
       const lines = await getProductionBatchOutboundLines(
         prisma,
-        v.data.productionPlanId
+        v.data.productionPlanId,
+        v.data.storeId ?? null
       );
       return success({ lines });
     } catch (e) {
@@ -267,7 +265,7 @@ export async function POST(req: NextRequest) {
           throw new Error("只有已完成的切配计划单可以按批次出库");
         }
 
-        lines = await getProductionBatchOutboundLines(tx, plan.id);
+        lines = await getProductionBatchOutboundLines(tx, plan.id, storeId);
         source = {
           scheduleId: null,
           productionPlanId: plan.id,
@@ -340,7 +338,7 @@ export async function POST(req: NextRequest) {
       }
 
       const { lineData, totalPortions, totalAmount, asPlanned } =
-        prepareOutboundLineData(lines, items, batchMode);
+        prepareOutboundLineData(lines, items);
 
       // 批次单号日期仍使用业务出库时间；同日跨批次连续编号。
       let lastError: unknown = null;
@@ -414,28 +412,10 @@ export async function POST(req: NextRequest) {
               }))
           );
 
-          if (batchMode && source.productionPlanId != null) {
-            // 批次全部发完后，来源门店排程进入已完成；拆店中途仍保持进行中。
-            const remainingBatchRows = await tx.preppedStockBatch.count({
-              where: {
-                productionPlanId: source.productionPlanId,
-                currentPortions: { gt: 0 },
-              },
-            });
-            if (remainingBatchRows === 0) {
-              const planSchedules = await tx.productionPlanSchedule.findMany({
-                where: { planId: source.productionPlanId },
-                select: { scheduleId: true },
-              });
-              await tx.schedule.updateMany({
-                where: {
-                  id: { in: planSchedules.map((s) => s.scheduleId) },
-                  status: "进行中",
-                },
-                data: { status: "已完成" },
-              });
-            }
-          } else if (sourceScheduleId != null) {
+          // 排程完成由切配计划「完成生产入库」驱动（2026-12-01 口径）；
+          // 批次出库不再回写排程状态——批次余量是真实净菜库存，多生产/尾差属常态。
+          // 直连排程出库（未走切配计划）仍保留「出库成功即完成」。
+          if (!batchMode && sourceScheduleId != null) {
             await tx.schedule.update({
               where: { id: sourceScheduleId },
               data: { status: "已完成" },

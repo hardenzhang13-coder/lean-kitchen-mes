@@ -51,7 +51,7 @@ function createTx(orders: Array<{ scheduleId: number; status: string }>) {
 }
 
 describe("syncSourceScheduleStatuses", () => {
-  it("生产计划完成不回写来源排程；排程完成改由出库单触发", async () => {
+  it("计划完成时把进行中的来源排程置为已完成（2026-12-01 口径）", async () => {
     const { tx, updateMany } = createTx([
       { scheduleId: 1, status: "completed" },
       { scheduleId: 1, status: "unfinished" },
@@ -60,8 +60,11 @@ describe("syncSourceScheduleStatuses", () => {
 
     const completed = await syncSourceScheduleStatuses(tx, [1, 2], true);
 
-    expect(completed).toEqual([]);
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(completed).toEqual([1, 2]);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: { in: [1, 2] }, status: "进行中" },
+      data: { status: "已完成" },
+    });
   });
 
   it("生产计划未完成时也不更新来源排程", async () => {
@@ -73,6 +76,13 @@ describe("syncSourceScheduleStatuses", () => {
     const completed = await syncSourceScheduleStatuses(tx, [3, 4], false);
 
     expect(completed).toEqual([]);
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it("无来源排程时直接返回", async () => {
+    const { tx, updateMany } = createTx([]);
+
+    await expect(syncSourceScheduleStatuses(tx, [], true)).resolves.toEqual([]);
     expect(updateMany).not.toHaveBeenCalled();
   });
 });

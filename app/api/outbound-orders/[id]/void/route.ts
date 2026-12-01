@@ -21,7 +21,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   try {
     let scheduleRestored = false;
-  let batchRestored = false;
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
         SELECT id
@@ -68,6 +67,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       );
 
       // 最后一张有效出库单作废后，排程重新回到可出库状态
+      // （仅直连排程出库；批次出库的排程状态由切配完成生产驱动，不随出库作废回滚）
       if (order.scheduleId != null) {
         await tx.$queryRaw`
           SELECT id
@@ -89,34 +89,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           });
           scheduleRestored = true;
         }
-      } else if (order.productionPlanId != null) {
-        // 批次余量回滚后，来源排程恢复为可继续拆店出库。
-        const remainingBatchRows = await tx.preppedStockBatch.count({
-          where: {
-            productionPlanId: order.productionPlanId,
-            currentPortions: { gt: 0 },
-          },
-        });
-        if (remainingBatchRows > 0) {
-          await tx.$queryRaw`
-            SELECT id
-            FROM production_plans
-            WHERE id = ${order.productionPlanId}
-            FOR UPDATE
-          `;
-          const planSchedules = await tx.productionPlanSchedule.findMany({
-            where: { planId: order.productionPlanId },
-            select: { scheduleId: true },
-          });
-          await tx.schedule.updateMany({
-            where: {
-              id: { in: planSchedules.map((s) => s.scheduleId) },
-              status: "已完成",
-            },
-            data: { status: "进行中" },
-          });
-          batchRestored = true;
-        }
       }
     });
 
@@ -124,7 +96,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       action: "UPDATE",
       entity: "OutboundOrder",
       entityId: orderId,
-      description: `作废出库单 #${orderId}：${reason.trim()}${scheduleRestored ? "；来源排程已恢复可出库" : batchRestored ? "；生产批次来源排程已恢复可出库" : ""}`,
+      description: `作废出库单 #${orderId}：${reason.trim()}${scheduleRestored ? "；来源排程已恢复可出库" : ""}`,
     });
 
     return success({ ok: true });

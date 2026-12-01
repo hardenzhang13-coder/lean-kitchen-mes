@@ -99,15 +99,22 @@ export async function nextProductionPlanCode(
 }
 
 /**
- * 生产计划完成不再回写来源排程「已完成」。
- * 排程完成统一由门店出库单成功触发；保留函数返回空数组以稳定调用方契约。
+ * 生产计划完成时同步来源排程状态：切配完成生产入库即视为排程交付完成，
+ * 关联「进行中」排程置「已完成」（2026-12-01 口径；不再等出库批次清零）。
  */
 export async function syncSourceScheduleStatuses(
-  _tx: Prisma.TransactionClient,
-  _scheduleIds: number[],
-  _planCompleted: boolean
+  tx: Prisma.TransactionClient,
+  scheduleIds: number[],
+  planCompleted: boolean
 ): Promise<number[]> {
-  return [];
+  if (!planCompleted || scheduleIds.length === 0) return [];
+
+  await tx.schedule.updateMany({
+    where: { id: { in: scheduleIds }, status: "进行中" },
+    data: { status: "已完成" },
+  });
+
+  return scheduleIds;
 }
 
 /**

@@ -94,6 +94,8 @@ export const batchOutboundQuoteSchema = z.object({
     .coerce.number({ message: "生产批次无效" })
     .int({ message: "生产批次无效" })
     .positive({ message: "生产批次无效" }),
+  /** 收货门店：批次行按该店在计划下关联排程的切配需求回显（2026-12-01 口径） */
+  storeId: z.coerce.number().int().positive().optional(),
 });
 
 export const productionBatchQuerySchema = z.object({

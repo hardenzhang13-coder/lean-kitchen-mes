@@ -132,12 +132,14 @@ export interface ProductionBatchOutboundSource {
 }
 
 /**
- * 生产批次出库：批次余量来自 prepped_stock_batches，
- * 而不是把全店聚合库存误认成某个 PPL 的剩余量。
+ * 生产批次出库（2026-12-01 口径）：行按「收货门店在计划下关联排程的切配需求」回显，
+ * 需求份数 = 切配工单需求量 ÷ 封装规格；批次余量只作可用上限，多余量留库存。
+ * 门店与本计划无关联排程（纯手工计划 / 临时给未关联店发货）时回退整批余量口径。
  */
 export async function getProductionBatchOutboundLines(
   tx: Prisma.TransactionClient | PrismaClientLike,
   productionPlanId: number,
+  storeId?: number | null,
   sources?: ProductionBatchOutboundSource[]
 ): Promise<OutboundLine[]> {
   const batchRows = await tx.preppedStockBatch.findMany({
@@ -152,32 +154,124 @@ export async function getProductionBatchOutboundLines(
     },
     orderBy: [{ sourceType: "asc" }, { sourceId: "asc" }],
   });
-  if (!batchRows.length) return [];
-
-  const rawLines = batchRows.map((b) => ({
-    sourceType: b.sourceType,
-    sourceId: b.sourceId,
-    itemCode: null,
-    itemName: null,
-    l2Code: null,
-    packageSpec: b.packageSpec,
-    requiredQty: null,
-    requiredPortions: 0,
-    prepared: true,
-  }));
-  const lines = await buildOutboundLines(tx, rawLines);
   const batchMap = new Map(
     batchRows.map((b) => [`${b.sourceType}:${b.sourceId}`, b])
   );
 
+  const cuttingRows =
+    storeId != null
+      ? await tx.cuttingOrder.findMany({
+          where: {
+            schedule: {
+              storeId,
+              productionPlanRefs: { some: { planId: productionPlanId } },
+            },
+          },
+          select: {
+            sourceType: true,
+            sourceId: true,
+            sourceCode: true,
+            itemName: true,
+            l2Code: true,
+            packageSpec: true,
+            requiredQty: true,
+            status: true,
+          },
+        })
+      : [];
+
+  if (cuttingRows.length === 0) {
+    if (!batchRows.length) return [];
+    const rawLines = batchRows.map((b) => ({
+      sourceType: b.sourceType,
+      sourceId: b.sourceId,
+      itemCode: null,
+      itemName: null,
+      l2Code: null,
+      packageSpec: b.packageSpec,
+      requiredQty: null,
+      requiredPortions: 0,
+      prepared: true,
+    }));
+    const lines = await buildOutboundLines(tx, rawLines);
+
+    return lines.map((line) => {
+      const batch = batchMap.get(line.key);
+      if (!batch) return line;
+      return {
+        ...line,
+        availablePortions: round2(Number(batch.currentPortions)),
+        prepStatus: "normal" as const,
+        suggestedPortions: round2(Number(batch.currentPortions)),
+      };
+    });
+  }
+
+  const byKey = new Map<
+    string,
+    {
+      sourceType: string;
+      sourceId: number;
+      sourceCode: string | null;
+      itemName: string | null;
+      l2Code: string | null;
+      packageSpec: number | null;
+      requiredQty: number;
+      allCompleted: boolean;
+    }
+  >();
+  for (const c of cuttingRows) {
+    const key = `${c.sourceType}:${c.sourceId}`;
+    const agg = byKey.get(key);
+    if (agg) {
+      agg.requiredQty += Number(c.requiredQty);
+      if (c.status !== "completed") agg.allCompleted = false;
+      continue;
+    }
+    byKey.set(key, {
+      sourceType: c.sourceType,
+      sourceId: c.sourceId,
+      sourceCode: c.sourceCode,
+      itemName: c.itemName,
+      l2Code: c.l2Code,
+      packageSpec: c.packageSpec != null ? Number(c.packageSpec) : null,
+      requiredQty: Number(c.requiredQty),
+      allCompleted: c.status === "completed",
+    });
+  }
+
+  const lines = await buildOutboundLines(
+    tx,
+    [...byKey.values()].map((agg) => ({
+      sourceType: agg.sourceType,
+      sourceId: agg.sourceId,
+      itemCode: agg.sourceCode,
+      itemName: agg.itemName,
+      l2Code: agg.l2Code,
+      packageSpec: agg.packageSpec,
+      requiredQty: agg.requiredQty,
+      requiredPortions: null,
+      prepared: agg.allCompleted,
+    }))
+  );
+
   return lines.map((line) => {
     const batch = batchMap.get(line.key);
-    if (!batch) return line;
+    const available = batch ? round2(Number(batch.currentPortions)) : 0;
+    const prepStatus: OutboundLine["prepStatus"] =
+      line.prepStatus === "unfinished"
+        ? "unfinished"
+        : available < line.requiredPortions
+          ? "insufficient"
+          : "normal";
     return {
       ...line,
-      availablePortions: round2(Number(batch.currentPortions)),
-      prepStatus: "normal" as const,
-      suggestedPortions: round2(Number(batch.currentPortions)),
+      availablePortions: available,
+      prepStatus,
+      suggestedPortions:
+        prepStatus === "unfinished"
+          ? 0
+          : round2(Math.min(line.requiredPortions, available)),
     };
   });
 }

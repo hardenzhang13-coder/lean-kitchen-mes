@@ -151,9 +151,9 @@ export function CompleteProductionDialog({ open, onOpenChange, planId, rows, onC
         <DialogHeader className="border-b px-6 pb-4 pt-6">
           <DialogTitle className="text-lg">完成切配确认</DialogTitle>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            按<b>份</b>逐行确认当日切配（跨店合并口径）：默认全部「完成」，实际完成份数可改小（支持部分完成）；
+            按<b>份</b>逐行确认当日切配（跨店合并口径）：默认全部「完成」，实际生产份数可多可少（按实际入库）；
             没切完改为「未完成」并标注原因；「暂不确认」保持待切配、留到下次确认（支持分批提交）。
-            提交后净菜<b>自动入库</b>（份 + g 双单位）。
+            提交后净菜<b>自动入库</b>（份 + g 双单位），计划单完成时关联排程同步置为已完成。
           </p>
         </DialogHeader>
 
