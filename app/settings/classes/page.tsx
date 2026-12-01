@@ -111,7 +111,7 @@ export default function ClassesPage() {
           variant="topbar"
           showBack
           title="原料分类"
-          description="食材走一、二、三级分类树（三级可选）；调味品与香料走独立的一、二级分类树。被引用的分类不可删除，可停用使新单据不再可选"
+          description="食材走一、二、三级分类树（三级可选）；调味品与香料走独立的一、二级分类树。分类编号自动生成，被引用的分类不可删除，可停用使新单据不再可选"
         />
       }
     >
@@ -359,8 +359,12 @@ function FoodCategoryPanel() {
     );
 
   const handleSubmit = async () => {
-    if (!form.code.trim() || !form.name.trim()) {
-      toast.error("编号和名称不能为空");
+    if (!form.name.trim()) {
+      toast.error("名称不能为空");
+      return;
+    }
+    if (selected && !form.code.trim()) {
+      toast.error("编号不能为空");
       return;
     }
     if (dialogType === "l2" && !form.parentCode) {
@@ -375,7 +379,7 @@ function FoodCategoryPanel() {
     try {
       const payload = {
         type: dialogType,
-        code: form.code,
+        code: form.code.trim() || undefined,
         name: form.name,
         parentCode: dialogType !== "l1" ? form.parentCode : undefined,
         description: form.description || null,
@@ -968,13 +972,13 @@ function FoodCategoryPanel() {
             <FormField
               id="code"
               label="编号"
-              required
+              required={Boolean(selected)}
               hint={
                 selected
                   ? dialogType === "l1"
                     ? "修改编号将同步更新其下二级分类的归属"
                     : "被引用后不可修改编号；如不再使用请停用"
-                  : undefined
+                  : "留空由系统自动生成，也可按分类语义手工填写"
               }
             >
               <Input
@@ -982,7 +986,7 @@ function FoodCategoryPanel() {
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
                 placeholder={
                   dialogType === "l1"
-                    ? "如 VEG"
+                    ? "留空自动生成，如 VEG"
                     : dialogType === "l2"
                       ? "如 VEG-LEF"
                       : "如 VEG-LEF-SHQ"

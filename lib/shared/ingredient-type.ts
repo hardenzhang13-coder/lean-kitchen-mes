@@ -35,6 +35,7 @@ export function typeDomainForKind(kind: string | null | undefined): IngredientTy
 /** 二级分类（业务档案的实际归属） */
 export interface IngredientTypeL2Like {
   id: number;
+  code: string;
   parentId: number;
   name: string;
   description: string | null;
@@ -46,6 +47,7 @@ export interface IngredientTypeL2Like {
 /** 一级分类 + 二级子级（GET /api/ingredient-types 返回形态） */
 export interface IngredientTypeL1Like {
   id: number;
+  code: string;
   domain: IngredientTypeDomain;
   name: string;
   description: string | null;

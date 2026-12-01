@@ -107,19 +107,20 @@ async function main() {
   if (typeL1Count === 0) {
     await prisma.$transaction(async (tx) => {
       const l1Rows = [
-        { domain: "seasoning", name: "单品调料", description: "单一品种的调味原料（如盐、糖、味精、生抽）", sortOrder: 1 },
-        { domain: "seasoning", name: "复合调料", description: "多种原料复配的调味粉/汁（如十三香、椒盐、卤水汁）", sortOrder: 2 },
-        { domain: "seasoning", name: "成品酱料", description: "开袋即用的成品酱（如豆瓣酱、甜面酱、番茄酱）", sortOrder: 3 },
-        { domain: "spice", name: "东方香料", description: "中式烹饪常用香料（如八角、桂皮、花椒、香叶）", sortOrder: 1 },
-        { domain: "spice", name: "西方香料", description: "西式烹饪常用香料（如迷迭香、百里香、罗勒）", sortOrder: 2 },
+        { code: "SEA-01", domain: "seasoning", name: "单品调料", description: "单一品种的调味原料（如盐、糖、味精、生抽）", sortOrder: 1 },
+        { code: "SEA-02", domain: "seasoning", name: "复合调料", description: "多种原料复配的调味粉/汁（如十三香、椒盐、卤水汁）", sortOrder: 2 },
+        { code: "SEA-03", domain: "seasoning", name: "成品酱料", description: "开袋即用的成品酱（如豆瓣酱、甜面酱、番茄酱）", sortOrder: 3 },
+        { code: "SPI-01", domain: "spice", name: "东方香料", description: "中式烹饪常用香料（如八角、桂皮、花椒、香叶）", sortOrder: 1 },
+        { code: "SPI-02", domain: "spice", name: "西方香料", description: "西式烹饪常用香料（如迷迭香、百里香、罗勒）", sortOrder: 2 },
       ];
       await tx.ingredientTypeL1.createMany({ data: l1Rows });
       const createdL1 = await tx.ingredientTypeL1.findMany({
-        select: { id: true },
+        select: { id: true, code: true },
       });
       await tx.ingredientTypeL2.createMany({
         data: createdL1.map((row) => ({
           parentId: row.id,
+          code: `${row.code}-001`,
           name: "未细分",
           description: "历史数据迁移占位；请尽快归入正式二级分类",
           isSystem: true,

@@ -13,7 +13,7 @@ import type { RawDetail } from "@/app/components/ingredients/ingredient-detail-s
 import { DataTable } from "@/app/components/ui/data-table";
 import { CodeText } from "@/app/components/ui/code-text";
 import { ListToolbar } from "@/app/components/ui/list-toolbar";
-import { CategoryFilter } from "@/app/components/ui/category-filter";
+import { SelectField } from "@/app/components/ui/select-field";
 import { SeasoningTypeTag } from "@/app/components/ui/seasoning-type-tag";
 import { DeleteConfirmDialog } from "@/app/components/ui/delete-confirm-dialog";
 import {
@@ -25,7 +25,6 @@ import type { IngredientFormInitialData } from "@/app/components/ingredients/use
 import { toast } from "sonner";
 import { formatMoney } from "@/lib/shared/display-format";
 import {
-  getIngredientTypeDomainOption,
   INGREDIENT_KIND_LABELS,
   type IngredientTypeL1Like,
 } from "@/lib/shared/ingredient-type";
@@ -79,8 +78,6 @@ export function SeasoningListPanel({
   onTransformed,
 }: SeasoningListPanelProps) {
   const kindLabel = INGREDIENT_KIND_LABELS[sourceKind];
-  const typeFieldLabel =
-    getIngredientTypeDomainOption(sourceKind)?.fieldLabel ?? "分类";
   const [data, setData] = useState<Ingredient[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -133,16 +130,11 @@ export function SeasoningListPanel({
   }, [search]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  const categoryTree = useMemo(
-    () =>
-      types.map((l1) => ({
-        code: String(l1.id),
-        name: l1.name,
-        children: l1.children.map((l2) => ({
-          code: String(l2.id),
-          name: l2.name,
-        })),
-      })),
+  const categoryOptions = useMemo(
+    () => [
+      { value: "__all__", label: "全部分类" },
+      ...types.map((l1) => ({ value: String(l1.id), label: l1.name })),
+    ],
     [types]
   );
 
@@ -242,17 +234,14 @@ export function SeasoningListPanel({
             }}
             hasFilters={!!l1Filter}
           >
-            <CategoryFilter
-              categories={categoryTree}
-              l1={l1Filter}
-              l2=""
-              l1Only
-              onChange={(l1) => {
-                setL1Filter(l1);
+            <SelectField
+              value={l1Filter || "__all__"}
+              onChange={(value) => {
+                setL1Filter(value === "__all__" ? "" : value);
                 setPage(1);
               }}
+              options={categoryOptions}
               className="w-[160px]"
-              title={`筛选${typeFieldLabel}`}
             />
           </ListToolbar>
         </CardHeader>

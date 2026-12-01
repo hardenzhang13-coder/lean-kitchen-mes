@@ -13,7 +13,8 @@ export const categoryDomainSchema = z.enum(["food", "seasoning"]);
 
 export const createIngredientCategorySchema = z.object({
   type: z.enum(["l1", "l2", "l3"]),
-  code: categoryCodeSchema,
+  // 新建时留空会自动生成编号；手工填写时仍按既定编码格式校验。
+  code: categoryCodeSchema.optional(),
   name: z.string().min(1).max(100),
   parentCode: z.string().min(1).max(50).optional(),
   description: z.string().max(500).nullish(),

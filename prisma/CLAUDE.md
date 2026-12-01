@@ -70,8 +70,8 @@ SauceIngredient / SauceRecipeDetail / DishSauceDetail（酱料配方机制，业
 
 | 模型 | 说明 |
 |------|------|
-| `IngredientTypeL1` | 一级业务大类（2026-11-30，迁移 20261130150000）；`(domain,name)` 唯一；domain=seasoning/spice |
-| `IngredientTypeL2` | 二级分类；`(parentId,name)` 唯一；业务档案和产物的实际归属 |
+| `IngredientTypeL1` | 一级业务大类；`code` 自动生成 `SEA-01` / `SPI-01`，`(domain,name)` 唯一 |
+| `IngredientTypeL2` | 二级分类；`code` 自动生成 `父级-NNN`，`(parentId,name)` 唯一；转化产物的实际归属 |
 | `LegacyIngredientTypeDict` | 旧单层表，仅保留一个发布周期用于回滚，新代码不读写 |
 
 - 每个一级自动生成系统「未细分」二级，`isSystem=true`，只承载迁移存量，业务不可主动选择。

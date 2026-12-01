@@ -115,12 +115,15 @@ export default function DishesPage() {
 
   const [selectedDish, setSelectedDish] = useState<DishDetail | null>(null);
   const [fullDish, setFullDish] = useState<DishDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [scaleTarget, setScaleTarget] = useState<DishDetail | null>(null);
   const [unpublishEditTarget, setUnpublishEditTarget] = useState<DishDetail | null>(null);
 
-  const fetchDetail = useCallback(async (id: number) => {
+  const fetchDetail = useCallback(async (id: number, preserveCurrent = false) => {
+    setDetailLoading(true);
+    if (!preserveCurrent) setFullDish(null);
     try {
       const res = await fetch(`/api/dishes/${id}`);
       if (!res.ok) {
@@ -132,6 +135,8 @@ export default function DishesPage() {
       setFullDish(json.data || json);
     } catch {
       toast.error("获取菜品详情失败");
+    } finally {
+      setDetailLoading(false);
     }
   }, []);
 
@@ -213,7 +218,7 @@ export default function DishesPage() {
 
   /** 详情弹窗内状态变更后：重取详情并刷新列表 */
   const handleDetailChanged = useCallback(() => {
-    if (selectedDish) fetchDetail(selectedDish.id);
+    if (selectedDish) fetchDetail(selectedDish.id, true);
     refresh();
   }, [selectedDish, fetchDetail]);
 
@@ -435,6 +440,7 @@ export default function DishesPage() {
       {selectedDish && (
         <DishDetailDialog
           dish={fullDish ?? selectedDish}
+          loading={detailLoading || !fullDish}
           open={detailOpen}
           onOpenChange={closeDetail}
           onChanged={handleDetailChanged}

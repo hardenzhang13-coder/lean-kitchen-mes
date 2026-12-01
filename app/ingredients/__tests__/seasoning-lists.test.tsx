@@ -186,7 +186,7 @@ describe("调味品页签", () => {
   it("原料清单使用一级分类筛选器且不展示二级分类", async () => {
     render(<SeasoningIngredientsPage />);
     await waitFor(() => expect(screen.getByText("盐")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "分类筛选" })).toBeInTheDocument();
+    expect(screen.getAllByRole("combobox").length).toBeGreaterThanOrEqual(2);
     const headers = screen
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent?.trim());

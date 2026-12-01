@@ -21,6 +21,10 @@ import {
 } from "@/lib/shared/ingredient-type";
 import { logger } from "@/lib/server/logger";
 import { listIngredientTypeTree } from "@/lib/server/ingredient-type-utils";
+import {
+  nextIngredientTypeL1Code,
+  nextIngredientTypeL2Code,
+} from "@/lib/server/ingredient-type-code";
 
 function readDomain(req: NextRequest): IngredientTypeDomain | undefined {
   const domainParam = new URL(req.url).searchParams.get("domain");
@@ -90,7 +94,7 @@ export async function POST(req: NextRequest) {
     if (parentId != null) {
       const parent = await prisma.ingredientTypeL1.findUnique({
         where: { id: parentId },
-        select: { id: true, domain: true, isActive: true, name: true },
+        select: { id: true, code: true, domain: true, isActive: true, name: true },
       });
       if (!parent) return badRequest("所属一级分类不存在");
       if (domain && domain !== parent.domain) {
@@ -101,8 +105,10 @@ export async function POST(req: NextRequest) {
         _max: { sortOrder: true },
         where: { parentId, isSystem: false },
       });
+      const code = await nextIngredientTypeL2Code(parent.id, parent.code);
       const row = await prisma.ingredientTypeL2.create({
         data: {
+          code,
           parentId,
           name,
           description: description || null,
@@ -125,9 +131,11 @@ export async function POST(req: NextRequest) {
       _max: { sortOrder: true },
       where: { domain },
     });
+    const code = await nextIngredientTypeL1Code(domain);
     const row = await prisma.$transaction(async (tx) => {
       const l1 = await tx.ingredientTypeL1.create({
         data: {
+          code,
           domain,
           name,
           description: description || null,
@@ -137,6 +145,7 @@ export async function POST(req: NextRequest) {
       });
       await tx.ingredientTypeL2.create({
         data: {
+          code: `${l1.code}-001`,
           parentId: l1.id,
           name: SYSTEM_UNCLASSIFIED_TYPE_NAME,
           description: "历史数据迁移占位；请尽快归入正式二级分类",
@@ -160,7 +169,7 @@ export async function POST(req: NextRequest) {
     return created(row as IngredientTypeL1Like);
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      return conflict("同级分类名称已存在");
+      return conflict("同级分类名称或自动编号已存在，请重试");
     }
     logger.error({ err }, "POST /api/ingredient-types failed");
     return internalError("创建原材料分类失败");

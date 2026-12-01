@@ -62,7 +62,7 @@ describe("调味品不再挂食材分类树", () => {
 
     expect(screen.queryByText("调味品分类")).not.toBeInTheDocument();
     expect(screen.queryByText("食材分类")).not.toBeInTheDocument();
-    expect(screen.getByText("调料一级分类")).toBeInTheDocument();
+    expect(screen.getByText("调料分类")).toBeInTheDocument();
     expect(screen.queryByText("调料二级分类")).not.toBeInTheDocument();
   });
 
@@ -82,7 +82,7 @@ describe("调味品不再挂食材分类树", () => {
     });
 
     expect(screen.getByText("食材分类")).toBeInTheDocument();
-    expect(screen.queryByText("调料一级分类")).not.toBeInTheDocument();
+    expect(screen.queryByText("调料分类")).not.toBeInTheDocument();
   });
 
   it("香料模式不出现分类字段，类型字段称呼为「香料分类」", async () => {
@@ -102,7 +102,7 @@ describe("调味品不再挂食材分类树", () => {
 
     expect(screen.getByText("香料名称")).toBeInTheDocument();
     expect(screen.queryByText("食材分类")).not.toBeInTheDocument();
-    expect(screen.getByText("香料一级分类")).toBeInTheDocument();
+    expect(screen.getByText("香料分类")).toBeInTheDocument();
     expect(screen.queryByText("香料二级分类")).not.toBeInTheDocument();
     expect(screen.queryByText("调料分类")).not.toBeInTheDocument();
   });

@@ -123,6 +123,7 @@
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | id | serial PK | |
+| code | varchar(30) UNIQUE | 自动编号：调味品 `SEA-01` / 香料 `SPI-01` |
 | domain | varchar(10) | 字典域：seasoning=调味品分类 / spice=香料分类（与 `ingredients.kind` 同名） |
 | name | varchar(50) | 一级业务大类；`(domain,name)` 唯一 |
 | description | text 可空 | 说明 |
@@ -134,6 +135,7 @@
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | id | serial PK | 转化产物引用的稳定 ID |
+| code | varchar(40) UNIQUE | 自动编号：父级编号 + 三位序号，如 `SEA-01-001` |
 | parent_id | int | 关联一级分类，FK 级联删除 |
 | name | varchar(50) | 二级分类名；`(parent_id,name)` 唯一 |
 | description | text 可空 | 说明 |
@@ -142,10 +144,12 @@
 | sort_order | int | 同父级排序；系统「未细分」固定最后 |
 
 - 原料档案只使用 `ingredients.ingredient_type_l1_id`；转化产物使用 `standard_seasonings.product_type_id`，且二级必须属于来源档案的一级。
+- 一级编号由服务端按域顺序自动生成，二级编号按父级自动递增；设置页只读展示，不接受手工填写。
 - 新建及再次保存调味品/香料原材料时只需选择一级；转化调料时必须选择该一级下的正式二级，系统「未细分」不可主动选择。
 - 一级删除仅在整棵分类树无原料/产物引用时允许；二级被引用时禁止删除，可停用。
 - seed 仅当一级分类表为空时初始化五个一级 + 系统二级，不预置任何业务二级。
 - 管理入口：设置 › 原料分类 三页签；客户端 `lib/client/use-ingredient-types.ts` 不做跨页面 TTL 缓存。
+- 食材分类编号保留手工语义编码；新建时留空可由服务端自动生成 `CAT-xxxx`，二三级按父级前缀自动递增。
 
 ---
 

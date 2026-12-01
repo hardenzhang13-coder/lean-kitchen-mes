@@ -13,6 +13,7 @@ import {
 import { updateIngredientTypeSchema } from "@/lib/server/schemas/ingredient-type";
 import { validateBody } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
+import { nextIngredientTypeL2Code } from "@/lib/server/ingredient-type-code";
 
 type CategoryLevel = "l1" | "l2";
 
@@ -27,7 +28,7 @@ async function findType(id: number): Promise<
         parentId?: number;
         isSystem?: boolean;
         domain?: string;
-        parent?: { id: number; name: string; domain: string; isActive: boolean };
+        parent?: { id: number; code: string; name: string; domain: string; isActive: boolean };
       };
     }
   | null
@@ -37,7 +38,9 @@ async function findType(id: number): Promise<
   const l2 = await prisma.ingredientTypeL2.findUnique({
     where: { id },
     include: {
-      parent: { select: { id: true, name: true, domain: true, isActive: true } },
+      parent: {
+        select: { id: true, code: true, name: true, domain: true, isActive: true },
+      },
     },
   });
   return l2 ? { level: "l2", row: l2 } : null;
@@ -111,7 +114,7 @@ export async function PUT(
         ? l2.parent!
         : await prisma.ingredientTypeL1.findUnique({
             where: { id: finalParentId },
-            select: { id: true, name: true, domain: true, isActive: true },
+            select: { id: true, code: true, name: true, domain: true, isActive: true },
           });
     if (!parent || parent.domain !== l2.parent!.domain) {
       return badRequest("所属一级分类不存在或不可跨分类域移动");
@@ -132,6 +135,9 @@ export async function PUT(
         );
       }
     }
+    const nextCode = reparented
+      ? await nextIngredientTypeL2Code(finalParentId, parent.code)
+      : null;
 
     const result = await prisma.$transaction(async (tx) => {
       const row = await tx.ingredientTypeL2.update({
@@ -141,6 +147,7 @@ export async function PUT(
           ...(description !== undefined ? { description: description || null } : {}),
           ...(isActive !== undefined ? { isActive } : {}),
           ...(reparented ? { parentId: finalParentId } : {}),
+          ...(nextCode ? { code: nextCode } : {}),
         },
       });
       if (renamed) {
@@ -166,7 +173,7 @@ export async function PUT(
     return success(result);
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-      return conflict("同级分类名称已存在");
+      return conflict("同级分类名称或分类编号已存在");
     }
     logger.error({ err }, "PUT /api/ingredient-types/[id] failed");
     return internalError("更新原材料分类失败");

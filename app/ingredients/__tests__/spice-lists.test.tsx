@@ -166,7 +166,7 @@ describe("香料页签", () => {
   it("香料原料列表只展示一级分类并带分类筛选器", async () => {
     render(<SpiceIngredientsPage />);
     await waitFor(() => expect(screen.getByText("干八角")).toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "分类筛选" })).toBeInTheDocument();
+    expect(screen.getAllByRole("combobox").length).toBeGreaterThanOrEqual(2);
     const headers = screen
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent?.trim());

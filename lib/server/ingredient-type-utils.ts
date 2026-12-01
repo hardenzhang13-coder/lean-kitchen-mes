@@ -12,6 +12,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
 
 const TYPE_L2_SELECT = {
   id: true,
+  code: true,
   parentId: true,
   name: true,
   description: true,

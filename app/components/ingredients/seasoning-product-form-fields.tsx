@@ -129,7 +129,7 @@ export function SeasoningProductFormFields({
           )}
         </FormField>
         <FormField
-          label="二级分类"
+          label={source.kind === "spice" ? "香料分类" : "调料分类"}
           required
           readOnly={viewMode}
           error={errors?.typeL2Id}

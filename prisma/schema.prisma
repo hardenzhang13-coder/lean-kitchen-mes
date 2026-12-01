@@ -53,6 +53,7 @@ model LegacyIngredientTypeDict {
 // 调味品/香料一级分类：调味品/香料原材料档案直接归属一级。
 model IngredientTypeL1 {
   id          Int                @id @default(autoincrement())
+  code        String             @unique @db.VarChar(30)
   domain      String             @map("domain") @db.VarChar(10)
   name        String             @db.VarChar(50)
   description String?
@@ -69,6 +70,7 @@ model IngredientTypeL1 {
 // 调味品/香料二级分类：仅转化产物选择。isSystem=true 的「未细分」只承载迁移存量。
 model IngredientTypeL2 {
   id                Int                @id @default(autoincrement())
+  code              String             @unique @db.VarChar(40)
   parentId          Int                @map("parent_id")
   name              String             @db.VarChar(50)
   description       String?

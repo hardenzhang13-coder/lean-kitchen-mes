@@ -26,6 +26,7 @@ import { SkeuDotSelect, type SkeuDotOption } from "@/app/components/ui/skeu-dot-
 import { SelectField } from "@/app/components/ui/select-field";
 import { ListToolbar } from "@/app/components/ui/list-toolbar";
 import { DataTable } from "@/app/components/ui/data-table";
+import { CodeText } from "@/app/components/ui/code-text";
 import { StatusBadge } from "@/app/components/ui/status-badge";
 import { SeasoningTypeTag } from "@/app/components/ui/seasoning-type-tag";
 import {
@@ -138,11 +139,17 @@ export function TypeDictPanel({ domain }: { domain: IngredientTypeDomain }) {
         const children = (l1.children ?? []).filter(
           (l2) =>
             statusOk(l2.isActive) &&
-            (textOk(l1.name) || textOk(l2.name) || textOk(l2.description ?? ""))
+            (textOk(l1.name) ||
+              textOk(l1.code) ||
+              textOk(l2.name) ||
+              textOk(l2.code) ||
+              textOk(l2.description ?? ""))
         );
         const parentMatches =
           statusOk(l1.isActive) &&
-          (textOk(l1.name) || textOk(l1.description ?? ""));
+          (textOk(l1.name) ||
+            textOk(l1.code) ||
+            textOk(l1.description ?? ""));
         if (!parentMatches && children.length === 0) return null;
         return { ...l1, children };
       })
@@ -439,8 +446,8 @@ export function TypeDictPanel({ domain }: { domain: IngredientTypeDomain }) {
               },
             },
             {
-              header: "名称",
-              className: "w-[240px]",
+              header: "编号",
+              className: "w-[170px]",
               cell: (row) => {
                 if (row.kind === "l1") {
                   return (
@@ -458,7 +465,7 @@ export function TypeDictPanel({ domain }: { domain: IngredientTypeDomain }) {
                             current === row.l1.id ? null : row.l1.id
                           );
                         }}
-                        className="grid size-[26px] shrink-0 place-items-center rounded-[7px] text-muted-foreground hover:bg-muted"
+                        className="grid size-[26px] shrink-0 place-items-center rounded-[7px] text-muted-foreground transition-colors hover:bg-muted"
                       >
                         {expandedL1Id === row.l1.id ? (
                           <ChevronDown className="h-4 w-4" />
@@ -466,9 +473,26 @@ export function TypeDictPanel({ domain }: { domain: IngredientTypeDomain }) {
                           <ChevronRight className="h-4 w-4" />
                         )}
                       </button>
-                      <span className="font-semibold text-primary">
-                        {row.l1.name}
-                      </span>
+                      <CodeText>{row.l1.code}</CodeText>
+                    </span>
+                  );
+                }
+                return (
+                  <span className="inline-flex items-center gap-1">
+                    <span className="inline-block w-[26px] shrink-0" />
+                    <CodeText>{row.l2.code}</CodeText>
+                  </span>
+                );
+              },
+            },
+            {
+              header: "名称",
+              className: "w-[220px]",
+              cell: (row) => {
+                if (row.kind === "l1") {
+                  return (
+                    <span className="font-semibold text-primary">
+                      {row.l1.name}
                     </span>
                   );
                 }
@@ -720,6 +744,7 @@ export function TypeDictPanel({ domain }: { domain: IngredientTypeDomain }) {
         {recordMode === "view" && selected ? (
           <RecordView
             items={[
+              { label: "编号", value: selected.row.code },
               { label: "名称", value: selected.row.name, emphasis: true },
               { label: "说明", value: selected.row.description || "–" },
               ...(selected.level === "l2"
@@ -734,6 +759,22 @@ export function TypeDictPanel({ domain }: { domain: IngredientTypeDomain }) {
           />
         ) : (
           <SimpleForm>
+            <FormField
+              id="code"
+              label="编号"
+              hint="由系统按分类域和层级自动生成，无需手工填写"
+            >
+              <Input
+                value={
+                  recordMode === "edit" && selected
+                    ? selected.row.code
+                    : "保存后自动生成"
+                }
+                readOnly
+                disabled
+                className="h-11 px-4 text-base"
+              />
+            </FormField>
             {recordLevel === "l2" ? (
               <FormField label="所属一级分类" required>
                 <SelectField

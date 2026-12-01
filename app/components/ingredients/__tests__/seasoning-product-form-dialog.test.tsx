@@ -97,6 +97,7 @@ describe("调料产物表单弹窗（纯转化口径）", () => {
     );
 
     expect(screen.getByText("转化调料")).toBeTruthy();
+    expect(screen.getAllByText("调料分类").length).toBeGreaterThan(0);
     expect(screen.getByText("SEA-0006")).toBeTruthy();
     expect(screen.getByText("蒸鱼双椒酱")).toBeTruthy();
     expect(screen.getByText("单品调料")).toBeTruthy();

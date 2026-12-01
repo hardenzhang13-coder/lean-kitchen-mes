@@ -11,12 +11,14 @@ jest.mock("@/lib/server/prisma", () => ({
       findMany: jest.fn(),
       count: jest.fn(),
       aggregate: jest.fn(),
+      findFirst: jest.fn(),
       create: jest.fn(),
       findUnique: jest.fn(),
       findUniqueOrThrow: jest.fn(),
     },
     ingredientTypeL2: {
       aggregate: jest.fn(),
+      findFirst: jest.fn(),
       create: jest.fn(),
     },
     $transaction: jest.fn(),
@@ -36,12 +38,14 @@ const mockedPrisma = prisma as unknown as {
     findMany: jest.Mock;
     count: jest.Mock;
     aggregate: jest.Mock;
+    findFirst: jest.Mock;
     create: jest.Mock;
     findUnique: jest.Mock;
     findUniqueOrThrow: jest.Mock;
   };
   ingredientTypeL2: {
     aggregate: jest.Mock;
+    findFirst: jest.Mock;
     create: jest.Mock;
   };
   $transaction: jest.Mock;
@@ -117,8 +121,10 @@ describe("GET /api/ingredient-types", () => {
 describe("POST /api/ingredient-types", () => {
   it("新增一级时自动创建系统未细分二级", async () => {
     typeL1Mock.aggregate.mockResolvedValue({ _max: { sortOrder: 2 } });
+    typeL1Mock.findFirst.mockResolvedValue(null);
     typeL1Mock.create.mockResolvedValue({
       id: 6,
+      code: "SPI-01",
       domain: "spice",
       name: "南亚香料",
       isActive: true,
@@ -127,6 +133,7 @@ describe("POST /api/ingredient-types", () => {
     typeL2Mock.create.mockResolvedValue({});
     typeL1Mock.findUniqueOrThrow.mockResolvedValue({
       id: 6,
+      code: "SPI-01",
       domain: "spice",
       name: "南亚香料",
       children: [{ id: 61, name: "未细分", isSystem: true }],
@@ -139,6 +146,7 @@ describe("POST /api/ingredient-types", () => {
     expect(typeL2Mock.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         parentId: 6,
+        code: "SPI-01-001",
         name: "未细分",
         isSystem: true,
       }),
@@ -149,11 +157,13 @@ describe("POST /api/ingredient-types", () => {
   it("新增二级仅挂在指定一级下", async () => {
     typeL1Mock.findUnique.mockResolvedValue({
       id: 1,
+      code: "SEA-01",
       domain: "seasoning",
       isActive: true,
       name: "单品调料",
     });
     typeL2Mock.aggregate.mockResolvedValue({ _max: { sortOrder: 1 } });
+    typeL2Mock.findFirst.mockResolvedValue(null);
     typeL2Mock.create.mockResolvedValue({
       id: 12,
       parentId: 1,
@@ -166,6 +176,7 @@ describe("POST /api/ingredient-types", () => {
     expect(typeL2Mock.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         parentId: 1,
+        code: "SEA-01-001",
         name: "盐类",
         isSystem: false,
         sortOrder: 2,

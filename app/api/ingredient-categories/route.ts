@@ -7,6 +7,17 @@ import { paginationQuerySchema } from "@/lib/server/schemas/common";
 import { createIngredientCategorySchema } from "@/lib/server/schemas/ingredient-category";
 import { validateBody, validateQuery } from "@/lib/server/validate";
 import { getErrorMessage } from "@/lib/shared/error-utils";
+import { buildCode, parseCodeSuffix } from "@/lib/shared/code-gen";
+
+function nextNumericCode(prefix: string, codes: string[]): string {
+  const max = codes.reduce((value, code) => {
+    const suffix = code.startsWith(`${prefix}-`)
+      ? parseCodeSuffix(code)
+      : 0;
+    return Math.max(value, suffix);
+  }, 0);
+  return buildCode(prefix, max + 1);
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -114,9 +125,19 @@ export async function POST(req: NextRequest) {
     const validation = validateBody(createIngredientCategorySchema, body);
     if (!validation.success) return validation.response;
 
-    const { type, code, name, parentCode, description, isActive, domain } = validation.data;
+    const { type, code: inputCode, name, parentCode, description, isActive, domain } = validation.data;
 
     if (type === "l1") {
+      const existingCodes = await prisma.ingredientCategoryL1.findMany({
+        where: { code: { startsWith: "CAT-" } },
+        select: { code: true },
+      });
+      const code =
+        inputCode?.trim() ||
+        nextNumericCode(
+          "CAT",
+          existingCodes.map((row) => row.code)
+        );
       const existing = await prisma.ingredientCategoryL1.findUnique({ where: { code } });
       if (existing) {
         return NextResponse.json({ error: "编号已存在" }, { status: 400 });
@@ -137,13 +158,23 @@ export async function POST(req: NextRequest) {
       if (!parentCode?.trim()) {
         return NextResponse.json({ error: "所属一级分类编码不能为空" }, { status: 400 });
       }
-      const existing = await prisma.ingredientCategoryL2.findUnique({ where: { code } });
-      if (existing) {
-        return NextResponse.json({ error: "编号已存在" }, { status: 400 });
-      }
       const parent = await prisma.ingredientCategoryL1.findUnique({ where: { code: parentCode } });
       if (!parent) {
         return NextResponse.json({ error: "所属一级分类不存在" }, { status: 400 });
+      }
+      const siblingCodes = await prisma.ingredientCategoryL2.findMany({
+        where: { code: { startsWith: `${parent.code}-` } },
+        select: { code: true },
+      });
+      const code =
+        inputCode?.trim() ||
+        nextNumericCode(
+          parent.code,
+          siblingCodes.map((row) => row.code)
+        );
+      const existing = await prisma.ingredientCategoryL2.findUnique({ where: { code } });
+      if (existing) {
+        return NextResponse.json({ error: "编号已存在" }, { status: 400 });
       }
       const row = await prisma.ingredientCategoryL2.create({
         data: {
@@ -163,13 +194,23 @@ export async function POST(req: NextRequest) {
       if (!parentCode?.trim()) {
         return NextResponse.json({ error: "所属二级分类编码不能为空" }, { status: 400 });
       }
-      const existing = await prisma.ingredientCategoryL3.findUnique({ where: { code } });
-      if (existing) {
-        return NextResponse.json({ error: "编号已存在" }, { status: 400 });
-      }
       const parent = await prisma.ingredientCategoryL2.findUnique({ where: { code: parentCode } });
       if (!parent) {
         return NextResponse.json({ error: "所属二级分类不存在" }, { status: 400 });
+      }
+      const siblingCodes = await prisma.ingredientCategoryL3.findMany({
+        where: { code: { startsWith: `${parent.code}-` } },
+        select: { code: true },
+      });
+      const code =
+        inputCode?.trim() ||
+        nextNumericCode(
+          parent.code,
+          siblingCodes.map((row) => row.code)
+        );
+      const existing = await prisma.ingredientCategoryL3.findUnique({ where: { code } });
+      if (existing) {
+        return NextResponse.json({ error: "编号已存在" }, { status: 400 });
       }
       const row = await prisma.ingredientCategoryL3.create({
         data: {

@@ -1,12 +1,20 @@
 /** @jest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 
 import { TypeDictPanel } from "../_components/type-dict-panel";
 
 const dictRows = [
   {
     id: 1,
+    code: "SPI-01",
     domain: "spice",
     name: "东方香料",
     description: "中式烹饪常用香料",
@@ -15,6 +23,7 @@ const dictRows = [
     children: [
       {
         id: 11,
+        code: "SPI-01-001",
         parentId: 1,
         name: "芳香类",
         description: null,
@@ -24,6 +33,7 @@ const dictRows = [
       },
       {
         id: 12,
+        code: "SPI-01-002",
         parentId: 1,
         name: "未细分",
         description: "历史数据迁移占位",
@@ -35,6 +45,7 @@ const dictRows = [
   },
   {
     id: 2,
+    code: "SPI-02",
     domain: "spice",
     name: "西方香料",
     description: null,
@@ -75,9 +86,22 @@ describe("TypeDictPanel（两级原材料分类）", () => {
     );
     expect(screen.getByText("东方香料")).toBeInTheDocument();
     expect(screen.getByText("西方香料")).toBeInTheDocument();
+    expect(screen.getByText("SPI-01")).toBeInTheDocument();
+
+    const codeCell = screen.getByText("SPI-01").closest("td");
+    const nameCell = screen.getByText("东方香料").closest("td");
+    expect(codeCell).not.toBeNull();
+    expect(nameCell).not.toBeNull();
+    expect(
+      within(codeCell as HTMLElement).getByRole("button", {
+        name: "展开 东方香料",
+      })
+    ).toBeInTheDocument();
+    expect(within(nameCell as HTMLElement).queryByRole("button")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "展开 东方香料" }));
     expect(screen.getByText("芳香类")).toBeInTheDocument();
+    expect(screen.getByText("SPI-01-001")).toBeInTheDocument();
     expect(screen.getByText("未细分")).toBeInTheDocument();
     expect(screen.getByText("系统保留")).toBeInTheDocument();
   });

@@ -227,7 +227,7 @@ export function IngredientFormFields({
 
             {isTyped && (
               <FormField
-                label={`${typeLevelPrefix}一级分类`}
+                label={`${typeLevelPrefix}分类`}
                 required
                 readOnly={viewMode}
                 error={errors.typeL1Id}
