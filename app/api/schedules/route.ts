@@ -58,19 +58,39 @@ export async function GET(req: NextRequest) {
       // 是否关联已完成的切配单只决定可用量压不压批次余量，不作为候选条件。
       where.status = { in: ["进行中", "已完成"] };
       where.cuttingOrders = { some: {} };
-      // 同一张排程限一张有效出库单 → 已有出库单的不再作为候选
-      const shipped = await prisma.outboundOrder.findMany({
+      // 同一张排程限一张有效出库单 → 已出库的不再作为候选。
+      // 出库有两条来源，两条都要算：
+      //   ① 直连排程出库：outbound_orders.schedule_id = 排程 id
+      //   ② 批次出库：outbound_orders.production_plan_id = 排程关联的切配计划 id
+      const shippedScheduleIds = new Set<number>();
+      const directOutbounds = await prisma.outboundOrder.findMany({
         where: { status: "confirmed", scheduleId: { not: null } },
         select: { scheduleId: true },
       });
-      const shippedIds = [
+      for (const order of directOutbounds) {
+        if (order.scheduleId != null) shippedScheduleIds.add(order.scheduleId);
+      }
+      const batchOutbounds = await prisma.outboundOrder.findMany({
+        where: { status: "confirmed", productionPlanId: { not: null } },
+        select: { productionPlanId: true },
+      });
+      const shippedPlanIds = [
         ...new Set(
-          shipped
-            .map((o) => o.scheduleId)
+          batchOutbounds
+            .map((order) => order.productionPlanId)
             .filter((id): id is number => id != null)
         ),
       ];
-      if (shippedIds.length > 0) where.id = { notIn: shippedIds };
+      if (shippedPlanIds.length > 0) {
+        const planRefs = await prisma.productionPlanSchedule.findMany({
+          where: { planId: { in: shippedPlanIds } },
+          select: { scheduleId: true },
+        });
+        for (const ref of planRefs) shippedScheduleIds.add(ref.scheduleId);
+      }
+      if (shippedScheduleIds.size > 0) {
+        where.id = { notIn: [...shippedScheduleIds] };
+      }
     }
 
     if (availableForPlan) {

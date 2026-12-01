@@ -44,7 +44,8 @@ interface BatchDoc {
   id: number;
   code: string | null;
   title: string;
-  date: string;
+  /** 切配计划日期（接口返回字段名为 planDate） */
+  planDate: string;
   status: string;
   itemCount: number;
   totalPortions: number;
@@ -64,7 +65,8 @@ interface ScheduleDoc {
   id: number;
   code: string | null;
   title: string;
-  date: string;
+  /** 排程售卖日期（接口返回字段名为 scheduleDate） */
+  scheduleDate: string;
   status: string;
   dishCount: number;
   totalQuantity: number;
@@ -265,7 +267,7 @@ export default function NewOutboundPage({
       if (scheduleRequestRef.current !== requestId) return;
       setSchedules(
         rows.sort(
-          (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+          (a, b) => new Date(b.scheduleDate).getTime() - new Date(a.scheduleDate).getTime()
         )
       );
     } catch (e) {
@@ -425,7 +427,7 @@ export default function NewOutboundPage({
       (item) =>
         item.title.toLowerCase().includes(keyword) ||
         (item.code ?? "").toLowerCase().includes(keyword) ||
-        new Date(item.date).toLocaleDateString("zh-CN").includes(keyword)
+        new Date(item.scheduleDate).toLocaleDateString("zh-CN").includes(keyword)
     );
   }, [scheduleSearch, schedules]);
 
@@ -446,7 +448,7 @@ export default function NewOutboundPage({
       (batch) =>
         batch.title.toLowerCase().includes(keyword) ||
         (batch.code ?? "").toLowerCase().includes(keyword) ||
-        new Date(batch.date).toLocaleDateString("zh-CN").includes(keyword)
+        new Date(batch.planDate).toLocaleDateString("zh-CN").includes(keyword)
     );
   }, [batchSearch, batches]);
 
@@ -728,7 +730,7 @@ export default function NewOutboundPage({
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                   <span className="flex items-center gap-1.5">
                     <CalendarDays className="h-3.5 w-3.5" />
-                    {new Date(item.date).toLocaleDateString("zh-CN")}
+                    {new Date(item.planDate).toLocaleDateString("zh-CN")}
                   </span>
                   <span className="tabular-nums">
                     {item.itemCount} 种 / {formatPortionsCount(item.totalPortions)}
@@ -804,7 +806,7 @@ export default function NewOutboundPage({
                 <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                   <span className="flex items-center gap-1.5">
                     <CalendarDays className="h-3.5 w-3.5" />
-                    {new Date(item.date).toLocaleDateString("zh-CN")}
+                    {new Date(item.scheduleDate).toLocaleDateString("zh-CN")}
                   </span>
                   <span className="tabular-nums">
                     {item.dishCount} 类 / {item.totalQuantity} 份
