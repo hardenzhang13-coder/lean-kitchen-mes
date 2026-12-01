@@ -1,4 +1,4 @@
-import { formatPortions } from "../../shared/weight-format";
+import { buildPortionsText, formatPortions } from "../../shared/weight-format";
 import type { PrismaClient } from "@prisma/client";
 import { buildCuttingOrders, buildPurchasePlans } from "../schedule-utils";
 
@@ -306,5 +306,24 @@ describe("formatPortions", () => {
     expect(formatPortions(1400, 700)).toBe("2 份");
     expect(formatPortions(100, 500)).toBe("零配 100 g");
     expect(formatPortions(300, 100)).toBe("3 份");
+  });
+
+  it("需求为 0（切配量被清零的行）显示 0 份，不显示「零配 0 g」", () => {
+    expect(formatPortions(0, 1800)).toBe("0 份");
+    expect(formatPortions(0, 200)).toBe("0 份");
+  });
+});
+
+describe("buildPortionsText", () => {
+  it("按现行口径实时重算快照行的份数文案", () => {
+    expect(buildPortionsText(0, 1800)).toBe("0 份");
+    expect(buildPortionsText(3000, 1000)).toBe("3 份");
+    expect(buildPortionsText(1000, 700)).toBe("1 份 + 300 g");
+  });
+
+  it("缺规格或缺数量时返回 null（展示层回退「—」）", () => {
+    expect(buildPortionsText(1000, null)).toBeNull();
+    expect(buildPortionsText(1000, 0)).toBeNull();
+    expect(buildPortionsText(null, 1000)).toBeNull();
   });
 });

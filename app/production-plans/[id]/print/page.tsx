@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/server/prisma";
 import { resolveUsernameToName } from "@/lib/server/user-resolve";
+import { buildPortionsText } from "@/lib/shared/weight-format";
 import { PrintActions } from "./print-actions";
 
 const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
@@ -20,6 +21,7 @@ type CuttingRow = {
   itemName: string;
   portionsText: string | null;
   requiredQty: number;
+  packageSpec?: number | null;
   grossNeedJin: number | null;
 };
 type PurchaseRow = {
@@ -74,7 +76,11 @@ export default async function ProductionPlanPrintPage({
   const operatorName = await resolveUsernameToName(plan.operator);
   const scheduleNo = plan.code ?? "PPL-" + String(plan.id).padStart(4, "0");
   const printTime = fmtTime(new Date());
-  const cutting = (plan.cuttingJson ?? []) as unknown as CuttingRow[];
+  const cutting = ((plan.cuttingJson ?? []) as unknown as CuttingRow[]).map((row) => ({
+    ...row,
+    // 份数文案按现行口径实时重算（快照里固化的是建单时的旧文案）
+    portionsText: buildPortionsText(row.requiredQty, row.packageSpec ?? null),
+  }));
   const purchases = (plan.purchaseJson ?? []) as unknown as PurchaseRow[];
 
   const metaRow = (extra: React.ReactNode) => (

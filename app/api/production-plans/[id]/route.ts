@@ -7,6 +7,7 @@ import { resolveUsernameToName } from "@/lib/server/user-resolve";
 import { logger } from "@/lib/server/logger";
 import { updateProductionPlanSchema } from "@/lib/server/schemas/production-plan";
 import { buildProductionPlanTitle } from "@/lib/shared/production-plan-title";
+import { buildPortionsText } from "@/lib/shared/weight-format";
 import { validateBody } from "@/lib/server/validate";
 import {
   buildProductionPlanData,
@@ -105,6 +106,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       const row = r as Record<string, unknown>;
       return {
         ...row,
+        // 份数文案按现行口径实时重算（快照里固化的是建单时的旧文案）
+        portionsText: buildPortionsText(
+          Number(row.requiredQty ?? 0),
+          Number(row.packageSpec ?? 0)
+        ),
         confirmStatus: row.confirmStatus ?? "pending",
         actualPortions: row.actualPortions ?? null,
         remark: row.remark ?? null,
