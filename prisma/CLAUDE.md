@@ -61,7 +61,7 @@ SauceIngredient / SauceRecipeDetail / DishSauceDetail（酱料配方机制，业
 
 - 三张分类表均带 `domain` 列（`food` / `seasoning`，2026-11-28）：分类体系当前只有食材域在用；L2/L3 创建强制继承父级 domain。
 - ✅ **SEA 前缀跨域撞语义（已解决）**：调味品曾建的 SEA 分类树已删除；2026-11-30 起调味品/香料使用独立两级分类表，不占用食材分类 code 命名空间。
-- ⚠️ **seed 的食材分类基线已与生产分叉（2026-11-28 记录，待处理）**：`prisma/seed.ts` 仍是老口径（VEG 蔬菜 / MEA 畜肉 / BEA 豆制品…），生产早已重构（VEG 蔬菜水果 / MEA 包装与包材 / BEA 饮品与零食…）。因 `createMany skipDuplicates` 不覆盖既有行，当前无害；但 seed 已失去字典基线意义，且有「分类被删后又被 seed 建回」的风险。待决：按生产真实体系更新该段，或清空 seed 的食材分类段落。
+- ✅ **seed 的食材分类基线已收敛（2026-12-01 落地）**：`prisma/seed.ts` 的菜品类别 / 食材一二级分类三段改为**「仅空表初始化」**（表非空则一行不写），`scripts/dictionary-baseline.sql` 与其导出器同步移除分类段。此前 `createMany skipDuplicates` + `INSERT IGNORE` 的「缺失就插入」语义会在业务删除分类后**每次部署把已删分类原样建回**——这是「分类删了又冒出来」的根因，现已根治。注：seed 的初始分类仍是老口径（VEG 蔬菜 / MEA 畜肉 / BEA 豆制品…），仅用于**全新空库**初始化；生产实际分类以运营维护为准。
 - 业务表中的 `l2Code` / `l3Code` 均为**字符串引用（非外键）**：删除/改编号分类前必须经 `lib/server/category-references.ts` 引用检查（L2/L1 删除会汇总其下三级子级引用），被引用时禁止并引导停用。
 - 归属校验唯一真源 `lib/server/category-validate.ts` 的 `validateCategoryAssignment(l2Code, l3Code, domain)`：三级非空必须有二级、分类存在且 domain 匹配、三级须为所选二级子级。原料路由仅对 `kind=food` 调校验；`kind !== "food"` 的 l2/l3 服务端强制置 null（2026-11-29）。
 - 设置页查全量传 `?includeInactive=1`，业务端默认只返回启用中的分类；分类树按 `?domain=` 过滤（默认 food）。
@@ -116,7 +116,7 @@ SauceIngredient / SauceRecipeDetail / DishSauceDetail（酱料配方机制，业
 
 | 模型 | 说明 |
 |------|------|
-| `Schedule` | 生产排程主表，`status`：待生效 / 进行中 / 已完成；门店排程完成由成功出库单回写 |
+| `Schedule` | 生产排程主表，`status`：待生效 / 进行中 / 已完成；**切配计划单完成生产入库即置已完成**（2026-12-01 口径，不再等出库批次清零） |
 | `ScheduleItem` | 排程菜品及份数 |
 | `CuttingOrder` | 切配工单，由 `buildCuttingOrders()` 自动生成 |
 | `PurchasePlan` | 采购计划，由 `buildPurchasePlans()` 自动生成 |
@@ -148,7 +148,7 @@ SauceIngredient / SauceRecipeDetail / DishSauceDetail（酱料配方机制，业
 | `PreppedStock` | 净菜当前库存（份 + g 双单位），唯一键 `(sourceType, sourceId)` |
 | `PreppedStockLedger` | 净菜库存流水，不可删除，记录 `changeType`（stock_in / stock_out / stock_rollback） |
 | `PreppedStockBatch` | 生产批次库存：批次 = 切配计划单（PPL），按净菜行追踪生产量与批次余量；总库存仍以 `PreppedStock` 为准 |
-| `OutboundOrder` | 净菜出库单：`outbound_at` 是业务出库时间；新建支持生产批次（`production_plan_id` + 收货门店）或门店排程单来源，内部生产单来源仍下线。批次可拆多店多单，出库同步扣批次余量与总库存；排程出库成功后回写排程完成 |
+| `OutboundOrder` | 净菜出库单：`outbound_at` 是业务出库时间；新建支持生产批次（`production_plan_id` + 收货门店）或门店排程单来源，内部生产单来源仍下线。批次可拆多店多单，出库同步扣批次余量与总库存。**批次口径的行按「收货门店在计划下关联排程的切配需求」回显**（需求份数 = 工单需求量 ÷ 封装规格，默认出库 = min(需求, 批次余量)，多余产量留库存；2026-12-01）；门店与本计划无关联排程时回退整批余量。批次出库**不再回写排程状态** |
 | `OutboundOrderItem` | 出库单明细快照（含出库价与金额） |
 | `Inventory` | 旧原料库存，已停用 |
 | `InventoryLedger` | 旧库存流水，已停用 |

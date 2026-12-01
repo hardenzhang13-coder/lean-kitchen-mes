@@ -7,29 +7,33 @@ const adapter = new PrismaMariaDb(process.env.DATABASE_URL || "");
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
-  // 1. 菜品类别
-  const dishCategories = [
-    { code: "PORK", name: "猪肉类", description: "" },
-    { code: "BEEF", name: "牛肉类", description: "" },
-    { code: "MUTTON", name: "羊肉类", description: "" },
-    { code: "CHICKEN", name: "鸡肉类", description: "" },
-    { code: "DUCK", name: "鸭肉类", description: "" },
-    { code: "EGG", name: "蛋品类", description: "" },
-    { code: "PERCH", name: "鲈鱼类", description: "" },
-    { code: "GRASS", name: "草鱼类", description: "" },
-    { code: "CRUCIAN", name: "鲫鱼类", description: "" },
-    { code: "WUCHANG", name: "武昌鱼类", description: "" },
-    { code: "BLACK", name: "黑鱼类", description: "" },
-    { code: "HAIRTAIL", name: "带鱼类", description: "" },
-    { code: "YELLOW", name: "黄鱼类", description: "" },
-    { code: "SHRIMP", name: "虾类", description: "" },
-    { code: "SPECIAL", name: "特色菜", description: "" },
-    { code: "TOFU", name: "豆制品", description: "" },
-    { code: "MUSHROOM", name: "菌菇类", description: "" },
-    { code: "VEGETABLE", name: "蔬菜类", description: "" },
-    { code: "SOUP", name: "汤类", description: "" },
-  ];
-  await prisma.dishCategory.createMany({ data: dishCategories, skipDuplicates: true });
+  // 1. 菜品类别（仅空表初始化——类别是运营数据，设置页增删改；
+  //     skipDuplicates 会在业务删除后每次部署重建旧行，2026-12-01 收敛）
+  const dishCategoryCount = await prisma.dishCategory.count();
+  if (dishCategoryCount === 0) {
+    const dishCategories = [
+      { code: "PORK", name: "猪肉类", description: "" },
+      { code: "BEEF", name: "牛肉类", description: "" },
+      { code: "MUTTON", name: "羊肉类", description: "" },
+      { code: "CHICKEN", name: "鸡肉类", description: "" },
+      { code: "DUCK", name: "鸭肉类", description: "" },
+      { code: "EGG", name: "蛋品类", description: "" },
+      { code: "PERCH", name: "鲈鱼类", description: "" },
+      { code: "GRASS", name: "草鱼类", description: "" },
+      { code: "CRUCIAN", name: "鲫鱼类", description: "" },
+      { code: "WUCHANG", name: "武昌鱼类", description: "" },
+      { code: "BLACK", name: "黑鱼类", description: "" },
+      { code: "HAIRTAIL", name: "带鱼类", description: "" },
+      { code: "YELLOW", name: "黄鱼类", description: "" },
+      { code: "SHRIMP", name: "虾类", description: "" },
+      { code: "SPECIAL", name: "特色菜", description: "" },
+      { code: "TOFU", name: "豆制品", description: "" },
+      { code: "MUSHROOM", name: "菌菇类", description: "" },
+      { code: "VEGETABLE", name: "蔬菜类", description: "" },
+      { code: "SOUP", name: "汤类", description: "" },
+    ];
+    await prisma.dishCategory.createMany({ data: dishCategories });
+  }
 
   // 1.5 份量档案：单人份为基本单元（锁定，固定首行）；场景份量 = 单人份 × 倍率
   //     仅空表初始化——份量是运营数据，按标签补缺失会在改名/删除后每次部署重建旧行
@@ -44,21 +48,27 @@ async function main() {
     });
   }
 
-  // 2. 食材一级分类
-  const l1Categories = [
-    { code: "VEG", name: "蔬菜" },
-    { code: "MEA", name: "畜肉" },
-    { code: "POU", name: "禽蛋" },
-    { code: "AQU", name: "水产" },
-    { code: "DRY", name: "干货" },
-    { code: "BEA", name: "豆制品" },
-    { code: "PRC", name: "加工制品" },
-    { code: "GRA", name: "米面粮油" },
-  ];
-  await prisma.ingredientCategoryL1.createMany({ data: l1Categories, skipDuplicates: true });
+  // 2. 食材一级分类（仅空表初始化——分类是运营数据，设置页增删改；
+  //     物理删除 + skipDuplicates 的组合曾导致每次部署复活已删分类，2026-12-01 收敛）
+  const l1Count = await prisma.ingredientCategoryL1.count();
+  if (l1Count === 0) {
+    const l1Categories = [
+      { code: "VEG", name: "蔬菜" },
+      { code: "MEA", name: "畜肉" },
+      { code: "POU", name: "禽蛋" },
+      { code: "AQU", name: "水产" },
+      { code: "DRY", name: "干货" },
+      { code: "BEA", name: "豆制品" },
+      { code: "PRC", name: "加工制品" },
+      { code: "GRA", name: "米面粮油" },
+    ];
+    await prisma.ingredientCategoryL1.createMany({ data: l1Categories });
+  }
 
-  // 3. 食材二级分类
-  const l2Categories = [
+  // 3. 食材二级分类（仅空表初始化，口径同上）
+  const l2Count = await prisma.ingredientCategoryL2.count();
+  if (l2Count === 0) {
+    const l2Categories = [
     { code: "VEG-LEF", name: "叶菜", parentCode: "VEG", description: "" },
     { code: "VEG-ROT", name: "根茎菜", parentCode: "VEG", description: "" },
     { code: "VEG-FRU", name: "瓜果菜", parentCode: "VEG", description: "" },
@@ -85,8 +95,9 @@ async function main() {
     { code: "GRA-OIL", name: "油", parentCode: "GRA", description: "" },
     // 调味品/香料不挂本食材树，归类走类型字典（见下方 3.1）
     // 小料一级分类 MIN 已随小料并入净料移除（2026-11-28）
-  ];
-  await prisma.ingredientCategoryL2.createMany({ data: l2Categories, skipDuplicates: true });
+    ];
+    await prisma.ingredientCategoryL2.createMany({ data: l2Categories });
+  }
 
   // 3.1 调味品/香料两级分类（2026-11-30）：
   //     现有五类作为一级分类，每个一级自动带系统“未细分”二级；

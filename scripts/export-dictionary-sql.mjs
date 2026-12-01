@@ -9,8 +9,12 @@
  *
  * 覆盖范围（只增、不改、不删，不碰用户与业务数据）：
  * - units（计量单位，含 gramsPerUnit 换算系数）
- * - ingredient_categories_l1 / l2（食材一二级分类）
- * - dish_categories（菜品类别）
+ * - stores（门店）
+ *
+ * ⚠️ 分类不在此导出（2026-12-01 移除）：食材一二级分类、菜品类别是业务运营
+ * 数据（设置页增删改），「INSERT IGNORE + 物理删除」的组合会在每次部署时把
+ * 业务删掉的分类原样建回。分类初始化由 prisma/seed.ts 的「仅空表初始化」段承担。
+ * 单位保留 INSERT IGNORE：单位无删除入口（只有停用），不存在复活问题。
  *
  * 用法：node scripts/export-dictionary-sql.mjs
  * 本地库结构变更或字典调整后重跑本脚本并提交生成的 SQL。
@@ -41,37 +45,7 @@ for (const u of units) {
 }
 lines.push("");
 
-// 2. 食材一级分类（唯一键 code）
-const l1s = await prisma.ingredientCategoryL1.findMany({ orderBy: { id: "asc" } });
-lines.push("-- 食材一级分类");
-for (const c of l1s) {
-  lines.push(
-    `INSERT IGNORE INTO ingredient_categories_l1 (code, name, description, is_active) VALUES (${q(c.code)}, ${q(c.name)}, ${c.description != null ? q(c.description) : "NULL"}, ${c.isActive ? 1 : 0});`
-  );
-}
-lines.push("");
-
-// 3. 食材二级分类（唯一键 code；依赖一级已存在）
-const l2s = await prisma.ingredientCategoryL2.findMany({ orderBy: { id: "asc" } });
-lines.push("-- 食材二级分类");
-for (const c of l2s) {
-  lines.push(
-    `INSERT IGNORE INTO ingredient_categories_l2 (code, name, parent_code, description, is_active) VALUES (${q(c.code)}, ${q(c.name)}, ${q(c.parentCode)}, ${c.description != null ? q(c.description) : "NULL"}, ${c.isActive ? 1 : 0});`
-  );
-}
-lines.push("");
-
-// 4. 菜品类别（唯一键 code）
-const dishCats = await prisma.dishCategory.findMany({ orderBy: { id: "asc" } });
-lines.push("-- 菜品类别");
-for (const c of dishCats) {
-  lines.push(
-    `INSERT IGNORE INTO dish_categories (code, name, description, is_active) VALUES (${q(c.code)}, ${q(c.name)}, ${c.description != null ? q(c.description) : "NULL"}, ${c.isActive ? 1 : 0});`
-  );
-}
-lines.push("");
-
-// 5. 门店（唯一键 name；预置两家，只增不改）
+// 2. 门店（唯一键 name；预置两家，只增不改）
 const stores = await prisma.store.findMany({ orderBy: { id: "asc" } });
 lines.push("-- 门店");
 for (const s of stores) {
@@ -82,6 +56,6 @@ lines.push("");
 const out = "scripts/dictionary-baseline.sql";
 writeFileSync(out, lines.join("\n"), "utf-8");
 console.log(`已生成 ${out}`);
-console.log(`  单位 ${units.length} / 食材一级 ${l1s.length} / 食材二级 ${l2s.length} / 菜品类别 ${dishCats.length}`);
+console.log(`  单位 ${units.length} / 门店 ${stores.length}`);
 
 await prisma.$disconnect();
