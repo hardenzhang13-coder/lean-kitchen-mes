@@ -86,6 +86,34 @@ export function isBasePortion(
 }
 
 /**
+ * 份量 → 场景：取份量档案行所属的 scenario（如「单人份」→单人份、「社区/正餐1份」→社区家庭/餐厅正餐）。
+ * 份量不在档案中时返回 null（视为归属未知）。
+ */
+export function getPortionScenario(
+  portion: string | null | undefined,
+  profiles: PortionProfileLike[] | null | undefined
+): string | null {
+  if (!portion || !profiles) return null;
+  return profiles.find((p) => p.portion === portion)?.scenario ?? null;
+}
+
+/**
+ * 菜品是否属于门店场景（排菜单按门店场景筛菜品）。
+ * fail-open：门店未设场景、份量档案未就绪、菜品份量不在档案中时一律放行，
+ * 避免档案/接口异常时把可选菜品清空。
+ */
+export function matchesStoreScenario(
+  portion: string | null | undefined,
+  storeScenario: string | null | undefined,
+  profiles: PortionProfileLike[] | null | undefined
+): boolean {
+  if (!storeScenario || !profiles) return true;
+  const scenario = getPortionScenario(portion, profiles);
+  if (!scenario) return true;
+  return scenario === storeScenario;
+}
+
+/**
  * 由源/目标份量档案行推导转化倍率；任一方不在档案或倍率非法时返回 null。
  * profiles 为份量档案行集合（服务端查表、客户端从 hook 缓存取）。
  */

@@ -25,7 +25,7 @@ import { LoadingState } from "@/app/components/ui/loading-state";
 import { RecordSheet } from "@/app/components/ui/record-sheet";
 import { dayOffsetInputValue, getWeekDay } from "@/lib/shared/date-format";
 import { formatMoney } from "@/lib/shared/display-format";
-import { getPortionOption } from "@/lib/shared/portion-scale";
+import { getPortionOption, matchesStoreScenario } from "@/lib/shared/portion-scale";
 import { usePortionProfiles } from "@/lib/client/use-portion-profiles";
 import { parseObject } from "@/lib/client/api";
 import { toast } from "sonner";
@@ -104,7 +104,7 @@ export function ScheduleCreateDialog({
   onCreated,
   onEdited,
 }: ScheduleCreateDialogProps) {
-  const [stores, setStores] = useState<Array<{ id: number; name: string }>>([]);
+  const [stores, setStores] = useState<Array<{ id: number; name: string; scenario?: string | null }>>([]);
   const [storeId, setStoreId] = useState("");
   const [scheduleDate, setScheduleDate] = useState(presetDate || dayOffsetInputValue(1));
   const [dishes, setDishes] = useState<DishOption[]>([]);
@@ -201,6 +201,12 @@ export function ScheduleCreateDialog({
     [dishes, profiles]
   );
 
+  // 门店场景过滤：菜品库按「所选门店的场景」筛选，份量 → 场景 映射来自份量档案
+  const storeScenario = useMemo(
+    () => stores.find((store) => String(store.id) === storeId)?.scenario ?? null,
+    [stores, storeId]
+  );
+
   const normalizedSearch = search.trim().toLowerCase();
   const filteredDishes = dishes.filter((dish) => {
     const matchSearch =
@@ -211,8 +217,9 @@ export function ScheduleCreateDialog({
       categoryFilter === "all" || dish.category?.name === categoryFilter;
     const matchPortion =
       portionFilter === "all" || getPortionOption(dish.portion, profiles)?.label === portionFilter;
+    const matchStoreScenario = matchesStoreScenario(dish.portion, storeScenario, profiles);
     const matchPrice = matchPriceFilter(dish.price, priceFilter);
-    return matchSearch && matchCategory && matchPortion && matchPrice;
+    return matchSearch && matchCategory && matchPortion && matchStoreScenario && matchPrice;
   });
 
   const activeFilterCount =
@@ -332,7 +339,7 @@ export function ScheduleCreateDialog({
           <p className="mt-1 text-[13px] text-muted-foreground">
             {editId
               ? "调整门店、售卖日期或菜品份数；保存后切配工单与采购计划将按新菜单重新生成。"
-              : "先确认门店与售卖日期，再从已发布菜品中组成当日菜单。"}
+              : "先确认门店与售卖日期，再从已发布菜品中组成当日菜单；菜品库按门店场景自动筛选。"}
           </p>
         </DialogHeader>
 
@@ -559,9 +566,16 @@ export function ScheduleCreateDialog({
                     </Popover>
                   </div>
                   <div className="skeu-panel-body skeu-scroll min-h-0 flex-1 overflow-y-auto p-3">
+                    {storeScenario && profiles && (
+                      <p className="mb-2 rounded-[var(--sk-radius-xs)] border border-skeu-border bg-[#f4f1eb] px-2.5 py-1.5 text-xs text-muted-foreground">
+                        已按门店场景「{storeScenario}」筛选菜品
+                      </p>
+                    )}
                     {filteredDishes.length === 0 ? (
                       <p className="py-16 text-center text-sm text-muted-foreground">
-                        未找到匹配的已发布菜品
+                        {storeScenario && profiles
+                          ? `场景「${storeScenario}」下暂无匹配的已发布菜品`
+                          : "未找到匹配的已发布菜品"}
                       </p>
                     ) : (
                       <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
