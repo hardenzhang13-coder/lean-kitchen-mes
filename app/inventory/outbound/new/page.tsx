@@ -333,11 +333,15 @@ export default function NewOutboundPage({
         if (quoteRequestRef.current !== requestId) return;
         const quoteLines = (json.data?.lines ?? []) as QuoteLine[];
         setLines(quoteLines);
-        setShipMap(
-          Object.fromEntries(
-            quoteLines.map((line) => [line.key, String(line.suggestedPortions)])
-          )
-        );
+        // 只给新增行填默认值，已存在的行保留用户填过的出库数
+        setShipMap((current) => {
+          const next: Record<string, string> = {};
+          for (const line of quoteLines) {
+            next[line.key] =
+              current[line.key] ?? String(line.suggestedPortions);
+          }
+          return next;
+        });
       } catch (e) {
         if (quoteRequestRef.current !== requestId) return;
         setLines([]);
