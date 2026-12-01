@@ -3,7 +3,6 @@
 import { CompleteProductionDialog } from "@/app/components/production-plan/complete-production-dialog";
 import { ProductionPlanCreateDialog } from "@/app/components/production-plan/production-plan-create-dialog";
 import { ProductionPlanStoreSchedules } from "@/app/components/production-plan/store-schedules-tab";
-import { ProductionPlanSelfProduction } from "@/app/components/production-plan/self-production-tab";
 import { rowConfirmStatus, type PlanCuttingRow } from "@/lib/shared/prepped-stock";
 import type { ProductionPlanSourceSnapshot } from "@/lib/shared/production-plan";
 import { getWeekDay } from "@/lib/shared/date-format";
@@ -52,16 +51,6 @@ interface SourceSchedule {
   store: { id: number; name: string };
 }
 
-interface SelfOrderSummary {
-  id: number;
-  code: string | null;
-  title: string;
-  produceDate: string;
-  status: string;
-  remark: string | null;
-  totalPortions: number;
-}
-
 interface PlanDetail {
   id: number;
   code: string | null;
@@ -74,7 +63,6 @@ interface PlanDetail {
   cuttingOrders: CuttingOrderRow[];
   purchasePlans: PurchasePlanRow[];
   sourceSchedules: SourceSchedule[];
-  selfOrders: SelfOrderSummary[];
   sourceSnapshot: ProductionPlanSourceSnapshot;
 }
 
@@ -88,7 +76,7 @@ export default function ProductionPlanDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [activateOpen, setActivateOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"cutting" | "purchase" | "stores" | "self">("cutting");
+  const [activeTab, setActiveTab] = useState<"cutting" | "purchase" | "stores">("cutting");
   const [completeOpen, setCompleteOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
@@ -318,12 +306,9 @@ export default function ProductionPlanDetailPage() {
         <InfoTile
           icon={FileStack}
           label="汇总来源"
-          value={`${data.sourceSchedules.length} 张排程 · ${data.selfOrders.length} 张内部生产`}
+          value={`${data.sourceSchedules.length} 张排程`}
           helper={
-            [
-              ...data.sourceSchedules.map((s) => s.code ?? "#" + s.id),
-              ...data.selfOrders.map((o) => o.code ?? "#" + o.id),
-            ].join("、") || "—"
+            data.sourceSchedules.map((s) => s.code ?? "#" + s.id).join("、") || "—"
           }
         />
         <InfoTile
@@ -338,12 +323,11 @@ export default function ProductionPlanDetailPage() {
         <PageTabs
           ariaLabel="切配计划单内容"
           value={activeTab}
-          onChange={(value) => setActiveTab(value as "cutting" | "purchase" | "stores" | "self")}
+          onChange={(value) => setActiveTab(value as "cutting" | "purchase" | "stores")}
           tabs={[
             { value: "cutting", label: "切配工单明细", count: data.cuttingOrders.length },
             { value: "purchase", label: "采购计划明细", count: data.purchasePlans.length },
             { value: "stores", label: "门店排程", count: data.sourceSchedules.length },
-            { value: "self", label: "内部生产", count: data.selfOrders.length },
           ]}
         />
         <div className="min-w-0 pt-4">
@@ -373,12 +357,6 @@ export default function ProductionPlanDetailPage() {
             <ProductionPlanStoreSchedules
               snapshot={data.sourceSnapshot}
               sourceSchedules={data.sourceSchedules}
-            />
-          )}
-          {activeTab === "self" && (
-            <ProductionPlanSelfProduction
-              snapshot={data.sourceSnapshot}
-              selfOrders={data.selfOrders}
             />
           )}
         </div>

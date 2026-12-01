@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
         orderBy: [{ planDate: "desc" }, { createdAt: "desc" }],
         skip,
         take: pageSize,
-        include: { _count: { select: { schedules: true, selfOrders: true } } },
+        include: { _count: { select: { schedules: true } } },
       }),
       prisma.productionPlan.count({ where }),
     ]);
@@ -85,7 +85,6 @@ export async function GET(req: NextRequest) {
         remark: r.remark,
         createdAt: r.createdAt.toISOString(),
         scheduleCount: r._count.schedules,
-        selfOrderCount: r._count.selfOrders,
         categoryCount: l1Set.size,
         totalPortions: Math.round(portionSum * 100) / 100,
         stores,

@@ -68,22 +68,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         },
         orderBy: { id: "asc" },
       },
-      selfOrders: {
-        include: {
-          selfOrder: {
-            select: {
-              id: true,
-              code: true,
-              title: true,
-              produceDate: true,
-              status: true,
-              remark: true,
-              items: { select: { portions: true } },
-            },
-          },
-        },
-        orderBy: { id: "asc" },
-      },
     },
   });
   if (!plan) return NextResponse.json({ error: "切配计划单不存在" }, { status: 404 });
@@ -107,25 +91,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       totalQuantity: s.schedule.items.reduce((sum, item) => sum + item.quantity, 0),
       store: s.schedule.store,
     }));
-  const selfOrders = [...plan.selfOrders]
-    .map((reference) => reference.selfOrder)
-    .sort(
-      (a, b) =>
-        a.produceDate.getTime() - b.produceDate.getTime() ||
-        (a.code ?? "").localeCompare(b.code ?? "", "zh")
-    )
-    .map((order) => ({
-      id: order.id,
-      code: order.code,
-      title: order.title,
-      produceDate: order.produceDate.toISOString(),
-      status: order.status,
-      remark: order.remark,
-      totalPortions:
-        Math.round(
-          order.items.reduce((sum, item) => sum + Number(item.portions), 0) * 100
-        ) / 100,
-    }));
   return success({
     id: plan.id,
     code: plan.code,
@@ -148,7 +113,6 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
     purchasePlans: plan.purchaseJson ?? [],
     sourceSchedules,
-    selfOrders,
     sourceSnapshot,
   });
 }
