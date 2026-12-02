@@ -3,6 +3,19 @@
 > 按日期记录核心推进过程，包括技术决策、问题解决、功能交付。
 
 
+## 2026-12-02 — 排程出库批次限制解除（口径：直接对接库存余量）
+
+- **浩哥口径**：选择排程单出库时，批次余量不应作为限制条件；排程出库直接跟净菜总库存对接，而不是批次。
+- **实现**：
+  - `GET /api/outbound-orders?scheduleId=` 报价：删除「反查关联切配计划 → 压批次余量」逻辑，可用量直接取 `prepped_stock` 总库存；
+  - `POST /api/outbound-orders`（排程分支）：同样删除批次限制；新单 `productionPlanId` 置空（不再挂批次链接），库存扣减只扣总库存、不扣批次余量；
+  - 删除 `lib/server/outbound-utils.ts` 的 `limitOutboundLinesToProductionBatch`（无调用方）及对应测试；`getOutboundLines` 补「可用量取净菜总库存」口径用例；
+  - 作废兼容：存量排程出库单带 `productionPlanId`（创建时扣过批次）作废时仍回滚批次；新单 `productionPlanId=null` 只回滚总库存——按单据快照回滚，无需数据迁移；
+  - 候选列表不受影响：排程直连出库由 `schedule_id` 判定已出库；批次出库（scheduleId 为空）仍按计划反查排除关联排程。
+- **不改动**：切配单（生产批次）来源出库仍以批次余量为可用量口径（那是批次出库的定义）；手工出库不变。
+- **验证**：`npx tsc --noEmit` 0 错误；`npx jest lib/server/__tests__/outbound-utils.test.ts` 13 用例全绿。
+- **文档同步**：Product.md / Database.md 出库口径更新；决策表 C6 标记已拍板已实施。
+
 ## 2026-12-02 — 部署基线分号修复 + 出库页两处数据错位修复
 
 ### 1. 出库页两处修复（浩哥线上反馈）

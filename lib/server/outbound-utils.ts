@@ -1,6 +1,8 @@
 // 出库单行构建（创建出库单与报价预览共用）：
 // 门店主体以排程切配工单为计划口径，切配中心主体以内部生产单明细为计划口径，
 // 统一联查净菜档案出库价与当前库存。
+// 2026-12-02 口径：排程出库（getOutboundLines）可用量直接取净菜总库存，
+// 不再被关联切配计划的批次余量限制（批次口径仅保留给「切配单」来源出库）。
 
 import type { Prisma } from "@prisma/client";
 import { round2 } from "@/lib/shared/prepped-stock";
@@ -308,41 +310,7 @@ export async function getStockOutboundLines(
   }));
 }
 
-/**
- * 排程出库的计划行仍来自本排程切配工单，
- * 但可用量必须二次限制到其归属 PPL 批次，避免绕过批次余量。
- */
-export async function limitOutboundLinesToProductionBatch(
-  tx: Prisma.TransactionClient | PrismaClientLike,
-  productionPlanId: number,
-  lines: OutboundLine[]
-): Promise<OutboundLine[]> {
-  if (!lines.length) return lines;
-
-  const batches = await tx.preppedStockBatch.findMany({
-    where: { productionPlanId, currentPortions: { gt: 0 } },
-  });
-  const batchMap = new Map(
-    batches.map((b) => [`${b.sourceType}:${b.sourceId}`, b])
-  );
-
-  return lines.map((line) => {
-    const batch = batchMap.get(line.key);
-    const batchAvailable = batch
-      ? round2(Number(batch.currentPortions))
-      : 0;
-    const available = round2(Math.min(line.availablePortions, batchAvailable));
-    return {
-      ...line,
-      availablePortions: available,
-      prepStatus:
-        available < line.requiredPortions ? ("insufficient" as const) : line.prepStatus,
-      suggestedPortions: round2(Math.min(line.suggestedPortions, available)),
-    };
-  });
-}
-
-/** 门店出库：以排程切配工单为计划口径 */
+/** 门店出库：以排程切配工单为计划口径；可用量取净菜总库存（2026-12-02：不受批次余量限制） */
 export async function getOutboundLines(
   tx: Prisma.TransactionClient | PrismaClientLike,
   scheduleId: number

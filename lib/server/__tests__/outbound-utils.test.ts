@@ -1,5 +1,10 @@
 import type { Prisma } from "@prisma/client";
-import { getOutboundLines, getProductionBatchOutboundLines, getSelfOrderOutboundLines, getStockOutboundLines, limitOutboundLinesToProductionBatch, type OutboundLine } from "../outbound-utils";
+import {
+  getOutboundLines,
+  getProductionBatchOutboundLines,
+  getSelfOrderOutboundLines,
+  getStockOutboundLines,
+} from "../outbound-utils";
 
 interface MockOptions {
   selfOrder?: unknown;
@@ -327,41 +332,36 @@ describe("getStockOutboundLines（手工出库）", () => {
   });
 });
 
-describe("limitOutboundLinesToProductionBatch", () => {
-  it("排程出库可用量被归属 PPL 批次余量限制", async () => {
+describe("getOutboundLines（门店排程）", () => {
+  it("可用量直接取净菜总库存，不受批次余量限制（2026-12-02 口径）", async () => {
     const tx = createTx({
-      batches: [
+      cuttingOrders: [
         {
           sourceType: "net",
           sourceId: 100,
+          sourceCode: "NET-100",
+          itemName: "土豆丝",
+          l2Code: "VEG-LEF",
           packageSpec: 500,
-          currentPortions: 2,
-          currentQty: 1000,
+          requiredQty: 2500,
+          status: "completed",
         },
       ],
+      nets: [net],
+      stock: [{ sourceType: "net", sourceId: 100, currentPortions: 8 }],
       ...categories,
     });
-    const baseLine = {
-      key: "net:100",
-      sourceType: "net",
-      sourceId: 100,
-      requiredPortions: 5,
-      availablePortions: 99,
-      prepStatus: "normal" as const,
-      suggestedPortions: 5,
-    };
 
-    const [line] = await limitOutboundLinesToProductionBatch(tx, 8, [baseLine as unknown as OutboundLine]);
+    const [line] = await getOutboundLines(tx, 1);
 
     expect(line).toMatchObject({
-      availablePortions: 2,
-      prepStatus: "insufficient",
-      suggestedPortions: 2,
+      requiredPortions: 5,
+      availablePortions: 8,
+      prepStatus: "normal",
+      suggestedPortions: 5,
     });
   });
-});
 
-describe("getOutboundLines（门店排程）", () => {
   it("切配工单未完成时标记未切配", async () => {
     const tx = createTx({
       cuttingOrders: [

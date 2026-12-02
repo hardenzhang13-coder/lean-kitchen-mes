@@ -15,7 +15,6 @@ import {
   getProductionBatchOutboundLines,
   getSelfOrderOutboundLines,
   getStockOutboundLines,
-  limitOutboundLinesToProductionBatch,
   type OutboundLine,
 } from "@/lib/server/outbound-utils";
 import { round2, calcPortionAmount, CUTTING_CENTER_NAME } from "@/lib/shared/prepped-stock";
@@ -145,24 +144,11 @@ export async function GET(req: NextRequest) {
       return error("请选择排程单或内部生产单（二选一）");
     }
     try {
-      let lines =
+      // 2026-12-02 口径：排程出库可用量直接取净菜总库存，不再被关联切配计划的批次余量限制
+      const lines =
         v.data.scheduleId != null
           ? await getOutboundLines(prisma, v.data.scheduleId)
           : await getSelfOrderOutboundLines(prisma, v.data.selfOrderId as number);
-      if (v.data.scheduleId != null) {
-        const planReference = await prisma.productionPlanSchedule.findFirst({
-          where: { scheduleId: v.data.scheduleId },
-          orderBy: { id: "desc" },
-          select: { planId: true, plan: { select: { deletedAt: true } } },
-        });
-        if (planReference && planReference.plan.deletedAt == null) {
-          lines = await limitOutboundLinesToProductionBatch(
-            prisma,
-            planReference.planId,
-            lines
-          );
-        }
-      }
       return success({ lines });
     } catch (e) {
       logger.error({ err: e }, "GET outbound quote failed");
@@ -212,7 +198,9 @@ export async function GET(req: NextRequest) {
 /**
  * 创建出库单：按份出库。
  * 生产批次出库：锁批次计划 + 收货门店，按批次余量和总账余量双条件扣减，可拆多店多单。
- * 排程出库：锁排程 + 收货门店，成功后排程完成；仍保持一排程一张有效单。
+ * 排程出库：锁排程 + 收货门店；可用量与扣减均以净菜总库存为准（2026-12-02 口径：
+ * 批次余量不再限制排程出库，新单不挂 productionPlanId，作废只回滚总库存）。
+ * 出库不回写排程状态，仍保持一排程一张有效单。
  */
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
@@ -334,26 +322,12 @@ export async function POST(req: NextRequest) {
           );
         }
 
+        // 2026-12-02 口径：排程出库可用量与扣减均直接对接净菜总库存，
+        // 不再反查关联切配计划、不受批次余量限制（批次余量只属于「切配单」来源口径）
         lines = await getOutboundLines(tx, schedule.id);
-        const planReference = await tx.productionPlanSchedule.findFirst({
-          where: { scheduleId: schedule.id },
-          orderBy: { id: "desc" },
-          select: { planId: true, plan: { select: { deletedAt: true } } },
-        });
-        const scheduleBatchPlanId =
-          planReference && planReference.plan.deletedAt == null
-            ? planReference.planId
-            : null;
-        if (scheduleBatchPlanId != null) {
-          lines = await limitOutboundLinesToProductionBatch(
-            tx,
-            scheduleBatchPlanId,
-            lines
-          );
-        }
         source = {
           scheduleId: schedule.id,
-          productionPlanId: scheduleBatchPlanId,
+          productionPlanId: null,
           scheduleCode: schedule.code,
           scheduleTitle: schedule.title,
           scheduleDate: schedule.scheduleDate,
@@ -447,7 +421,7 @@ export async function POST(req: NextRequest) {
           );
 
           // 排程完成只由切配计划「完成生产入库」驱动（2026-12-01 口径）：
-          // 出库只管发货，不再回写排程状态——批次余量是真实净菜库存，多生产/尾差属常态。
+          // 出库只管发货，不再回写排程状态（2026-12-02：排程出库扣总库存，不扣批次）。
 
           return {
             id: order.id,

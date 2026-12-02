@@ -39,6 +39,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         data: { status: "voided", voidedAt: new Date(), voidReason: reason.trim() },
       });
 
+      // 2026-12-02 口径：排程出库新单 productionPlanId=null（创建时未扣批次），此处只回滚总库存；
+      // 存量排程出库单带批次链接（创建时扣过批次）与切配单出库单照常回滚批次余量——按单据快照回滚。
       await applyStockChanges(
         {
           tx,
