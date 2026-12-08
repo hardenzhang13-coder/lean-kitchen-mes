@@ -15,6 +15,15 @@ import type { PurchaseOrder } from "./purchase-types";
 
 type UnitOption = { id: number; name: string; gramsPerUnit?: number | string | null };
 
+const createTempId = () => {
+  try {
+    return globalThis.crypto?.randomUUID?.() ??
+      `purchase-item-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  } catch {
+    return `purchase-item-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+};
+
 export type PurchaseOrderFormValues = {
   purchaseDate: string;
   storeId: string;
@@ -27,7 +36,7 @@ export type PurchaseOrderFormValues = {
 };
 
 const emptyItem = (): PurchaseDraftItem => ({
-  tempId: crypto.randomUUID(),
+  tempId: createTempId(),
   ingredientId: 0,
   ingredientName: "",
   ingredientKind: "food",
@@ -77,7 +86,7 @@ export function usePurchaseOrderForm(order: PurchaseOrder | undefined, units: Un
     purchaserName: order?.purchaserName ?? "",
     payerName: order?.payerName ?? "",
     remark: order?.remark ?? "",
-    items: order?.items.map((item, index) => ({ ...item, tempId: crypto.randomUUID(), sortOrder: index })) ?? [],
+    items: order?.items.map((item, index) => ({ ...item, tempId: createTempId(), sortOrder: index })) ?? [],
   }), [order]);
 
   const validate = useCallback((values: PurchaseOrderFormValues) => {

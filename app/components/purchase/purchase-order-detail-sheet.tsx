@@ -11,6 +11,7 @@ import { DetailSection, InfoCell } from "@/app/components/ui/detail-section";
 import { InfoTile } from "@/app/components/ui/info-tile";
 import { SectionTabs } from "@/app/components/ui/section-tabs";
 import { DataTable } from "@/app/components/ui/data-table";
+import { EmptyValue } from "@/app/components/ui/empty-value";
 import { LoadingState } from "@/app/components/ui/loading-state";
 import { PurchaseCategoryTag } from "@/app/components/ui/purchase-category-tag";
 import { PurchaseOrderStatusTag } from "@/app/components/ui/purchase-order-status-tag";
@@ -147,13 +148,15 @@ export function PurchaseOrderDetailSheet({
                       <DataTable
                         variant="skeu"
                         data={order.items}
+                        tableClassName="min-w-max"
                         columns={[
-                          { header: "原料", cell: (item) => <span className="font-semibold text-primary">{item.ingredientName}</span> },
-                          { header: "类别", cell: (item) => <PurchaseCategoryTag category={item.expenseCategory} /> },
-                          { header: "规格", cell: (item) => <span className="inline-flex rounded-full border border-skeu-border bg-muted/50 px-2 py-0.5 text-xs">{item.spec}</span> },
-                          { header: "单价", cell: (item) => formatMoney(item.unitPrice) },
-                          { header: "数量", cell: (item) => `${item.qty} ${item.purchaseUnit}` },
-                          { header: "金额", cell: (item) => <span className="font-semibold tabular-nums">{formatMoney(item.amount)}</span> },
+                          { header: "序号", cell: (_item, index) => <span className="text-muted-foreground">{index + 1}</span>, className: "w-[56px]" },
+                          { header: "原料", cell: (item) => <span className="font-semibold text-primary">{item.ingredientName}</span>, className: "w-[160px]" },
+                          { header: "类别", cell: (item) => <PurchaseCategoryTag category={item.expenseCategory} />, className: "w-[120px]" },
+                          { header: "采购规格", cell: (item) => <span className="inline-flex max-w-full items-center rounded-full border border-skeu-border bg-muted/50 px-2 py-0.5 text-xs font-medium">{item.spec || <EmptyValue />}</span>, className: "w-[130px]" },
+                          { header: "单价", cell: (item) => <span className="tabular-nums">{formatMoney(item.unitPrice)}</span>, className: "w-[110px] text-right" },
+                          { header: "数量", cell: (item) => <span className="tabular-nums">{item.qty} {item.purchaseUnit}</span>, className: "w-[100px] text-right" },
+                          { header: "金额", cell: (item) => <span className="font-semibold tabular-nums">{formatMoney(item.amount)}</span>, className: "w-[120px] text-right" },
                         ]}
                         emptyState={{ title: "暂无采购明细", description: "该采购单没有明细记录" }}
                       />

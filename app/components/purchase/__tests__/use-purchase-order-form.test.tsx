@@ -36,6 +36,19 @@ describe("usePurchaseOrderForm", () => {
     expect(result.current.form.items.every((item) => item.qty === 0)).toBe(true);
   });
 
+  it("浏览器不支持 randomUUID 时仍可添加原料", () => {
+    const randomUUID = jest.spyOn(globalThis.crypto, "randomUUID").mockImplementation(() => {
+      throw new Error("randomUUID unavailable");
+    });
+    const { result } = renderHook(() => usePurchaseOrderForm(undefined, []));
+    act(() => {
+      result.current.addIngredients([ingredient(1, "土豆")]);
+    });
+    expect(result.current.form.items).toHaveLength(1);
+    expect(result.current.form.items[0].tempId).toMatch(/^purchase-item-/);
+    randomUUID.mockRestore();
+  });
+
   it("未填数量时阻止提交", async () => {
     const { result } = renderHook(() => usePurchaseOrderForm(undefined, []));
     act(() => {

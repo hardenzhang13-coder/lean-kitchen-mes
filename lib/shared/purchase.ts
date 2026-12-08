@@ -1,6 +1,5 @@
 export const PURCHASE_CATEGORY_VALUES = [
   "每日鲜采",
-  "净菜采购",
   "食用油",
   "大米",
   "调味品",
@@ -31,7 +30,6 @@ export interface PurchaseCategoryOption {
 
 export const PURCHASE_CATEGORY_OPTIONS: readonly PurchaseCategoryOption[] = [
   { value: "每日鲜采", label: "每日鲜采", description: "当日生鲜、蔬菜、肉类、水产等食材", tone: "green" },
-  { value: "净菜采购", label: "净菜采购", description: "外购净菜、切配半成品", tone: "blue" },
   { value: "食用油", label: "食用油", description: "食用油、黄油等油脂类", tone: "orange" },
   { value: "大米", label: "大米", description: "大米、米面粮油原料", tone: "amber" },
   { value: "调味品", label: "调味品", description: "调味品、香料、酱料", tone: "pink" },
