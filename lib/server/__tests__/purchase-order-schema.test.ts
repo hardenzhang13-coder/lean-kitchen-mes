@@ -1,8 +1,10 @@
 import {
   createPurchaseOrderSchema,
+  deletePurchaseOrderSchema,
   purchaseOrderExportQuerySchema,
   purchaseOrderQuerySchema,
   purchaseOrderSummaryQuerySchema,
+  restorePurchaseOrderSchema,
 } from "@/lib/server/schemas/purchase-order";
 
 const validOrder = {
@@ -57,5 +59,12 @@ describe("purchase order schemas", () => {
     const result = purchaseOrderExportQuerySchema.parse({ q: "土豆", preview: "1" });
     expect(result.q).toBe("土豆");
     expect(result.preview).toBe("1");
+  });
+
+  it("撤销作废和删除必须填写原因与版本", () => {
+    expect(restorePurchaseOrderSchema.safeParse({ reason: "误操作", version: 2 }).success).toBe(true);
+    expect(restorePurchaseOrderSchema.safeParse({ reason: "", version: 2 }).success).toBe(false);
+    expect(deletePurchaseOrderSchema.safeParse({ reason: "重复录入", version: 3 }).success).toBe(true);
+    expect(deletePurchaseOrderSchema.safeParse({ reason: "重复录入" }).success).toBe(false);
   });
 });

@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { WalletCards, ReceiptText, List, Truck } from "lucide-react";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { MetricCard } from "@/app/components/ui/metric-card";
 import { DateRangePicker, type DateRangeValue } from "@/app/components/ui/date-range-picker";
 import { SelectField } from "@/app/components/ui/select-field";
 import { DataTable } from "@/app/components/ui/data-table";
+import { EmptyValue } from "@/app/components/ui/empty-value";
 import { PurchaseCategoryTag } from "@/app/components/ui/purchase-category-tag";
 import { parseObject } from "@/lib/client/api";
 import { formatMoney } from "@/lib/shared/display-format";
@@ -52,10 +54,14 @@ export function PurchaseSummaryTab({ stores, onFiltersChange }: { stores: Array<
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="skeu-panel-toolbar flex flex-wrap items-end gap-2 rounded-lg border border-skeu-border bg-white p-3">
-        <DateRangePicker value={{ startDate, endDate }} onChange={(value: DateRangeValue) => { setStartDate(value.startDate); setEndDate(value.endDate); }} presets={PURCHASE_DATE_RANGE_PRESETS} className="w-[300px] shrink-0" />
-        <SelectField value={storeId} onChange={setStoreId} options={[{ value: "", label: "全部门店" }, ...stores.map((store) => ({ value: String(store.id), label: store.name }))]} placeholder="全部门店" className="w-[160px] shrink-0" />
-      </div>
+      <Card className="skeu-panel shrink-0 gap-0 overflow-hidden py-0 ring-0">
+        <CardHeader className="skeu-panel-toolbar px-5 py-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <DateRangePicker value={{ startDate, endDate }} onChange={(value: DateRangeValue) => { setStartDate(value.startDate); setEndDate(value.endDate); }} presets={PURCHASE_DATE_RANGE_PRESETS} className="w-[300px] shrink-0" />
+            <SelectField value={storeId} onChange={setStoreId} options={[{ value: "", label: "全部门店" }, ...stores.map((store) => ({ value: String(store.id), label: store.name }))]} placeholder="全部门店" className="w-[160px] shrink-0" />
+          </div>
+        </CardHeader>
+      </Card>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard icon={WalletCards} label="采购总额" value={formatMoney(data?.totalAmount ?? 0)} tone="orange" />
@@ -65,30 +71,50 @@ export function PurchaseSummaryTab({ stores, onFiltersChange }: { stores: Array<
       </div>
 
       <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-2">
-        <DataTable
-          variant="skeu"
-          loading={loading}
-          data={data?.categories ?? []}
-          columns={[
-            { header: "类别", cell: (row) => <PurchaseCategoryTag category={row.category} /> },
-            { header: "明细数", cell: (row) => row.itemCount },
-            { header: "金额", cell: (row) => <span className="font-semibold tabular-nums">{formatMoney(row.amount)}</span> },
-            { header: "占比", cell: (row) => `${(row.ratio * 100).toFixed(1)}%` },
-          ]}
-          emptyState={{ title: "暂无类别汇总", description: "当前时间范围内没有采购数据" }}
-        />
-        <DataTable
-          variant="skeu"
-          loading={loading}
-          data={data?.suppliers ?? []}
-          columns={[
-            { header: "供应商", cell: (row) => <span className="font-semibold">{row.supplierName}</span> },
-            { header: "采购单", cell: (row) => row.orderCount },
-            { header: "金额", cell: (row) => <span className="font-semibold tabular-nums">{formatMoney(row.amount)}</span> },
-            { header: "最近采购", cell: (row) => row.lastDate },
-          ]}
-          emptyState={{ title: "暂无供应商汇总", description: "当前时间范围内没有采购数据" }}
-        />
+        <Card className="skeu-panel flex min-h-0 flex-col gap-0 overflow-hidden py-0 ring-0">
+          <CardHeader className="skeu-panel-toolbar shrink-0 px-5 py-4">
+            <h3 className="text-sm font-semibold">按类别汇总</h3>
+          </CardHeader>
+          <CardContent className="skeu-panel-body flex min-h-0 flex-1 flex-col px-0 pb-0">
+            <DataTable
+              variant="skeu"
+              loading={loading}
+              data={data?.categories ?? []}
+              fillHeight
+              tableClassName="min-w-max"
+              columns={[
+                { header: "序号", cell: (_row, index) => <span className="text-muted-foreground">{index + 1}</span>, className: "w-[56px]" },
+                { header: "类别", cell: (row) => <PurchaseCategoryTag category={row.category} />, className: "w-[140px]" },
+                { header: "明细数", cell: (row) => <span className="tabular-nums">{row.itemCount}</span>, className: "w-[100px] text-right" },
+                { header: "金额", cell: (row) => <span className="font-semibold tabular-nums">{formatMoney(row.amount)}</span>, className: "w-[120px] text-right" },
+                { header: "占比", cell: (row) => <span className="tabular-nums">{(row.ratio * 100).toFixed(1)}%</span>, className: "w-[100px] text-right" },
+              ]}
+              emptyState={{ title: "暂无类别汇总", description: "当前时间范围内没有采购数据" }}
+            />
+          </CardContent>
+        </Card>
+        <Card className="skeu-panel flex min-h-0 flex-col gap-0 overflow-hidden py-0 ring-0">
+          <CardHeader className="skeu-panel-toolbar shrink-0 px-5 py-4">
+            <h3 className="text-sm font-semibold">按供应商汇总</h3>
+          </CardHeader>
+          <CardContent className="skeu-panel-body flex min-h-0 flex-1 flex-col px-0 pb-0">
+            <DataTable
+              variant="skeu"
+              loading={loading}
+              data={data?.suppliers ?? []}
+              fillHeight
+              tableClassName="min-w-max"
+              columns={[
+                { header: "序号", cell: (_row, index) => <span className="text-muted-foreground">{index + 1}</span>, className: "w-[56px]" },
+                { header: "供应商", cell: (row) => <span className="font-semibold">{row.supplierName}</span>, className: "w-[180px]" },
+                { header: "采购单", cell: (row) => <span className="tabular-nums">{row.orderCount}</span>, className: "w-[100px] text-right" },
+                { header: "金额", cell: (row) => <span className="font-semibold tabular-nums">{formatMoney(row.amount)}</span>, className: "w-[120px] text-right" },
+                { header: "最近采购", cell: (row) => row.lastDate || <EmptyValue />, className: "w-[120px]" },
+              ]}
+              emptyState={{ title: "暂无供应商汇总", description: "当前时间范围内没有采购数据" }}
+            />
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

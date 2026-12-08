@@ -115,6 +115,9 @@ describe("proxy", () => {
     expect(res.headers.get("x-middleware-request-x-user-role")).toBe(
       encodeURIComponent("系统管理员")
     );
+    expect(res.headers.get("x-middleware-request-x-user-name")).toBe(
+      encodeURIComponent("管理员")
+    );
   });
 
   it("invalidates a disabled user session", async () => {

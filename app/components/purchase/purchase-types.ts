@@ -1,4 +1,4 @@
-import type { PurchaseCategory, PurchaseOrderStatus } from "@/lib/shared/purchase";
+import type { PurchaseCategory, PurchaseOrderStatus, PurchaseRevisionAction } from "@/lib/shared/purchase";
 
 export type PurchaseOrderItem = {
   id?: number;
@@ -37,7 +37,7 @@ export type PurchaseOrderRevision = {
   id: number;
   orderId: number;
   version: number;
-  action: "CREATE" | "UPDATE" | "VOID";
+  action: PurchaseRevisionAction;
   actorName: string | null;
   reason: string | null;
   createdAt: string;
@@ -83,6 +83,7 @@ export type PurchaseOrder = {
   version: number;
   voidedReason: string | null;
   voidedAt: string | null;
+  voidedBy: { name: string | null; username: string } | null;
   createdAt: string;
   updatedAt: string;
   revisionCount?: number;

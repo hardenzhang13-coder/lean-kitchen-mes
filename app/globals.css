@@ -329,6 +329,7 @@
   scrollbar-color: var(--sk-scroll-thumb) transparent;
 }
 .skeu-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+.skeu-scroll::-webkit-scrollbar-button { display: none; }
 .skeu-scroll::-webkit-scrollbar-track { background: transparent; }
 .skeu-scroll::-webkit-scrollbar-thumb {
   background: var(--sk-scroll-thumb);

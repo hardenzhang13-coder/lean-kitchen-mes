@@ -2,10 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Check, Download } from "lucide-react";
-import { FormDialog } from "@/app/components/ui/form-dialog";
-import { AppDialogContent } from "@/app/components/ui/app-dialog";
-import { DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { WorkbenchDialog } from "@/app/components/ui/workbench-dialog";
 import { DataTable } from "@/app/components/ui/data-table";
+import { CodeText } from "@/app/components/ui/code-text";
+import { EmptyValue } from "@/app/components/ui/empty-value";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { SkeuSearch } from "@/app/components/ui/skeu-search";
 import { SkeuSegmented } from "@/app/components/ui/skeu-segmented";
@@ -93,12 +93,24 @@ export function SupplierFillDialog({
   };
 
   return (
-    <FormDialog open={open} onOpenChange={onOpenChange}>
-      <AppDialogContent size="workbench" className="flex h-[min(760px,calc(100dvh-24px))] flex-col overflow-hidden">
-        <DialogHeader>
-          <DialogTitle>载入常供原料</DialogTitle>
-          <p className="text-xs text-muted-foreground">选择本次实际采购的原料，加入后数量与金额由业务人员填写</p>
-        </DialogHeader>
+    <WorkbenchDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      disablePointerDismissal
+      title="载入常供原料"
+      description="选择本次实际采购的原料，加入后数量与金额由业务人员填写"
+      bodyClassName="flex min-h-0 flex-col gap-4 overflow-hidden"
+      footer={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <span className="mr-auto text-xs text-muted-foreground">已选择 {selected.size} 项</span>
+          <SkeuButton variant="outline" onClick={() => onOpenChange(false)}>取消</SkeuButton>
+          <SkeuButton onClick={() => { onSelect([...selected.values()]); onOpenChange(false); }} disabled={selected.size === 0}>
+            <Download className="h-4 w-4" />
+            加入明细
+          </SkeuButton>
+        </div>
+      }
+    >
         <div className="flex flex-wrap items-center gap-2">
           <SkeuSegmented value={kind} onChange={(value) => { setKind(value as PurchaseIngredientKind); setPage(1); }} options={[...KIND_TABS]} ariaLabel="常供原料类型" />
           <SkeuSearch value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder="搜索名称或编码" className="w-[320px]" />
@@ -108,14 +120,16 @@ export function SupplierFillDialog({
           data={items}
           loading={loading}
           fillHeight
+          tableClassName="min-w-max"
           onRowClick={toggle}
           isRowSelected={(row) => selectedIds.has(row.id)}
           columns={[
             { header: "", className: "w-10", cell: (row) => selectedIds.has(row.id) ? <Check className="h-4 w-4 text-primary" /> : null },
-            { header: "编号", cell: (row) => <span className="font-mono text-xs text-muted-foreground">{row.code}</span> },
+            { header: "序号", cell: (_row, index) => <span className="text-muted-foreground">{(page - 1) * pageSize + index + 1}</span>, className: "w-[56px]" },
+            { header: "编号", cell: (row) => <CodeText>{row.code}</CodeText>, className: "w-[100px]" },
             { header: "名称", cell: (row) => <span className="font-semibold text-primary">{row.name}</span> },
-            { header: "采购规格", cell: (row) => row.purchaseSpec || "—" },
-            { header: "采购单位", cell: (row) => row.purchaseUnit || "—" },
+            { header: "采购规格", cell: (row) => row.purchaseSpec || <EmptyValue />, className: "w-[120px]" },
+            { header: "采购单位", cell: (row) => row.purchaseUnit || <EmptyValue />, className: "w-[100px]" },
             { header: "最近单价", cell: (row) => formatMoney(row.latestRefPrice) },
           ]}
           pagination={{
@@ -130,15 +144,6 @@ export function SupplierFillDialog({
           }}
           emptyState={{ title: "暂无常用原料", description: "该供应商暂无默认供应或历史采购记录" }}
         />
-        <DialogFooter>
-          <span className="mr-auto text-xs text-muted-foreground">已选择 {selected.size} 项</span>
-          <SkeuButton variant="outline" onClick={() => onOpenChange(false)}>取消</SkeuButton>
-          <SkeuButton onClick={() => { onSelect([...selected.values()]); onOpenChange(false); }} disabled={selected.size === 0}>
-            <Download className="h-4 w-4" />
-            加入明细
-          </SkeuButton>
-        </DialogFooter>
-      </AppDialogContent>
-    </FormDialog>
+    </WorkbenchDialog>
   );
 }

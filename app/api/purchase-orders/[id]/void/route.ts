@@ -22,7 +22,7 @@ export async function POST(
     const user = getUserFromRequest(req);
     if (!user) return badRequest("未获取到当前用户");
 
-    await voidPurchaseOrder(idValidation.data.id, validation.data, { userId: user.userId, username: user.username });
+    await voidPurchaseOrder(idValidation.data.id, validation.data, { userId: user.userId, username: user.username, name: user.name });
 
     await logOperation(req, {
       action: "UPDATE",

@@ -78,11 +78,13 @@ export type PurchaseExportType = (typeof PURCHASE_EXPORT_TYPE_VALUES)[number];
 export const PURCHASE_EXPORT_FIELD_VALUES = ["standard", "full"] as const;
 export type PurchaseExportField = (typeof PURCHASE_EXPORT_FIELD_VALUES)[number];
 
-export const PURCHASE_REVISION_ACTION_VALUES = ["CREATE", "UPDATE", "VOID"] as const;
+export const PURCHASE_REVISION_ACTION_VALUES = ["CREATE", "UPDATE", "VOID", "RESTORE", "DELETE"] as const;
 export type PurchaseRevisionAction = (typeof PURCHASE_REVISION_ACTION_VALUES)[number];
 
 export const PURCHASE_REVISION_ACTION_LABELS: Record<PurchaseRevisionAction, string> = {
   CREATE: "创建",
   UPDATE: "修改",
   VOID: "作废",
+  RESTORE: "撤销作废",
+  DELETE: "删除",
 };

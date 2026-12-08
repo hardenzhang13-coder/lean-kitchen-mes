@@ -37,4 +37,13 @@ describe("access control", () => {
     expect(canAccessApi("/api/ingredients/1", "PATCH", "采购")).toBe(false);
     expect(canAccessApi("/api/inventory", "GET", "采购")).toBe(false);
   });
+
+  it("restricts purchase restore and delete to admin and operations", () => {
+    expect(canAccessApi("/api/purchase-orders/1/restore", "POST", "系统管理员")).toBe(true);
+    expect(canAccessApi("/api/purchase-orders/1/restore", "POST", "业务运营")).toBe(true);
+    expect(canAccessApi("/api/purchase-orders/1/restore", "POST", "采购")).toBe(false);
+    expect(canAccessApi("/api/purchase-orders/1", "DELETE", "系统管理员")).toBe(true);
+    expect(canAccessApi("/api/purchase-orders/1", "DELETE", "业务运营")).toBe(true);
+    expect(canAccessApi("/api/purchase-orders/1", "DELETE", "采购")).toBe(false);
+  });
 });

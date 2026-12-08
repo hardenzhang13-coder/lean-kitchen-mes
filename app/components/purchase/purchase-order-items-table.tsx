@@ -2,10 +2,11 @@
 
 import { useMemo } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger } from "@/components/ui/select";
 import { BusinessNumberInputWithSuffix } from "@/app/components/ui/form-controls";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { DataTable } from "@/app/components/ui/data-table";
+import { EmptyValue } from "@/app/components/ui/empty-value";
 import { PurchaseCategoryTag } from "@/app/components/ui/purchase-category-tag";
 import { PURCHASE_CATEGORY_OPTIONS, type PurchaseCategory } from "@/lib/shared/purchase";
 import { buildGramFactors } from "@/lib/shared/unit-conversion";
@@ -22,77 +23,79 @@ interface PurchaseOrderItemsTableProps {
   onPatch: (tempId: string, patch: Partial<PurchaseDraftItem>) => void;
   onRemove: (tempId: string) => void;
   onAdd: () => void;
+  onFill: () => void;
+  fillDisabled?: boolean;
 }
 
-export function PurchaseOrderItemsTable({ items, units, onPatch, onRemove, onAdd }: PurchaseOrderItemsTableProps) {
+export function PurchaseOrderItemsTable({ items, units, onPatch, onRemove, onAdd, onFill, fillDisabled = false }: PurchaseOrderItemsTableProps) {
   const gramFactors = useMemo(() => buildGramFactors(units), [units]);
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+    <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col gap-3">
       <div className="flex shrink-0 items-center justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold tracking-wide text-muted-foreground">采购明细</h3>
           <p className="mt-1 text-xs text-muted-foreground">原料信息来自档案，只读；数量、单价、金额和类别可按实际单据修改</p>
         </div>
-        <SkeuButton variant="outline" size="sm" onClick={onAdd} className="shrink-0">
-          <Plus className="h-4 w-4" />
-          添加原料
-        </SkeuButton>
+        <div className="flex shrink-0 items-center gap-2">
+          <SkeuButton variant="outline" size="sm" onClick={onFill} disabled={fillDisabled}>
+            载入常供原料
+          </SkeuButton>
+          <SkeuButton variant="primary" size="sm" onClick={onAdd}>
+            <Plus className="h-4 w-4" />
+            添加原料
+          </SkeuButton>
+        </div>
       </div>
 
       <DataTable<PurchaseDraftItem>
         variant="skeu"
         data={items}
         fillHeight
-        tableClassName="table-fixed w-full"
+        className="min-h-0 flex-1"
+        tableClassName="w-full table-fixed"
         columns={[
+          { header: "序号", cell: (_row, index) => <span className="text-muted-foreground">{index + 1}</span>, className: "w-[6%]" },
           {
             header: "原料",
-            cell: (row) => <span className="block break-words pr-1 font-semibold text-primary">{row.ingredientName}</span>,
-            className: "w-[22%] pr-1",
+            cell: (row) => <span className="block truncate font-semibold text-primary" title={row.ingredientName}>{row.ingredientName}</span>,
+            className: "w-[20%]",
           },
           {
             header: "类别",
             cell: (row) => (
-              <Popover>
-                <PopoverTrigger data-focus="field" aria-label={`选择类别 ${row.ingredientName}`} className="rounded-full">
+              <Select value={row.expenseCategory} onValueChange={(value) => onPatch(row.tempId, { expenseCategory: value as PurchaseCategory })}>
+                <SelectTrigger data-focus="field" aria-label={`选择类别 ${row.ingredientName}`} className="h-9 w-full border-0 bg-transparent px-0 shadow-none">
                   <PurchaseCategoryTag category={row.expenseCategory} />
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-[360px]">
-                  <div className="grid grid-cols-3 gap-2">
-                    {PURCHASE_CATEGORY_OPTIONS.map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        className="rounded-lg p-1 text-left hover:bg-muted"
-                        onClick={() => onPatch(row.tempId, { expenseCategory: option.value as PurchaseCategory })}
-                      >
-                        <PurchaseCategoryTag category={option.value} />
-                      </button>
-                    ))}
-                  </div>
-                </PopoverContent>
-              </Popover>
+                </SelectTrigger>
+                <SelectContent className="skeu-popover">
+                  {PURCHASE_CATEGORY_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      <PurchaseCategoryTag category={option.value} />
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             ),
-            className: "w-[14%] pl-1",
+            className: "w-[13%]",
           },
           {
             header: "采购规格",
             cell: (row) => {
               const conversion = resolvePurchaseSpec({ spec: row.spec, purchaseUnit: row.purchaseUnit, stockUnit: row.stockUnit, gramFactors });
               return (
-                <div className="min-w-0 break-words">
-                  <span className="inline-flex max-w-full items-center rounded-full border border-skeu-border bg-muted/50 px-2 py-0.5 text-xs font-medium text-foreground">
-                    {row.spec || "—"}
+                <div className="min-w-0">
+                  <span className="inline-flex max-w-full items-center overflow-hidden text-ellipsis whitespace-nowrap rounded-full border border-skeu-border bg-muted/50 px-2 py-0.5 text-xs font-medium text-foreground">
+                    {row.spec || <EmptyValue />}
                   </span>
                   {conversion.stockQtyPerPurchase == null && <div className="mt-1 text-xs text-amber-700">{conversion.note}</div>}
                 </div>
               );
             },
-            className: "w-[16%]",
+            className: "w-[15%]",
           },
-          { header: "单价", cell: (row) => <BusinessNumberInputWithSuffix aria-label={`单价 ${row.ingredientName}`} value={row.unitPrice} onValueChange={(value) => onPatch(row.tempId, { unitPrice: value })} min="0" step="0.01" suffix="元" className="h-9 w-full min-w-0" />, className: "w-[14%]" },
-          { header: "数量", cell: (row) => <BusinessNumberInputWithSuffix aria-label={`数量 ${row.ingredientName}`} value={row.qty} onValueChange={(value) => onPatch(row.tempId, { qty: value })} min="0" step="0.01" className="h-9 w-full min-w-0" />, className: "w-[12%]" },
+          { header: "单价", cell: (row) => <BusinessNumberInputWithSuffix aria-label={`单价 ${row.ingredientName}`} value={row.unitPrice} onValueChange={(value) => onPatch(row.tempId, { unitPrice: value })} min="0" step="0.01" suffix="元" className="h-9 w-full min-w-0" />, className: "w-[13%]" },
+          { header: "数量", cell: (row) => <BusinessNumberInputWithSuffix aria-label={`数量 ${row.ingredientName}`} value={row.qty} onValueChange={(value) => onPatch(row.tempId, { qty: value })} min="0" step="0.01" className="h-9 w-full min-w-0" />, className: "w-[11%]" },
           { header: "金额", cell: (row) => <BusinessNumberInputWithSuffix aria-label={`金额 ${row.ingredientName}`} value={row.amount} onValueChange={(value) => onPatch(row.tempId, { amount: value })} min="0" step="0.01" suffix="元" className="h-9 w-full min-w-0 font-semibold" />, className: "w-[14%]" },
         ]}
         rowActions={(row) => (

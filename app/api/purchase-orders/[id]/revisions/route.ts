@@ -30,10 +30,14 @@ export async function GET(
         orderBy: { version: "desc" },
         skip: (page - 1) * pageSize,
         take: pageSize,
+        include: { actorUser: { select: { name: true, username: true } } },
       }),
       prisma.purchaseOrderRevision.count({ where }),
     ]);
-    return paginated(rows, {
+    return paginated(rows.map((row) => ({
+      ...row,
+      actorName: row.actorUser?.name || row.actorName || row.actorUser?.username || null,
+    })), {
       page,
       pageSize,
       totalItems,

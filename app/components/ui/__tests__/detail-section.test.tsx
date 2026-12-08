@@ -58,4 +58,21 @@ describe("详情内容分组", () => {
       "col-span-4"
     );
   });
+
+  it("支持无卡片的内联标签值布局", () => {
+    const { container } = render(
+      <DetailSection title="单据信息" cols={3} variant="inline">
+        <InfoCell label="录入人" value="张浩" layout="inline" />
+      </DetailSection>
+    );
+
+    expect(container.querySelector("section")).not.toHaveClass("rounded-xl");
+    expect(screen.getByText("录入人")).toHaveClass("w-20", "shrink-0");
+    expect(screen.getByText("张浩")).toHaveClass("flex-1");
+  });
+
+  it("短文本值支持浅色系胶囊", () => {
+    render(<InfoCell label="录入人" value="张浩" layout="inline" pill pillTone="violet" />);
+    expect(screen.getByText("张浩")).toHaveClass("rounded-full", "bg-violet-50", "border-violet-200", "text-violet-700");
+  });
 });

@@ -1,13 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download, Loader2 } from "lucide-react";
-import { FormDialog } from "@/app/components/ui/form-dialog";
-import { AppDialogContent } from "@/app/components/ui/app-dialog";
-import { DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Columns3, Download, List, Loader2, WalletCards } from "lucide-react";
+import { DialogFooter } from "@/components/ui/dialog";
+import { WorkbenchDialog } from "@/app/components/ui/workbench-dialog";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { SelectField } from "@/app/components/ui/select-field";
 import { DateRangePicker, type DateRangeValue } from "@/app/components/ui/date-range-picker";
+import { TileGroup } from "@/app/components/ui/tile-group";
+import { FormField, FormSection } from "@/app/components/ui/form-field";
+import { DataTable, type ColumnDef } from "@/app/components/ui/data-table";
+import { EmptyState } from "@/app/components/ui/empty-state";
+import { LoadingState } from "@/app/components/ui/loading-state";
+import { MetricCard } from "@/app/components/ui/metric-card";
 import {
   PURCHASE_EXPORT_TYPE_VALUES,
   type PurchaseExportType,
@@ -25,6 +30,8 @@ type PreviewData = {
   totalAmount: number;
   filename: string;
 };
+
+type PreviewRow = { cells: unknown[] };
 
 const TYPE_LABEL: Record<PurchaseExportType, string> = {
   detail: "采购明细",
@@ -113,7 +120,7 @@ export function PurchaseExportDialog({
           toast.error("生成导出预览失败");
         }
       } finally {
-        setPreviewLoading(false);
+        if (!controller.signal.aborted) setPreviewLoading(false);
       }
     }, 250);
     return () => {
@@ -121,6 +128,19 @@ export function PurchaseExportDialog({
       controller.abort();
     };
   }, [open, params]);
+
+  const previewRows = useMemo<PreviewRow[]>(
+    () => preview?.rows.map((cells) => ({ cells })) ?? [],
+    [preview]
+  );
+  const previewColumns = useMemo<ColumnDef<PreviewRow>[]>(
+    () => (preview?.headers ?? []).map((header, index) => ({
+      header,
+      cell: (row) => String(row.cells[index] ?? "—"),
+      className: index === 0 ? "w-[160px]" : "min-w-[120px]",
+    })),
+    [preview]
+  );
 
   const exportCsv = async () => {
     setExporting(true);
@@ -147,95 +167,14 @@ export function PurchaseExportDialog({
   };
 
   return (
-    <FormDialog open={open} onOpenChange={onOpenChange}>
-      <AppDialogContent size="workbench" className="flex h-[min(760px,calc(100dvh-24px))] flex-col overflow-hidden">
-        <DialogHeader>
-          <DialogTitle>导出采购数据</DialogTitle>
-          <p className="text-xs text-muted-foreground">选择范围后右侧实时预览，确认无误再导出</p>
-        </DialogHeader>
-
-        <div className="grid min-h-0 flex-1 grid-cols-[360px_minmax(0,1fr)] overflow-hidden">
-          <aside className="min-h-0 space-y-4 overflow-auto border-r border-skeu-border bg-[#fdfbf9] p-4">
-            <section>
-              <div className="mb-2 text-xs font-bold text-muted-foreground">导出内容</div>
-              <div className="grid grid-cols-2 gap-2">
-                {PURCHASE_EXPORT_TYPE_VALUES.map((value) => (
-                  <label key={value} className={`cursor-pointer rounded-lg border p-2.5 ${type === value ? "border-orange-300 bg-orange-50" : "border-skeu-border bg-white"}`}>
-                    <input type="radio" name="purchase-export-type" value={value} checked={type === value} onChange={() => setType(value)} className="mr-2 accent-orange-600" />
-                    <span className="text-sm font-semibold">{TYPE_LABEL[value]}</span>
-                  </label>
-                ))}
-              </div>
-            </section>
-
-            <section className="grid grid-cols-2 gap-2">
-              <label className="space-y-1 text-xs font-semibold text-muted-foreground">时间范围
-                <SelectField value={rangeMode} onChange={(value) => setRangeMode(value as typeof rangeMode)} options={[
-                  { value: "filter", label: "当前筛选" },
-                  { value: "today", label: "今日" },
-                  { value: "week", label: "本周" },
-                  { value: "month", label: "本月" },
-                  { value: "custom", label: "自定义" },
-                ]} />
-              </label>
-              <label className="space-y-1 text-xs font-semibold text-muted-foreground">单据状态
-                <SelectField value={status} onChange={(value) => setStatus(value as typeof status)} options={[
-                  { value: "normal", label: "仅正常" },
-                  { value: "all", label: "包含作废" },
-                  { value: "void", label: "仅作废" },
-                ]} />
-              </label>
-              {rangeMode === "custom" && (
-                <label className="col-span-2 space-y-1 text-xs font-semibold text-muted-foreground">自定义时间
-                  <DateRangePicker value={{ startDate, endDate }} onChange={(value: DateRangeValue) => { setStartDate(value.startDate); setEndDate(value.endDate); }} />
-                </label>
-              )}
-              <label className="space-y-1 text-xs font-semibold text-muted-foreground">门店
-                <SelectField value={storeId} onChange={setStoreId} options={[{ value: "", label: "全部门店" }, ...stores.map((store) => ({ value: String(store.id), label: store.name }))]} />
-              </label>
-              <label className="space-y-1 text-xs font-semibold text-muted-foreground">供应商
-                <SelectField value={supplierId} onChange={setSupplierId} options={[{ value: "", label: "全部供应商" }, ...suppliers.map((supplier) => ({ value: String(supplier.id), label: supplier.name }))]} />
-              </label>
-            </section>
-
-          </aside>
-
-          <section className="flex min-h-0 flex-col p-4">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold">导出预览</h3>
-                <p className="text-xs text-muted-foreground">{preview?.filename ?? "正在生成预览..."}</p>
-              </div>
-              {previewLoading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
-            </div>
-
-            <div className="mb-3 grid grid-cols-3 gap-2">
-              <div className="rounded-lg border bg-white px-3 py-2"><div className="text-xs text-muted-foreground">记录数</div><div className="font-bold">{preview?.rowCount ?? 0}</div></div>
-              <div className="rounded-lg border bg-white px-3 py-2"><div className="text-xs text-muted-foreground">合计金额</div><div className="font-bold text-primary">{formatMoney(preview?.totalAmount ?? 0)}</div></div>
-              <div className="rounded-lg border bg-white px-3 py-2"><div className="text-xs text-muted-foreground">字段数</div><div className="font-bold">{preview?.headers.length ?? 0}</div></div>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-auto rounded-lg border bg-white">
-              {preview && preview.rows.length > 0 ? (
-                <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-[#f6f3ef]">
-                    <tr>{preview.headers.map((header) => <th key={header} className="whitespace-nowrap border-b px-3 py-2 text-left text-xs font-semibold text-muted-foreground">{header}</th>)}</tr>
-                  </thead>
-                  <tbody>
-                    {preview.rows.map((row, rowIndex) => (
-                      <tr key={rowIndex} className="border-b last:border-0">
-                        {row.map((cell, cellIndex) => <td key={cellIndex} className="whitespace-nowrap px-3 py-2">{String(cell ?? "—")}</td>)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : (
-                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">当前范围暂无数据</div>
-              )}
-            </div>
-          </section>
-        </div>
-
+    <WorkbenchDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      disablePointerDismissal
+      title="导出采购数据"
+      description="选择范围后右侧实时预览，确认无误再导出"
+      bodyClassName="overflow-hidden"
+      footer={
         <DialogFooter>
           <SkeuButton variant="outline" onClick={() => onOpenChange(false)}>取消</SkeuButton>
           <SkeuButton onClick={exportCsv} disabled={exporting || previewLoading || !preview || preview.rowCount === 0}>
@@ -243,7 +182,78 @@ export function PurchaseExportDialog({
             {exporting ? "导出中..." : "导出数据"}
           </SkeuButton>
         </DialogFooter>
-      </AppDialogContent>
-    </FormDialog>
+      }
+    >
+      <div className="grid h-full min-h-0 grid-cols-[360px_minmax(0,1fr)] overflow-hidden">
+        <aside className="min-h-0 space-y-4 overflow-auto border-r border-skeu-border bg-muted/20 p-4">
+          <FormSection title="导出内容" cols={1}>
+            <TileGroup
+              value={type}
+              onChange={(value) => setType(value as PurchaseExportType)}
+              options={PURCHASE_EXPORT_TYPE_VALUES.map((value) => ({ value, label: TYPE_LABEL[value] }))}
+            />
+          </FormSection>
+
+          <FormSection title="导出范围" cols={2}>
+            <FormField label="时间范围">
+              <SelectField value={rangeMode} onChange={(value) => setRangeMode(value as typeof rangeMode)} options={[
+                { value: "filter", label: "当前筛选" },
+                { value: "today", label: "今日" },
+                { value: "week", label: "本周" },
+                { value: "month", label: "本月" },
+                { value: "custom", label: "自定义" },
+              ]} />
+            </FormField>
+            <FormField label="单据状态">
+              <SelectField value={status} onChange={(value) => setStatus(value as typeof status)} options={[
+                { value: "normal", label: "仅正常" },
+                { value: "all", label: "包含作废" },
+                { value: "void", label: "仅作废" },
+              ]} />
+            </FormField>
+            {rangeMode === "custom" ? (
+              <FormField label="自定义时间" className="col-span-2">
+                <DateRangePicker value={{ startDate, endDate }} onChange={(value: DateRangeValue) => { setStartDate(value.startDate); setEndDate(value.endDate); }} />
+              </FormField>
+            ) : null}
+            <FormField label="门店">
+              <SelectField value={storeId} onChange={setStoreId} options={[{ value: "", label: "全部门店" }, ...stores.map((store) => ({ value: String(store.id), label: store.name }))]} />
+            </FormField>
+            <FormField label="供应商">
+              <SelectField value={supplierId} onChange={setSupplierId} options={[{ value: "", label: "全部供应商" }, ...suppliers.map((supplier) => ({ value: String(supplier.id), label: supplier.name }))]} />
+            </FormField>
+          </FormSection>
+        </aside>
+
+        <section className="flex min-h-0 flex-col p-4">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold">导出预览</h3>
+              <p className="text-xs text-muted-foreground">{preview?.filename ?? "正在生成预览..."}</p>
+            </div>
+            {previewLoading ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : null}
+          </div>
+
+          <div className="mb-3 grid grid-cols-3 gap-2">
+            <MetricCard icon={List} label="记录数" value={preview?.rowCount ?? 0} tone="blue" />
+            <MetricCard icon={WalletCards} label="合计金额" value={formatMoney(preview?.totalAmount ?? 0)} tone="orange" />
+            <MetricCard icon={Columns3} label="字段数" value={preview?.headers.length ?? 0} tone="green" />
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-hidden rounded-lg border bg-white">
+            {previewLoading ? <LoadingState type="table" rows={6} /> : preview && preview.rows.length > 0 ? (
+              <DataTable<PreviewRow>
+                data={previewRows}
+                columns={previewColumns}
+                fillHeight
+                tableClassName="min-w-max"
+              />
+            ) : (
+              <EmptyState title="当前范围暂无数据" description="请调整导出范围后重试" className="h-full" />
+            )}
+          </div>
+        </section>
+      </div>
+    </WorkbenchDialog>
   );
 }

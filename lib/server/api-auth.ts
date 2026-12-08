@@ -11,11 +11,13 @@ import { logError } from "./logger";
 export function getUserFromRequest(req: NextRequest) {
   const userId = req.headers.get("x-user-id");
   const username = req.headers.get("x-username");
+  const name = req.headers.get("x-user-name");
   const role = req.headers.get("x-user-role");
   if (!userId || !username) return null;
   return {
     userId: Number(userId),
     username: decodeURIComponent(username),
+    name: name ? decodeURIComponent(name) : null,
     role: role ? decodeURIComponent(role) : null,
   };
 }

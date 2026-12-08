@@ -62,6 +62,16 @@ export const voidPurchaseOrderSchema = z.object({
   version: z.number().int().min(1),
 });
 
+export const restorePurchaseOrderSchema = z.object({
+  reason: z.string().trim().min(1).max(500),
+  version: z.number().int().min(1),
+});
+
+export const deletePurchaseOrderSchema = z.object({
+  reason: z.string().trim().min(1).max(500),
+  version: z.number().int().min(1),
+});
+
 export const purchaseOrderFilterSchema = z.object({
   startDate: dateString.optional(),
   endDate: dateString.optional(),

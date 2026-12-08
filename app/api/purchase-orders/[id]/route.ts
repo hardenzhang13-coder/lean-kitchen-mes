@@ -3,11 +3,11 @@ import { prisma } from "@/lib/server/prisma";
 import { getUserFromRequest, logOperation } from "@/lib/server/api-auth";
 import { badRequest, conflict, internalError, notFound, success } from "@/lib/server/api-response";
 import { idParamSchema } from "@/lib/server/schemas/common";
-import { updatePurchaseOrderSchema } from "@/lib/server/schemas/purchase-order";
+import { deletePurchaseOrderSchema, updatePurchaseOrderSchema } from "@/lib/server/schemas/purchase-order";
 import { validateBody } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
 import { isRecordNotFoundError } from "@/lib/server/purchase-order-utils";
-import { PurchaseOrderConflictError, updatePurchaseOrder } from "@/lib/server/purchase-order-service";
+import { PurchaseOrderConflictError, deletePurchaseOrder, updatePurchaseOrder } from "@/lib/server/purchase-order-service";
 
 export async function GET(
   _req: NextRequest,
@@ -52,7 +52,7 @@ export async function PATCH(
     const user = getUserFromRequest(req);
     if (!user) return badRequest("未获取到当前用户");
 
-    await updatePurchaseOrder(idValidation.data.id, input, { userId: user.userId, username: user.username });
+    await updatePurchaseOrder(idValidation.data.id, input, { userId: user.userId, username: user.username, name: user.name });
 
     await logOperation(req, {
       action: "UPDATE",
@@ -67,5 +67,37 @@ export async function PATCH(
     if (isRecordNotFoundError(err)) return conflict("采购单已被其他人修改，请刷新后重试");
     logger.error({ err }, "PATCH /api/purchase-orders/[id] failed");
     return internalError("修改采购单失败");
+  }
+}
+
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const idValidation = validateBody(idParamSchema, { id: Number(id) });
+    if (!idValidation.success) return idValidation.response;
+    const body = await req.json();
+    const validation = validateBody(deletePurchaseOrderSchema, body);
+    if (!validation.success) return validation.response;
+    const user = getUserFromRequest(req);
+    if (!user) return badRequest("未获取到当前用户");
+
+    await deletePurchaseOrder(idValidation.data.id, validation.data, { userId: user.userId, username: user.username, name: user.name });
+
+    await logOperation(req, {
+      action: "DELETE",
+      entity: "PurchaseOrder",
+      entityId: idValidation.data.id,
+      description: `删除已作废采购单 ${idValidation.data.id}：${validation.data.reason}`,
+    });
+    return success({ message: "采购单已删除" });
+  } catch (err) {
+    if (err instanceof Error && err.name === "PurchaseOrderValidationError") return badRequest(err.message);
+    if (err instanceof PurchaseOrderConflictError) return conflict(err.message);
+    if (isRecordNotFoundError(err)) return conflict("采购单已被其他人修改，请刷新后重试");
+    logger.error({ err }, "DELETE /api/purchase-orders/[id] failed");
+    return internalError("删除采购单失败");
   }
 }

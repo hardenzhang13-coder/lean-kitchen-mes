@@ -9,12 +9,14 @@ interface WorkbenchDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description?: string;
+  description?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
+  headerAside?: ReactNode;
   className?: string;
   /** 需要完全消除弹窗级滚动条时，由子页面自行管理内部滚动 */
   bodyClassName?: string;
+  disablePointerDismissal?: boolean;
 }
 
 /**
@@ -28,28 +30,33 @@ export function WorkbenchDialog({
   description,
   children,
   footer,
+  headerAside,
   className,
   bodyClassName,
+  disablePointerDismissal = false,
 }: WorkbenchDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} disablePointerDismissal={disablePointerDismissal}>
       <AppDialogContent
         size="workbench"
         className={cn(
-          "flex max-h-[calc(100dvh-24px)] flex-col gap-0 overflow-hidden p-0",
+          "flex h-[min(760px,calc(100dvh-24px))] max-h-[calc(100dvh-24px)] flex-col gap-0 overflow-hidden p-0",
           className
         )}
       >
-        <div className="shrink-0 border-b border-skeu-border skeu-surface px-6 pt-6 pb-4 pr-16">
-          <h2 className="text-lg font-bold tracking-tight">{title}</h2>
-          {description ? (
-            <p className="mt-1 text-[13px] text-muted-foreground">
-              {description}
-            </p>
-          ) : null}
+        <div className="flex shrink-0 items-start justify-between gap-6 border-b border-skeu-border skeu-surface px-6 pt-6 pb-4 pr-16">
+          <div className="min-w-0">
+            <h2 className="text-lg font-bold tracking-tight">{title}</h2>
+            {description ? (
+              <div className="mt-1 text-[13px] text-muted-foreground">
+                {description}
+              </div>
+            ) : null}
+          </div>
+          {headerAside ? <div className="shrink-0 text-right">{headerAside}</div> : null}
         </div>
 
-        <div className={cn("min-h-0 flex-1 overflow-auto px-6 py-4", bodyClassName)}>
+        <div className={cn("skeu-scroll min-h-0 flex-1 overflow-auto px-6 py-4", bodyClassName)}>
           {children}
         </div>
 

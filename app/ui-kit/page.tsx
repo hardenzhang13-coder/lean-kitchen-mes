@@ -49,6 +49,7 @@ import {
   Textarea,
 } from "@/app/components/ui/form-controls";
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
+import { WorkbenchDialog } from "@/app/components/ui/workbench-dialog";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { DataTable } from "@/app/components/ui/data-table";
 import {
@@ -748,6 +749,7 @@ export default function UiKitPage() {
   const [recordSheetOpen, setRecordSheetOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [recordDemoOpen, setRecordDemoOpen] = useState(false);
+  const [workbenchDemoOpen, setWorkbenchDemoOpen] = useState(false);
   const [recordDemoMode, setRecordDemoMode] = useState<
     "view" | "create" | "edit"
   >("view");
@@ -968,6 +970,48 @@ export default function UiKitPage() {
                 )
               )}
             </div>
+          </section>
+
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-lg font-semibold">工作台弹窗</h2>
+              <p className="text-sm text-muted-foreground">
+                头部摘要、右侧重点指标、中部内容和底部操作区由统一外壳承载。
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3 rounded-lg border bg-card p-4">
+              <Button variant="outline" onClick={() => setWorkbenchDemoOpen(true)}>
+                打开工作台弹窗
+              </Button>
+            </div>
+            <WorkbenchDialog
+              open={workbenchDemoOpen}
+              onOpenChange={setWorkbenchDemoOpen}
+              disablePointerDismissal
+              title="采购单 PO-0001"
+              description={<span>正常 · 2026-12-08 · 总店 · 示例供应商 · v2</span>}
+              headerAside={
+                <div>
+                  <div className="text-xs text-muted-foreground">总金额</div>
+                  <div className="text-2xl font-bold tabular-nums">¥1,280.00</div>
+                  <div className="text-xs text-muted-foreground">共 4 项</div>
+                </div>
+              }
+              footer={
+                <RecordActions
+                  destructive={<Button variant="ghost" className="text-destructive">作废</Button>}
+                  secondary={<Button variant="outline">编辑</Button>}
+                  primary={<Button>关闭</Button>}
+                />
+              }
+            >
+              <DetailSection title="单据信息" cols={3} variant="inline">
+                <InfoCell label="实际采购人" value="张师傅" layout="inline" pill pillTone="orange" />
+                <InfoCell label="付款人" value="李师傅" layout="inline" pill pillTone="blue" />
+                <InfoCell label="录入人" value="张浩" layout="inline" pill pillTone="violet" />
+                <InfoCell label="创建时间" value="2026-12-08 09:30" layout="inline" />
+              </DetailSection>
+            </WorkbenchDialog>
           </section>
 
           <section className="space-y-4">

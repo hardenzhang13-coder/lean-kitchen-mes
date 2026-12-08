@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Loader2, Plus, Save } from "lucide-react";
+import { Loader2, Plus, Save } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/app/components/ui/page-header";
 import { PageShell } from "@/app/components/ui/page-shell";
@@ -12,7 +12,9 @@ import { Input, Textarea } from "@/app/components/ui/form-controls";
 import { DatePicker } from "@/app/components/ui/date-picker";
 import { SelectField } from "@/app/components/ui/select-field";
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
-import { Dialog, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { FormDialog } from "@/app/components/ui/form-dialog";
+import { SimpleForm } from "@/app/components/ui/record-dialog";
 import { DiscardChangesDialog } from "@/app/components/ui/discard-changes-dialog";
 import { useRecordGuard } from "@/app/components/ui/use-record-guard";
 import { SupplierSelect } from "@/app/components/ingredients/supplier-select";
@@ -172,24 +174,20 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
           </div>
 
           <section className="flex min-h-0 min-w-0 flex-col rounded-lg border bg-white p-4">
-            <div className="mb-3 flex shrink-0 items-center justify-end gap-2">
-              <SkeuButton variant="outline" size="sm" onClick={() => setFillOpen(true)} disabled={!supplierId}>
-                <Download className="h-4 w-4" />
-                载入常供原料
-              </SkeuButton>
-            </div>
-            <div className="min-h-0 flex-1 overflow-auto">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <PurchaseOrderItemsTable
                 items={form.items}
                 units={units}
                 onPatch={patchItem}
                 onRemove={(tempId) => setField("items", form.items.filter((item) => item.tempId !== tempId))}
                 onAdd={() => setPickerOpen(true)}
+                onFill={() => setFillOpen(true)}
+                fillDisabled={!supplierId}
               />
             </div>
-            <div className="mt-3 flex shrink-0 items-center justify-between rounded-lg border border-orange-200 bg-orange-50 px-4 py-3">
+            <div className="mt-3 flex shrink-0 items-center justify-between rounded-lg border border-skeu-border bg-muted/40 px-4 py-3">
               <div className="text-sm text-muted-foreground">共 {form.items.length} 项</div>
-              <div className="text-2xl font-bold tabular-nums text-primary">合计 {formatMoney(totalAmount)}</div>
+              <div className="text-2xl font-bold tabular-nums text-foreground">合计 {formatMoney(totalAmount)}</div>
             </div>
           </section>
         </div>
@@ -199,21 +197,21 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
       <SupplierFillDialog open={fillOpen} onOpenChange={setFillOpen} supplierId={supplierId} onSelect={fillSupplierIngredients} />
       <IngredientFormDialog open={ingredientCreateOpen} onOpenChange={setIngredientCreateOpen} categories={categories} units={units} mode={ingredientCreateKind} onSuccess={handleIngredientCreated} />
 
-      <Dialog open={supplierCreateOpen} onOpenChange={setSupplierCreateOpen}>
+      <FormDialog open={supplierCreateOpen} onOpenChange={setSupplierCreateOpen}>
         <AppDialogContent size="form">
           <DialogHeader><DialogTitle>新增供应商</DialogTitle></DialogHeader>
-          <div className="space-y-3">
+          <SimpleForm>
             <FormField label="供应商名称" required><Input value={supplierDraft.name} onChange={(event) => setSupplierDraft({ ...supplierDraft, name: event.target.value })} /></FormField>
             <FormField label="联系人"><Input value={supplierDraft.contact} onChange={(event) => setSupplierDraft({ ...supplierDraft, contact: event.target.value })} /></FormField>
             <FormField label="电话"><Input value={supplierDraft.phone} onChange={(event) => setSupplierDraft({ ...supplierDraft, phone: event.target.value })} /></FormField>
             <FormField label="备注"><Textarea value={supplierDraft.remark} onChange={(event) => setSupplierDraft({ ...supplierDraft, remark: event.target.value })} /></FormField>
-          </div>
+          </SimpleForm>
           <DialogFooter>
             <SkeuButton variant="outline" onClick={() => setSupplierCreateOpen(false)}>取消</SkeuButton>
             <SkeuButton onClick={createSupplier} disabled={supplierSubmitting}>{supplierSubmitting ? "保存中..." : "保存"}</SkeuButton>
           </DialogFooter>
         </AppDialogContent>
-      </Dialog>
+      </FormDialog>
 
       <DiscardChangesDialog open={guard.discardOpen} onOpenChange={guard.cancelDiscard} entityLabel="采购单" onDiscard={guard.discardAndClose} />
     </>

@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Check, Plus } from "lucide-react";
-import { FormDialog } from "@/app/components/ui/form-dialog";
-import { AppDialogContent } from "@/app/components/ui/app-dialog";
-import { DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { WorkbenchDialog } from "@/app/components/ui/workbench-dialog";
 import { PageTabs } from "@/app/components/ui/page-tabs";
 import { DataTable } from "@/app/components/ui/data-table";
 import { CategoryFilter } from "@/app/components/ui/category-filter";
+import { CategoryTag } from "@/app/components/ui/category-tag";
+import { SeasoningTypeTag } from "@/app/components/ui/seasoning-type-tag";
+import { CodeText } from "@/app/components/ui/code-text";
+import { EmptyValue } from "@/app/components/ui/empty-value";
 import { SkeuSearch } from "@/app/components/ui/skeu-search";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { SkeuSegmented } from "@/app/components/ui/skeu-segmented";
@@ -116,7 +118,7 @@ export function IngredientPickerDialog({
     };
   }, [open, source, supplierId, kind, l1Code, l2Code, search, page, pageSize]);
 
-  const categoryNameByCode = useMemo(() => new Map(categories.flatMap((l1) => l1.children.map((l2) => [l2.code, l2.name] as const))), [categories]);
+  const categoryByCode = useMemo(() => new Map(categories.flatMap((l1) => l1.children.map((l2) => [l2.code, { name: l2.name, l1Code: l1.code }] as const))), [categories]);
   const selectedIds = useMemo(() => new Set(selected.keys()), [selected]);
   const toggle = (ingredient: PurchaseIngredientOption) => {
     setSelected((previous) => {
@@ -128,12 +130,25 @@ export function IngredientPickerDialog({
   };
 
   return (
-    <FormDialog open={open} onOpenChange={onOpenChange}>
-      <AppDialogContent size="workbench" className="flex h-[min(760px,calc(100dvh-24px))] flex-col overflow-hidden">
-        <DialogHeader>
-          <DialogTitle>选择原料</DialogTitle>
-          <p className="text-xs text-muted-foreground">支持跨页多选；先选择供应范围与原料类型，再按分类、名称或编码查找</p>
-        </DialogHeader>
+    <WorkbenchDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      disablePointerDismissal
+      title="选择原料"
+      description="支持跨页多选；先选择供应范围与原料类型，再按分类、名称或编码查找"
+      bodyClassName="flex min-h-0 flex-col gap-4 overflow-hidden"
+      footer={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <span className="mr-auto text-xs text-muted-foreground">已选择 {selected.size} 项</span>
+          <SkeuButton variant="outline" onClick={() => onOpenChange(false)}>取消</SkeuButton>
+          <SkeuButton variant="outline" onClick={() => onCreate(kind)}>
+            <Plus className="h-4 w-4" />
+            {kind === "food" ? "新增原料并选择" : kind === "seasoning" ? "新增调味品并选择" : "新增香料并选择"}
+          </SkeuButton>
+          <SkeuButton onClick={() => { onSelect([...selected.values()]); onOpenChange(false); }} disabled={selected.size === 0}>加入明细</SkeuButton>
+        </div>
+      }
+    >
 
         <PageTabs
           tabs={[
@@ -168,16 +183,24 @@ export function IngredientPickerDialog({
           data={items}
           loading={loading}
           fillHeight
+          tableClassName="min-w-max"
           onRowClick={toggle}
           isRowSelected={(row) => selectedIds.has(row.id)}
           columns={[
             { header: "", className: "w-10", cell: (row) => selectedIds.has(row.id) ? <Check className="h-4 w-4 text-primary" /> : null },
-            { header: "编号", cell: (row) => <span className="font-mono text-xs text-muted-foreground">{row.code}</span> },
+            { header: "序号", cell: (_row, index) => <span className="text-muted-foreground">{(page - 1) * pageSize + index + 1}</span>, className: "w-[56px]" },
+            { header: "编号", cell: (row) => <CodeText>{row.code}</CodeText>, className: "w-[100px]" },
             { header: "名称", cell: (row) => <span className="font-semibold text-primary">{row.name}</span> },
-            { header: "分类", cell: (row) => row.kind === "food" ? categoryNameByCode.get(row.l2Code ?? "") || row.l2Code || "原料" : row.ingredientTypeL1?.name || row.kind },
-            { header: "采购规格", cell: (row) => row.purchaseSpec || "—" },
-            { header: "采购单位", cell: (row) => row.purchaseUnit || "—" },
-            { header: "入库单位", cell: (row) => row.stockUnit || "—" },
+            { header: "分类", cell: (row) => {
+              const category = row.l2Code ? categoryByCode.get(row.l2Code) : undefined;
+              if (row.kind === "food") return category ? <CategoryTag l1Code={category.l1Code} l2Code={row.l2Code} name={category.name} /> : <EmptyValue />;
+              return row.ingredientTypeL1?.name
+                ? <SeasoningTypeTag type={row.ingredientTypeL1.name} />
+                : <EmptyValue />;
+            }, className: "w-[120px]" },
+            { header: "采购规格", cell: (row) => row.purchaseSpec || <EmptyValue />, className: "w-[120px]" },
+            { header: "采购单位", cell: (row) => row.purchaseUnit || <EmptyValue />, className: "w-[100px]" },
+            { header: "入库单位", cell: (row) => row.stockUnit || <EmptyValue />, className: "w-[100px]" },
             { header: "最近单价", cell: (row) => formatMoney(row.latestRefPrice) },
           ]}
           pagination={{
@@ -197,16 +220,6 @@ export function IngredientPickerDialog({
               : { title: "没有匹配原料", description: "可调整搜索条件，或新增原料" }}
         />
 
-        <DialogFooter>
-          <span className="mr-auto text-xs text-muted-foreground">已选择 {selected.size} 项</span>
-          <SkeuButton variant="outline" onClick={() => onOpenChange(false)}>取消</SkeuButton>
-          <SkeuButton variant="outline" onClick={() => onCreate(kind)}>
-            <Plus className="h-4 w-4" />
-            {kind === "food" ? "新增原料并选择" : kind === "seasoning" ? "新增调味品并选择" : "新增香料并选择"}
-          </SkeuButton>
-          <SkeuButton onClick={() => { onSelect([...selected.values()]); onOpenChange(false); }} disabled={selected.size === 0}>加入明细</SkeuButton>
-        </DialogFooter>
-      </AppDialogContent>
-    </FormDialog>
+    </WorkbenchDialog>
   );
 }

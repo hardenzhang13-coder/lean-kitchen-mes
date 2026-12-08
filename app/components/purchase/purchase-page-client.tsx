@@ -11,10 +11,11 @@ import { PurchaseLedgerTab } from "./purchase-ledger-tab";
 import { PurchaseOrdersTab } from "./purchase-orders-tab";
 import { PurchaseSummaryTab } from "./purchase-summary-tab";
 import { PurchaseOrderDetailSheet } from "./purchase-order-detail-sheet";
+import { PurchaseLedgerDetailDialog } from "./purchase-ledger-detail-dialog";
 import { PurchaseExportDialog } from "./purchase-export-dialog";
 import { parseList, parseResponse } from "@/lib/client/api";
 import { toast } from "sonner";
-import type { PurchaseExportFilters, PurchaseOrder } from "./purchase-types";
+import type { PurchaseExportFilters, PurchaseLedgerRow, PurchaseOrder } from "./purchase-types";
 
 type TabKey = "ledger" | "orders" | "summary";
 
@@ -34,6 +35,7 @@ export function PurchasePageClient() {
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   const [selectedOrder, setSelectedOrder] = useState<PurchaseOrder | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [selectedLedgerRow, setSelectedLedgerRow] = useState<PurchaseLedgerRow | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportFilters, setExportFilters] = useState<PurchaseExportFilters>({ status: "normal" });
   const [refreshKey, setRefreshKey] = useState(0);
@@ -76,6 +78,17 @@ export function PurchasePageClient() {
     setExportFilters(filters);
   }, []);
 
+  const handleOrderChanged = useCallback((deleted = false) => {
+    setRefreshKey((value) => value + 1);
+    if (deleted) {
+      setSelectedOrderId(null);
+      setSelectedOrder(null);
+      setDetailLoading(false);
+      return;
+    }
+    if (selectedOrderId != null) void loadOrder(selectedOrderId);
+  }, [loadOrder, selectedOrderId]);
+
   return (
     <PageShell
       variant="panel"
@@ -99,13 +112,11 @@ export function PurchasePageClient() {
         />
       }
     >
-      <div className="skeu-panel flex min-h-0 flex-1 flex-col overflow-hidden py-0">
-        <PageTabs tabs={[...TABS]} value={tab} onChange={(value) => router.replace(`/purchases?tab=${value}`)} ariaLabel="采购视图" />
-        <div className="flex min-h-0 flex-1 flex-col p-4">
-          {tab === "ledger" && <PurchaseLedgerTab key={`ledger-${refreshKey}`} stores={stores} suppliers={suppliers} onSelectOrder={selectOrder} onFiltersChange={handleFiltersChange} />}
-          {tab === "orders" && <PurchaseOrdersTab key={`orders-${refreshKey}`} stores={stores} suppliers={suppliers} onSelectOrder={selectOrder} onFiltersChange={handleFiltersChange} />}
-          {tab === "summary" && <PurchaseSummaryTab key={`summary-${refreshKey}`} stores={stores} onFiltersChange={handleFiltersChange} />}
-        </div>
+      <PageTabs tabs={[...TABS]} value={tab} onChange={(value) => router.replace(`/purchases?tab=${value}`)} ariaLabel="采购视图" />
+      <div className="flex min-h-0 flex-1 flex-col">
+        {tab === "ledger" && <PurchaseLedgerTab key={`ledger-${refreshKey}`} stores={stores} suppliers={suppliers} onSelectRow={setSelectedLedgerRow} onFiltersChange={handleFiltersChange} />}
+        {tab === "orders" && <PurchaseOrdersTab key={`orders-${refreshKey}`} stores={stores} suppliers={suppliers} onSelectOrder={selectOrder} onFiltersChange={handleFiltersChange} />}
+        {tab === "summary" && <PurchaseSummaryTab key={`summary-${refreshKey}`} stores={stores} onFiltersChange={handleFiltersChange} />}
       </div>
 
       <PurchaseOrderDetailSheet
@@ -113,7 +124,15 @@ export function PurchasePageClient() {
         loading={detailLoading}
         open={selectedOrderId != null}
         onOpenChange={(open) => { if (!open) { setSelectedOrderId(null); setSelectedOrder(null); setDetailLoading(false); } }}
-        onChanged={() => setRefreshKey((value) => value + 1)}
+        onChanged={handleOrderChanged}
+      />
+      <PurchaseLedgerDetailDialog
+        row={selectedLedgerRow}
+        onClose={() => setSelectedLedgerRow(null)}
+        onViewOrder={(orderId) => {
+          setSelectedLedgerRow(null);
+          selectOrder(orderId);
+        }}
       />
       {exportOpen && <PurchaseExportDialog open={exportOpen} onOpenChange={setExportOpen} filters={exportFilters} stores={stores} suppliers={suppliers} />}
     </PageShell>

@@ -129,6 +129,7 @@ function requestWithIdentity(req: NextRequest, user: CurrentUser): Headers {
   const headers = new Headers(req.headers);
   headers.set("x-user-id", String(user.id));
   headers.set("x-username", encodeURIComponent(user.username));
+  headers.set("x-user-name", encodeURIComponent(user.name ?? ""));
   headers.set("x-user-role", encodeURIComponent(user.role ?? ""));
   headers.set("x-user-session-version", String(user.sessionVersion));
   return headers;

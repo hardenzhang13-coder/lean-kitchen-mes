@@ -13,7 +13,7 @@ import { PurchaseOrderStatusTag } from "@/app/components/ui/purchase-order-statu
 import { SkeuActionButton } from "@/app/components/ui/skeu-row-action";
 import { toDateInputValue } from "@/lib/shared/date-format";
 import { formatMoney } from "@/lib/shared/display-format";
-import { DEFAULT_PAGE_SIZE, formatPageSummary } from "@/lib/client/use-pagination";
+import { DEFAULT_PAGE_SIZE } from "@/lib/client/use-pagination";
 import { toast } from "sonner";
 import type { PurchaseExportFilters, PurchaseOrder } from "./purchase-types";
 import { PURCHASE_DATE_RANGE_PRESETS } from "./purchase-date-range";
@@ -133,8 +133,6 @@ export function PurchaseOrdersTab({
               pageSize,
               onPageChange: setPage,
               onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-              totalLabel: formatPageSummary(totalItems),
-              showPageSize: true,
             }}
             emptyState={{ title: "暂无采购单", description: "当前筛选条件下没有采购单" }}
           />

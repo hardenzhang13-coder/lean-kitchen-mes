@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/server/prisma";
-import { createPurchaseOrder, updatePurchaseOrder, voidPurchaseOrder } from "@/lib/server/purchase-order-service";
+import { createPurchaseOrder, deletePurchaseOrder, restorePurchaseOrder, updatePurchaseOrder, voidPurchaseOrder } from "@/lib/server/purchase-order-service";
 import { buildPurchaseOrderItems, generatePurchaseOrderCode } from "@/lib/server/purchase-order-utils";
 
 jest.mock("@/lib/server/prisma", () => ({
@@ -15,7 +15,7 @@ jest.mock("@/lib/server/purchase-order-utils", () => ({
 const mockedTransaction = prisma.$transaction as jest.Mock;
 const mockedBuildItems = buildPurchaseOrderItems as jest.Mock;
 const mockedCode = generatePurchaseOrderCode as jest.Mock;
-const actor = { userId: 1, username: "admin" };
+const actor = { userId: 1, username: "admin", name: "管理员" };
 
 type ExistingOrder = { id: number; version: number; status: string; voidedReason?: string | null };
 
@@ -74,7 +74,7 @@ describe("purchase order service revisions", () => {
       data: expect.objectContaining({ storeName: "门店快照" }),
     }));
     expect(tx.purchaseOrderRevision.create).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ action: "CREATE", version: 1, actorName: "admin" }),
+      data: expect.objectContaining({ action: "CREATE", version: 1, actorName: "管理员" }),
     }));
   });
 
@@ -94,5 +94,38 @@ describe("purchase order service revisions", () => {
     expect(tx.purchaseOrderRevision.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ action: "VOID", version: 2, reason: "录入错误" }),
     }));
+  });
+
+  it("撤销作废恢复状态并写入 RESTORE 修订", async () => {
+    const tx = createTx({ id: 10, version: 2, status: "已作废", voidedReason: "录入错误" });
+    mockedTransaction.mockImplementation((work) => work(tx));
+    await restorePurchaseOrder(10, { version: 2, reason: "误操作" }, actor);
+    expect(tx.purchaseOrder.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 10, version: 2 },
+      data: expect.objectContaining({ status: "正常", voidedReason: null, voidedAt: null, voidedById: null }),
+    }));
+    expect(tx.purchaseOrderRevision.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: "RESTORE", version: 3, reason: "误操作" }),
+    }));
+  });
+
+  it("删除已作废采购单时软删除并写入 DELETE 修订", async () => {
+    const tx = createTx({ id: 10, version: 2, status: "已作废" });
+    mockedTransaction.mockImplementation((work) => work(tx));
+    await deletePurchaseOrder(10, { version: 2, reason: "重复录入" }, actor);
+    expect(tx.purchaseOrder.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 10, version: 2 },
+      data: expect.objectContaining({ deletedAt: expect.any(Date) }),
+    }));
+    expect(tx.purchaseOrderRevision.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: "DELETE", version: 3, reason: "重复录入" }),
+    }));
+  });
+
+  it("正常采购单不允许直接删除", async () => {
+    const tx = createTx({ id: 10, version: 1, status: "正常" });
+    mockedTransaction.mockImplementation((work) => work(tx));
+    await expect(deletePurchaseOrder(10, { version: 1, reason: "删除" }, actor)).rejects.toThrow("请先作废采购单后再删除");
+    expect(tx.purchaseOrder.update).not.toHaveBeenCalled();
   });
 });

@@ -74,10 +74,10 @@ export function SelectDialog({
           <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
         </div>
         <div className="flex items-center justify-end gap-2 pt-2">
-          {footer}
           <SkeuButton variant="outline" onClick={onCancel}>
             取消
           </SkeuButton>
+          {footer}
         </div>
       </AppDialogContent>
     </Dialog>

@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
     const user = getUserFromRequest(req);
     if (!user) return badRequest("未获取到当前用户");
 
-    const result = await createPurchaseOrder(input, { userId: user.userId, username: user.username });
+    const result = await createPurchaseOrder(input, { userId: user.userId, username: user.username, name: user.name });
 
     await logOperation(req, {
       action: "CREATE",

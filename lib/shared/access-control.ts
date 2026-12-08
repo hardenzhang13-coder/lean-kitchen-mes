@@ -48,6 +48,12 @@ export function canAccessApi(
     return false;
   }
 
+  const isPurchaseRestore = pathname.startsWith("/api/purchase-orders/") && pathname.endsWith("/restore");
+  const isPurchaseDelete = pathname.startsWith("/api/purchase-orders/") && method.toUpperCase() === "DELETE";
+  if (isPurchaseRestore || isPurchaseDelete) {
+    return isAdmin(role) || isOperations(role);
+  }
+
   if (pathname.startsWith("/api/auth/")) return true;
   if (pathname.startsWith("/api/users/profile")) return true;
   if (pathname.startsWith("/api/users")) return isAdmin(role);

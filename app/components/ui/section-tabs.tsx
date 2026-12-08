@@ -52,7 +52,7 @@ export function SectionTabs<T extends string>({
       role="tablist"
       aria-label={ariaLabel}
       className={cn(
-        "flex max-w-full items-center gap-1 overflow-x-auto border-b",
+        "flex max-w-full items-center gap-1 overflow-visible border-b",
         className
       )}
     >
