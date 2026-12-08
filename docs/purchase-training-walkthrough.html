@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>采购员操作动画 · 精益厨房</title>
+<style>
+  :root{
+    --orange:#F07C1F; --orange-l:#FFAA33; --orange-bg:#FFF6EC; --orange-bd:#F6C99A;
+    --ink:#2A2724; --ink-2:#5C5651; --muted:#8B8378; --line:#E7E0D6; --line-2:#F1EBE2;
+    --panel:#FDFBF9; --paper:#FFFFFF; --bg:#F6F2EC;
+    --shadow-s:0 1px 2px rgba(0,0,0,.05);
+    --shadow-m:0 3px 12px rgba(0,0,0,.07);
+    --shadow-l:0 12px 40px rgba(0,0,0,.18);
+    --r:12px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+    background:#EFE9E1;color:var(--ink);-webkit-font-smoothing:antialiased;
+    font-size:15px;line-height:1.6;
+  }
+  button{font-family:inherit;font-size:inherit;color:inherit;border:0;background:none;cursor:pointer}
+  .num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+
+  /* ── 播放器外框 ───────────────────────────── */
+  .player{height:100%;display:flex;flex-direction:column;max-width:1500px;margin:0 auto}
+  .ph{padding:12px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;background:var(--paper)}
+  .ph h1{font-size:17px;font-weight:700;letter-spacing:.3px}
+  .ph .tag{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px;background:var(--panel)}
+  .ph .sp{flex:1}
+  .btn{height:34px;padding:0 14px;border-radius:9px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px;border:1px solid transparent;transition:.15s}
+  .btn.primary{background:linear-gradient(180deg,var(--orange-l),var(--orange));color:#fff;box-shadow:0 2px 5px rgba(240,124,31,.35)}
+  .btn.outline{background:var(--paper);border-color:var(--line);color:var(--ink-2)}
+  .btn.ghost{color:var(--ink-2)}
+  .btn.ghost:hover{background:var(--line-2)}
+  .btn:disabled{opacity:.45;cursor:default}
+
+  .stagewrap{flex:1;display:flex;min-height:0;gap:0}
+  .stage{flex:1;min-width:0;position:relative;padding:18px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .viewport{position:relative;width:100%;height:100%;border-radius:14px;overflow:hidden;background:var(--paper);box-shadow:var(--shadow-l);border:1px solid var(--line)}
+
+  /* 侧栏字幕 */
+  .side{width:380px;flex:none;background:var(--paper);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .side .k{padding:16px 20px 10px}
+  .side .step{font-size:12px;font-weight:700;color:var(--orange);letter-spacing:1px}
+  .side h2{font-size:19px;font-weight:700;margin-top:4px;line-height:1.35}
+  .side .say{font-size:16px;line-height:1.75;color:var(--ink);padding:0 20px 14px;border-bottom:1px dashed var(--line)}
+  .side .say em{font-style:normal;background:linear-gradient(transparent 62%,#FFE0BC 62%);font-weight:700}
+  .side .do{font-size:13.5px;color:var(--ink-2);padding:14px 20px;border-bottom:1px dashed var(--line);background:var(--panel)}
+  .side .do b{color:var(--ink);font-weight:700}
+  .side .list{padding:12px 20px;overflow:auto;flex:1;font-size:13px}
+  .side .list .it{display:flex;gap:8px;padding:3px 0;color:var(--muted)}
+  .side .list .it.on{color:var(--ink);font-weight:700}
+  .side .list .it .n{width:20px;flex:none;text-align:right;color:var(--ink);font-weight:700}
+  .side .list .it.done .n{color:#3E9C5C}
+  .side .foot{padding:10px 20px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px}
+
+  .ctrl{display:flex;align-items:center;gap:12px;padding:10px 20px;background:var(--paper);border-top:1px solid var(--line)}
+  .prog{flex:1;height:7px;background:var(--line-2);border-radius:999px;overflow:hidden;position:relative}
+  .prog i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,var(--orange-l),var(--orange));border-radius:999px;transition:width .3s}
+  .prog .tick{position:absolute;top:0;bottom:0;width:2px;background:rgba(0,0,0,.12)}
+  .time{font-size:13px;color:var(--muted);min-width:96px;text-align:right}
+  .speed{display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:2px}
+  .speed button{font-size:12px;font-weight:700;padding:4px 9px;border-radius:7px;color:var(--muted)}
+  .speed button.on{background:var(--paper);color:var(--orange);box-shadow:var(--shadow-s)}
+
+  /* 字幕条 */
+  .caption{position:absolute;left:0;right:0;bottom:0;padding:16px 22px;background:linear-gradient(180deg,rgba(20,18,16,0),rgba(20,18,16,.82) 42%);color:#fff;display:flex;align-items:flex-end;gap:14px;z-index:40}
+  .caption .cap{flex:1;min-width:0}
+  .caption .k{font-size:12px;font-weight:700;color:#FFC98A;letter-spacing:1px}
+  .caption .t{font-size:21px;font-weight:700;line-height:1.45;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+  .caption .badge{font-size:12px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:4px 11px;white-space:nowrap}
+
+  /* 指针 + 高亮 */
+  .pointer{position:absolute;z-index:60;width:26px;height:26px;pointer-events:none;transition:left .75s cubic-bezier(.4,0,.2,1),top .75s cubic-bezier(.4,0,.2,1);opacity:0}
+  .pointer.on{opacity:1}
+  .pointer svg{filter:drop-shadow(0 2px 4px rgba(0,0,0,.45))}
+  .halo{position:absolute;z-index:55;width:52px;height:52px;border-radius:50%;border:3px solid var(--orange-l);margin:-26px 0 0 -26px;opacity:0;pointer-events:none;transition:left .75s cubic-bezier(.4,0,.2,1),top .75s cubic-bezier(.4,0,.2,1);box-shadow:0 0 0 4px rgba(255,170,51,.18)}
+  .halo.on{opacity:1;animation:pulse 1.5s ease-out infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,170,51,.45)}70%{box-shadow:0 0 0 22px rgba(255,170,51,0)}100%{box-shadow:0 0 0 0 rgba(255,170,51,0)}}
+
+  /* 打字机光标（强调输入） */
+  .type-caret{display:inline-block;width:2px;height:1em;background:var(--orange);vertical-align:-2px;animation:blink .9s steps(1) infinite;margin-left:1px}
+  @keyframes blink{50%{opacity:0}}
+
+  /* ── 界面重现 ─────────────────────────────── */
+  .app{display:flex;height:100%;background:var(--bg);font-size:13px}
+  .sb{width:80px;flex:none;background:var(--paper);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px}
+  .sb .lg{width:38px;height:38px;border-radius:10px;background:linear-gradient(180deg,#FFAA33,#F07C1F);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;margin-bottom:10px}
+  .sb .it{width:60px;height:56px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--muted);font-size:11px;font-weight:700}
+  .sb .it.on{background:var(--orange-bg);color:var(--orange);box-shadow:inset 0 1px 0 #fff,var(--shadow-s)}
+  .sb .it svg{width:19px;height:19px}
+  .main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+  .topbar{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--paper);border-bottom:1px solid var(--line)}
+  .topbar h3{font-size:16px;font-weight:700}
+  .topbar .sub{font-size:12px;color:var(--muted);margin-top:1px}
+  .topbar .sp{flex:1}
+  .body{flex:1;min-height:0;padding:14px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+  .panel{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow-s)}
+  .phead{padding:12px 14px;border-bottom:1px solid var(--line-2)}
+  .tabs{display:flex;gap:8px;padding:10px 14px 0}
+  .tab{font-size:13px;font-weight:700;color:var(--muted);padding:6px 12px;border-radius:9px}
+  .tab.on{background:linear-gradient(180deg,#FFE2BF,#FFC98A);color:#8A4A0B;box-shadow:var(--shadow-s)}
+  .toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .inp{height:36px;border:1px solid var(--line);border-radius:9px;background:var(--paper);display:flex;align-items:center;gap:7px;padding:0 11px;color:var(--muted);font-size:12.5px;box-shadow:inset 0 1px 2px rgba(0,0,0,.04)}
+  .inp.sq{border-color:var(--orange-bd);background:var(--orange-bg);color:var(--orange);font-weight:700}
+  .inp svg{width:15px;height:15px;flex:none;opacity:.6}
+  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .metric{display:flex;align-items:center;gap:11px;padding:11px 13px;border-radius:13px;border:1px solid rgba(0,0,0,.06);background:linear-gradient(180deg,#fff,#fcfbf9);box-shadow:var(--shadow-m)}
+  .metric .ic{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;color:#fff;flex:none}
+  .metric .ic svg{width:20px;height:20px}
+  .metric .v{font-size:22px;font-weight:800;letter-spacing:-.4px}
+  .metric .l{font-size:11.5px;color:var(--muted);margin-top:-2px}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:12px;font-weight:700;color:var(--ink-2);text-align:left;padding:9px 12px;background:var(--bg);border-bottom:1px solid var(--line);white-space:nowrap}
+  td{font-size:13px;padding:11px 12px;border-bottom:1px solid var(--line-2);white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  .tblwrap{flex:1;min-height:0;overflow:auto}
+  .pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px;border:1px solid}
+  .pill.g{background:#EAF7EE;color:#2F7D45;border-color:#BFE5CB}
+  .pill.o{background:var(--orange-bg);color:#A85A10;border-color:var(--orange-bd)}
+  .pill.b{background:#EAF1FE;color:#2B62C4;border-color:#C3D8FA}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .link{color:var(--orange);font-weight:700}
+  .btn2{height:34px;padding:0 13px;border-radius:9px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  .btn2 svg{width:15px;height:15px}
+  .btn2.pri{background:linear-gradient(180deg,var(--orange-l),var(--orange));color:#fff;box-shadow:0 2px 5px rgba(240,124,31,.35)}
+  .btn2.out{background:var(--paper);border:1px solid var(--line);color:var(--ink-2)}
+  .btn2.dis{opacity:.45;cursor:not-allowed}
+  .btn2.sm{height:28px;padding:0 10px;font-size:12px;border-radius:8px}
+  .icon-btn{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted)}
+  .icon-btn svg{width:15px;height:15px}
+  .icon-btn.danger{color:#C2410C}
+  .fld{margin-bottom:12px}
+  .fld .lb{font-size:12.5px;font-weight:700;margin-bottom:5px;display:flex;gap:4px;align-items:center}
+  .fld .lb .req{color:#C2410C}
+  .fld .lb .opt{color:var(--muted);font-weight:400;font-size:12px}
+  .box{height:34px;border:1px solid var(--line);border-radius:9px;background:var(--paper);display:flex;align-items:center;padding:0 11px;font-size:13px;color:var(--ink);box-shadow:inset 0 1px 2px rgba(0,0,0,.04)}
+  .box.ph{color:var(--muted)}
+  .box.err{border-color:#E39B7A;background:#FFF4F0}
+  .box.suf{justify-content:flex-end;gap:6px}
+  .box .unit{font-size:11.5px;color:var(--muted);border-left:1px solid var(--line);padding-left:7px;margin-left:auto}
+  .split{display:grid;grid-template-columns:330px minmax(0,1fr);gap:12px;flex:1;min-height:0}
+  .totalbar{margin-top:10px;display:flex;align-items:center;justify-content:space-between;padding:11px 15px;border-radius:11px;border:1px solid #F3D6B4;background:#FFF6EC}
+  .totalbar .n{font-size:12.5px;color:var(--muted)}
+  .totalbar .v{font-size:23px;font-weight:800;color:var(--orange)}
+  .hint{font-size:11.5px;color:var(--muted);margin-top:3px}
+  .overlay{position:absolute;inset:0;background:rgba(30,26,22,.42);display:grid;place-items:center;z-index:30;padding:24px}
+  .dlg{background:var(--paper);border-radius:14px;box-shadow:var(--shadow-l);width:100%;max-width:860px;max-height:100%;display:flex;flex-direction:column;overflow:hidden}
+  .dlg .dh{padding:15px 18px;border-bottom:1px solid var(--line-2)}
+  .dlg .dh .t{font-size:16px;font-weight:700}
+  .dlg .dh .s{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .dlg .df{padding:13px 18px;border-top:1px solid var(--line-2);display:flex;align-items:center;gap:9px;background:var(--panel)}
+  .dlg .df .sp{flex:1}
+  .dlg .dc{padding:14px 18px;overflow:auto;flex:1;min-height:0}
+  .seg{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:2px}
+  .seg span{font-size:12.5px;font-weight:700;padding:4px 11px;border-radius:7px;color:var(--muted)}
+  .seg span.on{background:var(--paper);color:var(--orange);box-shadow:var(--shadow-s)}
+  .callout{position:absolute;z-index:70;background:#2A2724;color:#fff;border-radius:11px;padding:9px 13px;font-size:13px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.35);max-width:280px;line-height:1.5;display:none}
+  .callout.on{display:block}
+  .callout::after{content:"";position:absolute;width:10px;height:10px;background:#2A2724;transform:rotate(45deg);left:18px;bottom:-5px}
+  .warnbar{display:flex;align-items:center;gap:8px;background:#FFF4E6;border:1px solid #F6C99A;color:#8A4A0B;border-radius:10px;padding:9px 12px;font-size:12.5px;font-weight:700}
+  .toast{position:absolute;left:50%;transform:translateX(-50%);bottom:76px;z-index:80;background:#2A2724;color:#fff;font-size:13px;font-weight:700;padding:10px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:none}
+  .toast.on{display:block}
+  .toast.err{background:#B23A17}
+  .note{font-size:12px;color:var(--muted);padding:8px 20px;background:#FFF8EF;border-top:1px solid var(--line);text-align:center}
+
+  /* 文字稿 */
+  .transcript{display:none;padding:24px 40px;overflow:auto;background:var(--paper);height:100%}
+  .transcript.on{display:block}
+  .transcript h2{font-size:20px;margin-bottom:6px}
+  .transcript .sl{color:var(--muted);font-size:13px;margin-bottom:18px}
+  .transcript .row{display:flex;gap:14px;padding:11px 0;border-bottom:1px dashed var(--line)}
+  .transcript .row .n{width:26px;flex:none;font-weight:800;color:var(--orange)}
+  .transcript .row .t{font-weight:700;font-size:14.5px}
+  .transcript .row .d{color:var(--ink-2);font-size:13.5px;margin-top:2px}
+  @media print{
+    .ph,.ctrl,.side,.caption{display:none!important}
+    .transcript{display:block!important;height:auto}
+    body{background:#fff}
+  }
+</style>
+</head>
+<body>
+<div class="player">
+  <header class="ph">
+    <h1>采购员操作动画</h1>
+    <span class="tag">精益厨房 · 采购模块</span>
+    <span class="tag">界面按 2026-12 版本绘制</span>
+    <div class="sp"></div>
+    <button class="btn outline" id="btnText">文字稿</button>
+    <button class="btn outline" id="btnPrint">打印</button>
+    <button class="btn primary" id="btnRestart">从头播放</button>
+  </header>
+
+  <div class="stagewrap">
+    <div class="stage">
+      <div class="viewport" id="viewport">
+        <div id="scene"></div>
+        <div class="halo" id="halo"></div>
+        <div class="pointer" id="pointer">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none"><path d="M5 2.5 19 12.5 12.6 13.6 9.8 20.2 5 2.5Z" fill="#fff" stroke="#2A2724" stroke-width="1.4" stroke-linejoin="round"/></svg>
+        </div>
+        <div class="callout" id="callout"></div>
+        <div class="toast" id="toast"></div>
+        <div class="caption">
+          <div class="cap"><div class="k" id="capK">第 1 步</div><div class="t" id="capT"></div></div>
+          <div class="badge" id="capB">点右上角「新增采购单」</div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="k"><div class="step" id="sideStep">STEP 1 / 14</div><h2 id="sideTitle"></h2></div>
+      <div class="say" id="sideSay"></div>
+      <div class="do" id="sideDo"></div>
+      <div class="list" id="sideList"></div>
+      <div class="foot"><span id="sideFoot">空格播放/暂停 · ←→ 切换步骤</span></div>
+    </aside>
+  </div>
+
+  <div class="ctrl">
+    <button class="btn outline" id="btnPrev">◀ 上一步</button>
+    <button class="btn primary" id="btnPlay">▶ 播放</button>
+    <button class="btn outline" id="btnNext">下一步 ▶</button>
+    <div class="speed" id="speed">
+      <button data-s="0.6">慢</button><button data-s="1" class="on">正常</button><button data-s="1.6">快</button>
+    </div>
+    <div class="prog" id="prog"><i id="progBar" style="width:0%"></i></div>
+    <div class="time num" id="time">0:00 / 0:00</div>
+  </div>
+</div>
+
+<div class="transcript" id="transcript"></div>
+<button class="btn primary" id="btnBack" style="display:none;position:fixed;top:14px;right:20px;z-index:99;box-shadow:var(--shadow-m)">← 返回动画</button>
+
+<!-- ══════════ 场景 ══════════ -->
+
+<template id="s1"><div class="app">
+  <aside class="sb">
+    <div class="lg">精</div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>工作台</span></div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>排菜</span></div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M9 21H5a2 2 0 0 1-2-2v-4M15 21h4a2 2 0 0 0 2-2v-4"/></svg><span>切配</span></div>
+    <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg><span>采购</span></div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"/><rect x="2" y="3" width="20" height="5" rx="1"/></svg><span>库存</span></div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg><span>菜品</span></div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>原料</span></div>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <div><h3>采购管理</h3><div class="sub">记录实际采购流水，补全原料与供应商数据</div></div>
+      <div class="sp"></div>
+      <button class="btn2 out" data-spot="export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>导出数据</button>
+      <button class="btn2 pri" data-spot="new"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>新增采购单</button>
+    </div>
+    <div class="body">
+      <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
+        <div class="tabs"><span class="tab on">采购单</span><span class="tab">采购台账</span><span class="tab">采购汇总</span></div>
+        <div class="body" style="padding:12px;gap:12px">
+          <div class="toolbar">
+            <div class="inp" style="min-width:210px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>搜索单号、供应商、采购人</div>
+            <div class="inp" style="width:190px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>2026年12月8日</div>
+            <div class="inp sq" style="width:120px">全部门店</div>
+            <div class="inp sq" style="width:130px">全部供应商</div>
+            <div class="inp sq" style="width:100px">全部状态</div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#FFAA33,#F07C1F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></div><div><div class="v num">¥1,240.00</div><div class="l">采购金额</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#5B9FFF,#2F6FE0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z"/></svg></div><div><div class="v num">8</div><div class="l">采购单</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#5BBE6E,#2E9E52)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></div><div><div class="v num">23</div><div class="l">原料明细</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#9F8CFF,#6E54E8)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 3h15v13H1zM16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/></svg></div><div><div class="v num">5</div><div class="l">供应商</div></div></div>
+          </div>
+          <div class="tblwrap panel">
+            <table>
+              <thead><tr><th>序号</th><th>采购日期</th><th>供应商</th><th>门店</th><th>明细项</th><th>金额</th><th>采购人</th><th>录入人</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr><td class="num">1</td><td class="num">2026-12-08</td><td><b>华东蔬菜配送</b></td><td>总店</td><td class="num">4 项</td><td class="num">¥286.00</td><td>张师傅</td><td>zhang</td><td><span class="pill g">正常</span></td></tr>
+                <tr><td class="num">2</td><td class="num">2026-12-08</td><td><b>鑫源肉食</b></td><td>总店</td><td class="num">3 项</td><td class="num">¥512.00</td><td>张师傅</td><td>zhang</td><td><span class="pill g">正常</span></td></tr>
+                <tr><td class="num">3</td><td class="num">2026-12-07</td><td><b>老李调味品</b></td><td>总店</td><td class="num">6 项</td><td class="num">¥168.00</td><td>李厨</td><td>zhang</td><td><span class="pill g">正常</span></td></tr>
+                <tr><td class="num">4</td><td class="num">2026-12-07</td><td><b>华东蔬菜配送</b></td><td>分店</td><td class="num">2 项</td><td class="num">¥74.00</td><td>张师傅</td><td>zhang</td><td><span class="pill g">正常</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div></template>
+
+<template id="s2"><div class="app">
+  <aside class="sb">
+    <div class="lg">精</div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>工作台</span></div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>排菜</span></div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3H5a2 2 0 0 0-2 2v4M15 3h4a2 2 0 0 1 2 2v4M9 21H5a2 2 0 0 1-2-2v-4M15 21h4a2 2 0 0 0 2-2v-4"/></svg><span>切配</span></div>
+    <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg><span>采购</span></div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 8v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"/><rect x="2" y="3" width="20" height="5" rx="1"/></svg><span>库存</span></div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 3h16v18H4z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg><span>菜品</span></div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span>原料</span></div>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <div><h3>新增采购单</h3><div class="sub">一张供应商单据可录入多个原料，保存后进入采购台账</div></div>
+      <div class="sp"></div>
+      <button class="btn2 out" data-spot="cont">保存并新增下一张</button>
+      <button class="btn2 pri" data-spot="save">保存采购单</button>
+    </div>
+    <div class="body">
+      <div class="split">
+        <div class="panel" style="padding:14px;overflow:auto">
+          <div style="font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.5px;margin-bottom:12px">单据信息</div>
+          <div class="fld"><div class="lb">采购日期 <span class="req">*</span></div><div class="box"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.5"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>2026-12-08</div></div>
+          <div class="fld"><div class="lb">门店 <span class="req">*</span></div><div class="box ph">选择门店</div></div>
+          <div class="fld" data-spot="supplier"><div class="lb">供应商 <span class="req">*</span></div><div style="display:flex;gap:8px"><div class="box ph" style="flex:1">选择供应商</div><div class="icon-btn" style="border:1px solid var(--line);width:34px;height:34px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg></div></div></div>
+          <div class="fld"><div class="lb">单据编号 <span class="opt">(可选)</span></div><div class="box ph">供应商送货单上的编号</div></div>
+          <div class="fld"><div class="lb">实际采购人 <span class="opt">(可选)</span></div><div class="box ph">谁去买的这趟货</div></div>
+          <div class="fld"><div class="lb">付款人 <span class="opt">(可选)</span></div><div class="box ph">谁掏的钱</div></div>
+          <div class="fld" style="margin-bottom:0"><div class="lb">备注 <span class="opt">(可选)</span></div><div class="box ph">想说的话</div></div>
+        </div>
+        <div class="panel" style="padding:14px;display:flex;flex-direction:column;min-height:0">
+          <div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn2 out dis" data-spot="fill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>载入常供原料</button></div>
+          <div class="tblwrap panel" style="flex:1;border-style:dashed">
+            <div style="padding:26px;text-align:center;color:var(--muted);font-size:13px">还没有采购明细<br><span style="font-size:12px">点击「添加原料」开始</span></div>
+          </div>
+          <div class="totalbar"><span class="n">共 0 项</span><span class="v num">合计 ¥0.00</span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div></template>
+
+<template id="s3"><div class="app">
+  <aside class="sb">
+    <div class="lg">精</div>
+    <div class="it"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>工作台</span></div>
+    <div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg><span>采购</span></div>
+  </aside>
+  <main class="main">
+    <div class="topbar">
+      <div><h3>新增采购单</h3><div class="sub">一张供应商单据可录入多个原料，保存后进入采购台账</div></div>
+      <div class="sp"></div>
+      <button class="btn2 out">保存并新增下一张</button>
+      <button class="btn2 pri">保存采购单</button>
+    </div>
+    <div class="body">
+      <div class="split">
+        <div class="panel" style="padding:14px;overflow:auto">
+          <div style="font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.5px;margin-bottom:12px">单据信息</div>
+          <div class="fld"><div class="lb">采购日期 <span class="req">*</span></div><div class="box"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" style="opacity:.5"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>2026-12-08</div></div>
+          <div class="fld"><div class="lb">门店 <span class="req">*</span></div><div class="box">总店</div></div>
+          <div class="fld" data-spot="supplier"><div class="lb">供应商 <span class="req">*</span></div><div style="display:flex;gap:8px"><div class="box" style="flex:1;border-color:var(--orange-bd);background:var(--orange-bg);color:var(--orange);font-weight:700">华东蔬菜配送</div><div class="icon-btn" style="border:1px solid var(--line);width:34px;height:34px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg></div></div></div>
+          <div class="fld"><div class="lb">单据编号 <span class="opt">(可选)</span></div><div class="box ph">供应商送货单上的编号</div></div>
+          <div class="fld"><div class="lb">实际采购人 <span class="opt">(可选)</span></div><div class="box ph">谁去买的这趟货</div></div>
+          <div class="fld"><div class="lb">付款人 <span class="opt">(可选)</span></div><div class="box ph">谁掏的钱</div></div>
+          <div class="fld" style="margin-bottom:0"><div class="lb">备注 <span class="opt">(可选)</span></div><div class="box ph">想说的话</div></div>
+        </div>
+        <div class="panel" style="padding:14px;display:flex;flex-direction:column;min-height:0">
+          <div style="display:flex;justify-content:flex-end;margin-bottom:10px">
+            <button class="btn2 out" data-spot="fill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>载入常供原料</button>
+            <button class="btn2 out sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>添加原料</button>
+          </div>
+          <div class="tblwrap panel" style="flex:1;border-style:dashed">
+            <div style="padding:26px;text-align:center;color:var(--muted);font-size:13px">还没有采购明细<br><span style="font-size:12px">点击「添加原料」开始</span></div>
+          </div>
+          <div class="totalbar"><span class="n">共 0 项</span><span class="v num">合计 ¥0.00</span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div></template>
+
+<template id="s4"><div class="app">
+  <aside class="sb"><div class="lg">精</div><div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg><span>采购</span></div></aside>
+  <main class="main">
+    <div class="topbar"><div><h3>新增采购单</h3><div class="sub">一张供应商单据可录入多个原料</div></div><div class="sp"></div><button class="btn2 out">保存并新增下一张</button><button class="btn2 pri">保存采购单</button></div>
+    <div class="body" style="position:relative">
+      <div class="overlay">
+        <div class="dlg" style="max-width:880px">
+          <div class="dh"><div class="t">载入常供原料</div><div class="s">选择本次实际采购的原料，加入后数量与金额由业务人员填写</div></div>
+          <div class="dc" style="padding:12px 16px">
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+              <div class="seg"><span class="on">原料</span><span>调味品</span><span>香料</span></div>
+              <div class="inp" style="width:260px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>搜索名称或编码</div>
+            </div>
+            <div class="tblwrap panel">
+              <table>
+                <thead><tr><th style="width:36px"></th><th>编号</th><th>名称</th><th>分类</th><th>采购规格</th><th>采购单位</th><th>最近单价</th></tr></thead>
+                <tbody>
+                  <tr style="background:#FFF6EC"><td><span style="color:var(--orange)">✔</span></td><td class="mono" style="color:var(--muted);font-size:12px">ING-0012</td><td><b>土豆</b></td><td>根茎类</td><td>散称</td><td><b>斤</b></td><td class="num">¥2.50</td></tr>
+                  <tr style="background:#FFF6EC"><td><span style="color:var(--orange)">✔</span></td><td class="mono" style="color:var(--muted);font-size:12px">ING-0031</td><td><b>紫长茄</b></td><td>茄果类</td><td>散称</td><td><b>斤</b></td><td class="num">¥4.80</td></tr>
+                  <tr><td style="color:var(--muted)">○</td><td class="mono" style="color:var(--muted);font-size:12px">ING-0044</td><td><b>西红柿</b></td><td>茄果类</td><td>散称</td><td><b>斤</b></td><td class="num">¥3.20</td></tr>
+                  <tr><td style="color:var(--muted)">○</td><td class="mono" style="color:var(--muted);font-size:12px">ING-0058</td><td><b>55号椒</b></td><td>茄果类</td><td>散称</td><td><b>斤</b></td><td class="num">¥3.60</td></tr>
+                  <tr><td style="color:var(--muted)">○</td><td class="mono" style="color:var(--muted);font-size:12px">ING-0070</td><td><b>生菜</b></td><td>叶菜类</td><td>19斤/箱</td><td><b>箱</b></td><td class="num">¥38.00</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="df"><span style="font-size:12px;color:var(--muted)">已选择 2 项</span><div class="sp"></div><button class="btn2 out">取消</button><button class="btn2 pri" data-spot="join"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>加入明细</button></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div></template>
+
+<template id="s5"><div class="app">
+  <aside class="sb"><div class="lg">精</div><div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg><span>采购</span></div></aside>
+  <main class="main">
+    <div class="topbar"><div><h3>新增采购单</h3><div class="sub">一张供应商单据可录入多个原料</div></div><div class="sp"></div><button class="btn2 out">保存并新增下一张</button><button class="btn2 pri">保存采购单</button></div>
+    <div class="body">
+      <div class="split">
+        <div class="panel" style="padding:14px;overflow:auto">
+          <div style="font-size:12.5px;font-weight:700;color:var(--muted);letter-spacing:.5px;margin-bottom:12px">单据信息</div>
+          <div class="fld"><div class="lb">采购日期 <span class="req">*</span></div><div class="box">2026-12-08</div></div>
+          <div class="fld"><div class="lb">门店 <span class="req">*</span></div><div class="box">总店</div></div>
+          <div class="fld"><div class="lb">供应商 <span class="req">*</span></div><div style="display:flex;gap:8px"><div class="box" style="flex:1;border-color:var(--orange-bd);background:var(--orange-bg);color:var(--orange);font-weight:700">华东蔬菜配送</div><div class="icon-btn" style="border:1px solid var(--line);width:34px;height:34px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg></div></div></div>
+          <div class="fld"><div class="lb">单据编号 <span class="opt">(可选)</span></div><div class="box ph">供应商送货单上的编号</div></div>
+          <div class="fld"><div class="lb">实际采购人 <span class="opt">(可选)</span></div><div class="box ph">谁去买的这趟货</div></div>
+          <div class="fld"><div class="lb">付款人 <span class="opt">(可选)</span></div><div class="box ph">谁掏的钱</div></div>
+          <div class="fld" style="margin-bottom:0"><div class="lb">备注 <span class="opt">(可选)</span></div><div class="box ph">想说的话</div></div>
+        </div>
+        <div class="panel" style="padding:14px;display:flex;flex-direction:column;min-height:0">
+          <div style="display:flex;justify-content:flex-end;margin-bottom:10px"><button class="btn2 out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>载入常供原料</button><button class="btn2 out sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>添加原料</button></div>
+          <div class="warnbar" style="margin-bottom:8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16h.01"/></svg>注意看：「数量」框右边<b>没有单位</b>——单位在左边「采购规格」那一栏；「单价」框里的数是<b>上次的价格</b>，要改成今天谈的价。</div>
+          <div class="tblwrap panel" style="flex:1">
+            <table>
+              <thead><tr><th>原料</th><th>类别</th><th>采购规格</th><th>单价</th><th>数量</th><th>金额</th><th style="width:44px"></th></tr></thead>
+              <tbody>
+                <tr><td><b style="color:var(--orange)">土豆</b></td><td><span class="pill g">每日鲜采</span></td><td><span class="pill" style="background:var(--bg);color:var(--ink-2);border-color:var(--line)">散称</span></td><td style="text-align:right" data-spot="price"><div class="box suf" style="height:32px;justify-content:flex-end">2.80<span class="unit">元</span></div></td><td style="text-align:right" data-spot="qty"><div class="box suf" style="height:32px;justify-content:flex-end">20</div></td><td style="text-align:right"><div class="box suf" style="height:32px;justify-content:flex-end;font-weight:700">56.00<span class="unit">元</span></div></td><td><div class="icon-btn danger" data-spot="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></div></td></tr>
+                <tr><td><b style="color:var(--orange)">紫长茄</b></td><td><span class="pill g">每日鲜采</span></td><td><span class="pill" style="background:var(--bg);color:var(--ink-2);border-color:var(--line)">散称</span></td><td style="text-align:right"><div class="box suf" style="height:32px;justify-content:flex-end">5.20<span class="unit">元</span></div></td><td style="text-align:right"><div class="box suf" style="height:32px;justify-content:flex-end">12</div></td><td style="text-align:right"><div class="box suf" style="height:32px;justify-content:flex-end;font-weight:700">62.40<span class="unit">元</span></div></td><td><div class="icon-btn danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></div></td></tr>
+                <tr><td><b style="color:var(--orange)">生菜</b></td><td><span class="pill g">每日鲜采</span></td><td><span class="pill" style="background:var(--bg);color:var(--ink-2);border-color:var(--line)">19斤/箱</span></td><td style="text-align:right"><div class="box suf" style="height:32px;justify-content:flex-end">38.00<span class="unit">元</span></div></td><td style="text-align:right"><div class="box suf" style="height:32px;justify-content:flex-end">1</div></td><td style="text-align:right"><div class="box suf" style="height:32px;justify-content:flex-end;font-weight:700">38.00<span class="unit">元</span></div></td><td><div class="icon-btn danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></div></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="totalbar"><span class="n">共 3 项</span><span class="v num">合计 ¥156.40</span></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div></template>
+
+<!-- ⚠ 未使用占位：s6 / s7 / s9 三个模板当前没有场景引用。其中 s6 画的是「请选择供应商」弹窗，
+     真实系统里那个按钮只是禁用、不会弹窗——如要启用请先按实际界面重画，勿直接接线。 -->
+<template id="s6"><div class="app">
+  <aside class="sb"><div class="lg">精</div><div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg><span>采购</span></div></aside>
+  <main class="main">
+    <div class="topbar"><div><h3>新增采购单</h3><div class="sub">一张供应商单据可录入多个原料</div></div><div class="sp"></div><button class="btn2 out">保存并新增下一张</button><button class="btn2 pri" data-spot="save">保存采购单</button></div>
+    <div class="body" style="position:relative">
+      <div class="overlay">
+        <div class="dlg" style="max-width:420px">
+          <div class="dh"><div class="t">请选择供应商</div><div class="s">先选好供应商，才能把这家常送的原料带出来</div></div>
+          <div class="dc" style="padding:14px 16px">
+            <div class="fld" style="margin-bottom:0"><div class="lb">供应商 <span class="req">*</span></div><div class="box ph">选择供应商</div></div>
+          </div>
+          <div class="df"><div class="sp"></div><button class="btn2 out">取消</button><button class="btn2 pri dis">确定</button></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div></template>
+
+<template id="s7"><div class="app">
+  <aside class="sb"><div class="lg">精</div><div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg><span>采购</span></div></aside>
+  <main class="main">
+    <div class="topbar"><div><h3>采购管理</h3><div class="sub">记录实际采购流水，补全原料与供应商数据</div></div><div class="sp"></div><button class="btn2 out" data-spot="export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>导出数据</button><button class="btn2 pri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>新增采购单</button></div>
+    <div class="body">
+      <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
+        <div class="tabs"><span class="tab">采购单</span><span class="tab on">采购台账</span><span class="tab">采购汇总</span></div>
+        <div class="body" style="padding:12px;gap:12px">
+          <div class="toolbar">
+            <div class="inp" style="min-width:190px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>搜索原料、供应商、采购人</div>
+            <div class="inp sq" style="width:190px" data-spot="date"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>2026年12月8日</div>
+            <div class="inp sq" style="width:120px">全部门店</div>
+            <div class="inp sq" style="width:130px" data-spot="allsup">全部供应商</div>
+            <div class="inp sq" style="width:100px">全部状态</div>
+          </div>
+          <div class="metrics">
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#FFAA33,#F07C1F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></div><div><div class="v num">¥286.00</div><div class="l">采购金额</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#5B9FFF,#2F6FE0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z"/></svg></div><div><div class="v num">1</div><div class="l">采购单</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#5BBE6E,#2E9E52)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></div><div><div class="v num">4</div><div class="l">原料明细</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#9F8CFF,#6E54E8)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 3h15v13H1zM16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/></svg></div><div><div class="v num">1</div><div class="l">供应商</div></div></div>
+          </div>
+          <div class="tblwrap panel">
+            <table>
+              <thead><tr><th>日期</th><th>门店</th><th>供应商</th><th>原料</th><th>类别</th><th>采购数量</th><th>单价</th><th>金额</th><th>采购人</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr><td class="num">2026-12-08</td><td>总店</td><td><b>华东蔬菜配送</b></td><td><b style="color:var(--orange)">土豆</b></td><td><span class="pill g">每日鲜采</span></td><td class="num">20 斤</td><td class="num">¥2.80</td><td class="num"><b>¥56.00</b></td><td>张师傅</td><td><span class="pill g">正常</span></td></tr>
+                <tr><td class="num">2026-12-08</td><td>总店</td><td><b>华东蔬菜配送</b></td><td><b style="color:var(--orange)">紫长茄</b></td><td><span class="pill g">每日鲜采</span></td><td class="num">12 斤</td><td class="num">¥5.20</td><td class="num"><b>¥62.40</b></td><td>张师傅</td><td><span class="pill g">正常</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div></template>
+
+<template id="s8"><div class="app">
+  <aside class="sb"><div class="lg">精</div><div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg><span>采购</span></div></aside>
+  <main class="main">
+    <div class="topbar"><div><h3>采购管理</h3><div class="sub">记录实际采购流水，补全原料与供应商数据</div></div><div class="sp"></div><button class="btn2 out" data-spot="export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>导出数据</button><button class="btn2 pri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>新增采购单</button></div>
+    <div class="body" style="position:relative">
+      <div class="overlay">
+        <div class="dlg" style="max-width:1000px">
+          <div class="dh"><div class="t">导出采购数据</div><div class="s">选择范围后右侧实时预览，确认无误再导出</div></div>
+          <div class="dc" style="padding:0;display:grid;grid-template-columns:300px minmax(0,1fr)">
+            <div style="border-right:1px solid var(--line);background:var(--panel);padding:14px">
+              <div style="font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:8px">导出内容</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
+                <div style="border:1px solid var(--orange-bd);background:var(--orange-bg);border-radius:9px;padding:8px;font-size:12.5px;font-weight:700"><input type="radio" checked> 采购明细</div>
+                <div style="border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px;font-size:12.5px;font-weight:700"><input type="radio"> 采购单汇总</div>
+                <div style="border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px;font-size:12.5px;font-weight:700"><input type="radio"> 类别汇总</div>
+                <div style="border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px;font-size:12.5px;font-weight:700"><input type="radio"> 供应商汇总</div>
+              </div>
+              <div style="font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:8px">时间范围</div>
+              <div class="box" style="margin-bottom:10px">本月</div>
+              <div style="font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:8px">单据状态</div>
+              <div class="box" style="margin-bottom:10px">仅正常</div>
+              <div style="font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:8px">门店</div>
+              <div class="box" style="margin-bottom:10px">全部门店</div>
+              <div style="font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:8px">供应商</div>
+              <div class="box">全部供应商</div>
+            </div>
+            <div style="padding:14px">
+              <div style="font-size:14px;font-weight:800">导出预览</div>
+              <div style="font-size:11.5px;color:var(--muted);margin-bottom:10px">采购明细-2026-12-08.csv</div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">
+                <div style="border:1px solid var(--line);border-radius:9px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">记录数</div><div style="font-weight:800" class="num">23</div></div>
+                <div style="border:1px solid var(--line);border-radius:9px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">合计金额</div><div style="font-weight:800;color:var(--orange)" class="num">¥1,240.00</div></div>
+                <div style="border:1px solid var(--line);border-radius:9px;padding:8px 10px"><div style="font-size:11px;color:var(--muted)">字段数</div><div style="font-weight:800" class="num">10</div></div>
+              </div>
+              <div class="tblwrap panel" style="max-height:230px">
+                <table>
+                  <thead><tr><th>日期</th><th>门店</th><th>供应商</th><th>食材</th><th>类别</th><th>数量</th><th>单位</th><th>单价</th><th>金额</th><th>付款人</th></tr></thead>
+                  <tbody>
+                    <tr><td class="num">2026-12-08</td><td>总店</td><td>华东蔬菜配送</td><td>土豆</td><td>每日鲜采</td><td class="num">20</td><td>斤</td><td class="num">2.80</td><td class="num">56.00</td><td>张师傅</td></tr>
+                    <tr><td class="num">2026-12-08</td><td>总店</td><td>华东蔬菜配送</td><td>紫长茄</td><td>每日鲜采</td><td class="num">12</td><td>斤</td><td class="num">5.20</td><td class="num">62.40</td><td>张师傅</td></tr>
+                    <tr><td class="num">2026-12-08</td><td>总店</td><td>鑫源肉食</td><td>猪后腿肉</td><td>每日鲜采</td><td class="num">15</td><td>斤</td><td class="num">18.50</td><td class="num">277.50</td><td>张师傅</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="df"><div class="sp"></div><button class="btn2 out">取消</button><button class="btn2 pri" data-spot="dl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>导出数据</button></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div></template>
+
+<template id="s9"><div class="app">
+  <aside class="sb"><div class="lg">精</div><div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg><span>采购</span></div></aside>
+  <main class="main">
+    <div class="topbar"><div><h3>采购管理</h3><div class="sub">记录实际采购流水，补全原料与供应商数据</div></div><div class="sp"></div><button class="btn2 out">导出数据</button><button class="btn2 pri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>新增采购单</button></div>
+    <div class="body">
+      <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
+        <div class="tabs"><span class="tab on">采购单</span><span class="tab">采购台账</span><span class="tab">采购汇总</span></div>
+        <div class="body" style="padding:12px;gap:12px">
+          <div class="toolbar"><div class="inp" style="min-width:210px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>搜索单号、供应商、采购人</div><div class="inp sq" style="width:190px">全部日期</div><div class="inp sq" style="width:120px">全部门店</div><div class="inp sq" style="width:130px">全部供应商</div><div class="inp sq" style="width:100px">全部状态</div></div>
+          <div class="tblwrap panel">
+            <table>
+              <thead><tr><th>序号</th><th>采购日期</th><th>供应商</th><th>门店</th><th>明细项</th><th>金额</th><th>采购人</th><th>录入人</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr><td class="num">1</td><td class="num">2026-12-08</td><td><b>华东蔬菜配送</b></td><td>总店</td><td class="num">3 项</td><td class="num"><b>¥156.40</b></td><td>张师傅</td><td>zhang</td><td><span class="pill g">正常</span></td></tr>
+                <tr><td class="num">2</td><td class="num">2026-12-08</td><td><b>鑫源肉食</b></td><td>总店</td><td class="num">3 项</td><td class="num"><b>¥512.00</b></td><td>张师傅</td><td>zhang</td><td><span class="pill g">正常</span></td></tr>
+                <tr><td class="num">3</td><td class="num">2026-12-07</td><td><b>老李调味品</b></td><td>总店</td><td class="num">6 项</td><td class="num"><b>¥168.00</b></td><td>李厨</td><td>zhang</td><td><span class="pill g">正常</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div></template>
+
+<template id="s10"><div class="app" style="background:#2A2724;place-content:center">
+  <div style="background:var(--paper);border-radius:14px;box-shadow:var(--shadow-l);max-width:560px;padding:28px 30px;text-align:center">
+    <div style="width:52px;height:52px;border-radius:50%;background:#EAF7EE;color:#2F7D45;display:grid;place-items:center;margin:0 auto 14px">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M20 6 9 17l-5-5"/></svg>
+    </div>
+    <div style="font-size:19px;font-weight:800;margin-bottom:6px">采购单已保存</div>
+    <div style="font-size:14px;color:var(--ink-2)">单号 <b class="mono">PO-0011</b>　共 3 项　合计 <b class="num" style="color:var(--orange)">¥156.40</b></div>
+    <div style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--line);font-size:13.5px;color:var(--ink-2)">
+      已进「采购台账」和「采购单」列表。<br>
+      <span style="color:#B23A17;font-weight:700">别忘了：系统不记「已付款」，付没付自己另外记一笔。</span>
+    </div>
+  </div>
+</div></template>
+
+<template id="s11"><div class="app">
+  <aside class="sb"><div class="lg">精</div><div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg><span>采购</span></div></aside>
+  <main class="main">
+    <div class="topbar"><div><h3>采购管理</h3><div class="sub">记录实际采购流水，补全原料与供应商数据</div></div><div class="sp"></div><button class="btn2 out" data-spot="export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>导出数据</button><button class="btn2 pri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>新增采购单</button></div>
+    <div class="body">
+      <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
+        <div class="tabs"><span class="tab">采购单</span><span class="tab">采购汇总</span><span class="tab on">采购台账</span></div>
+        <div class="body" style="padding:12px;gap:12px">
+          <div class="toolbar"><div class="inp" style="min-width:180px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>搜索原料、供应商、采购人</div><div class="inp sq" style="width:200px">2026年12月1日 — 2026年12月8日</div><div class="inp sq" style="width:120px">全部门店</div><div class="inp sq" style="width:130px" data-spot="allsup">全部供应商</div><div class="inp sq" style="width:100px">全部状态</div></div>
+          <div class="metrics">
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#FFAA33,#F07C1F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></div><div><div class="v num">¥1,240.00</div><div class="l">采购金额</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#5B9FFF,#2F6FE0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z"/></svg></div><div><div class="v num">8</div><div class="l">采购单</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#5BBE6E,#2E9E52)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></div><div><div class="v num">23</div><div class="l">原料明细</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#9F8CFF,#6E54E8)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 3h15v13H1zM16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/></svg></div><div><div class="v num">5</div><div class="l">供应商</div></div></div>
+          </div>
+          <div class="tblwrap panel">
+            <table>
+              <thead><tr><th>日期</th><th>门店</th><th>供应商</th><th>原料</th><th>类别</th><th>采购数量</th><th>单价</th><th>金额</th><th>采购人</th><th>状态</th></tr></thead>
+              <tbody>
+                <tr><td class="num">2026-12-08</td><td>总店</td><td><b>华东蔬菜配送</b></td><td><b style="color:var(--orange)">土豆</b></td><td><span class="pill g">每日鲜采</span></td><td class="num">20 斤</td><td class="num">¥2.80</td><td class="num"><b>¥56.00</b></td><td>张师傅</td><td><span class="pill g">正常</span></td></tr>
+                <tr><td class="num">2026-12-08</td><td>总店</td><td><b>华东蔬菜配送</b></td><td><b style="color:var(--orange)">紫长茄</b></td><td><span class="pill g">每日鲜采</span></td><td class="num">12 斤</td><td class="num">¥5.20</td><td class="num"><b>¥62.40</b></td><td>张师傅</td><td><span class="pill g">正常</span></td></tr>
+                <tr><td class="num">2026-12-07</td><td>总店</td><td><b>鑫源肉食</b></td><td><b style="color:var(--orange)">猪后腿肉</b></td><td><span class="pill g">每日鲜采</span></td><td class="num">15 斤</td><td class="num">¥18.50</td><td class="num"><b>¥277.50</b></td><td>张师傅</td><td><span class="pill g">正常</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div></template>
+
+<template id="s12"><div class="app">
+  <aside class="sb"><div class="lg">精</div><div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg><span>采购</span></div></aside>
+  <main class="main">
+    <div class="topbar"><div><h3>采购管理</h3><div class="sub">记录实际采购流水，补全原料与供应商数据</div></div><div class="sp"></div><button class="btn2 out" data-spot="export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>导出数据</button><button class="btn2 pri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>新增采购单</button></div>
+    <div class="body">
+      <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
+        <div class="tabs"><span class="tab">采购单</span><span class="tab">采购汇总</span><span class="tab on">采购台账</span></div>
+        <div class="body" style="padding:12px;gap:12px">
+          <div class="toolbar"><div class="inp" style="min-width:180px"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>搜索原料、供应商、采购人</div><div class="inp sq" style="width:200px" data-spot="date">2026年12月8日</div><div class="inp sq" style="width:120px">全部门店</div><div class="inp sq" style="width:130px" data-spot="allsup">全部供应商</div><div class="inp sq" style="width:100px">全部状态</div></div>
+          <div class="warnbar" style="margin-bottom:2px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16h.01"/></svg>台账默认只看今天。要查昨天或上个月，点上面的日期框改一下（顶部有「本周 / 自定义」）。</div>
+          <div class="metrics">
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#FFAA33,#F07C1F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></div><div><div class="v num">¥0.00</div><div class="l">采购金额</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#5B9FFF,#2F6FE0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z"/></svg></div><div><div class="v num">0</div><div class="l">采购单</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#5BBE6E,#2E9E52)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></div><div><div class="v num">0</div><div class="l">原料明细</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#9F8CFF,#6E54E8)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 3h15v13H1zM16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/></svg></div><div><div class="v num">0</div><div class="l">供应商</div></div></div>
+          </div>
+          <div class="tblwrap panel"><div style="padding:30px;text-align:center;color:var(--muted);font-size:13px">当前筛选条件下没有采购记录<div style="font-size:12px;margin-top:4px">不是数据丢了，是日期范围太窄</div></div></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div></template>
+
+<template id="s13"><div class="app">
+  <aside class="sb"><div class="lg">精</div><div class="it on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2 3h3l2.6 12.4a2 2 0 0 0 2 1.6h8.8a2 2 0 0 0 2-1.6L22 7H6"/></svg><span>采购</span></div></aside>
+  <main class="main">
+    <div class="topbar"><div><h3>采购管理</h3><div class="sub">记录实际采购流水，补全原料与供应商数据</div></div><div class="sp"></div><button class="btn2 out" data-spot="export"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>导出数据</button><button class="btn2 pri"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>新增采购单</button></div>
+    <div class="body">
+      <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
+        <div class="tabs"><span class="tab">采购单</span><span class="tab on">采购汇总</span><span class="tab">采购台账</span></div>
+        <div class="body" style="padding:12px;gap:12px">
+          <div class="toolbar"><div class="inp sq" style="width:200px">2026年12月1日 — 2026年12月8日</div><div class="inp sq" style="width:130px">全部门店</div></div>
+          <div class="metrics">
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#FFAA33,#F07C1F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></div><div><div class="v num">¥1,240.00</div><div class="l">采购总额</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#5B9FFF,#2F6FE0)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z"/></svg></div><div><div class="v num">8</div><div class="l">采购单</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#5BBE6E,#2E9E52)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></div><div><div class="v num">23</div><div class="l">原料明细</div></div></div>
+            <div class="metric"><div class="ic" style="background:linear-gradient(180deg,#9F8CFF,#6E54E8)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 3h15v13H1zM16 8h4l3 3v5h-7z"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/></svg></div><div><div class="v num">5</div><div class="l">供应商</div></div></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;flex:1;min-height:0">
+            <div class="tblwrap panel"><table><thead><tr><th>类别</th><th>明细数</th><th>金额</th><th>占比</th></tr></thead><tbody>
+              <tr><td><span class="pill g">每日鲜采</span></td><td class="num">18</td><td class="num"><b>¥980.00</b></td><td class="num">79.0%</td></tr>
+              <tr><td><span class="pill" style="background:#FDF0F6;color:#A33C74;border-color:#F2C6DD">调味品</span></td><td class="num">4</td><td class="num"><b>¥196.00</b></td><td class="num">15.8%</td></tr>
+              <tr><td><span class="pill" style="background:#FDF6E6;color:#8A6A10;border-color:#EBD9A8">主食</span></td><td class="num">1</td><td class="num"><b>¥64.00</b></td><td class="num">5.2%</td></tr>
+            </tbody></table></div>
+            <div class="tblwrap panel"><table><thead><tr><th>供应商</th><th>采购单</th><th>金额</th><th>最近采购</th></tr></thead><tbody>
+              <tr><td><b>华东蔬菜配送</b></td><td class="num">4</td><td class="num"><b>¥520.00</b></td><td class="num">2026-12-08</td></tr>
+              <tr><td><b>鑫源肉食</b></td><td class="num">2</td><td class="num"><b>¥512.00</b></td><td class="num">2026-12-08</td></tr>
+              <tr><td><b>老李调味品</b></td><td class="num">2</td><td class="num"><b>¥208.00</b></td><td class="num">2026-12-07</td></tr>
+            </tbody></table></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div></template>
+
+<template id="s14"><div class="app" style="background:#2A2724">
+  <div style="margin:auto;background:var(--paper);border-radius:16px;box-shadow:var(--shadow-l);max-width:720px;padding:32px 36px">
+    <div style="font-size:22px;font-weight:800;margin-bottom:6px">今天就学会了</div>
+    <div style="font-size:14px;color:var(--ink-2);margin-bottom:18px">采购员操作四步：</div>
+    <div style="display:grid;gap:10px">
+      <div style="display:flex;gap:12px;align-items:flex-start"><div class="num" style="width:26px;height:26px;border-radius:50%;background:linear-gradient(180deg,#FFAA33,#F07C1F);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none">1</div><div><b>新建采购单</b> —— 左边菜单「采购」→ 右上角「新增采购单」</div></div>
+      <div style="display:flex;gap:12px;align-items:flex-start"><div class="num" style="width:26px;height:26px;border-radius:50%;background:linear-gradient(180deg,#FFAA33,#F07C1F);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none">2</div><div><b>填单据信息</b> —— 日期、门店、供应商（先选供应商）</div></div>
+      <div style="display:flex;gap:12px;align-items:flex-start"><div class="num" style="width:26px;height:26px;border-radius:50%;background:linear-gradient(180deg,#FFAA33,#F07C1F);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none">3</div><div><b>加原料、填数量和单价</b> —— 载入常供原料最快；数量看单位，单价改成今天的价</div></div>
+      <div style="display:flex;gap:12px;align-items:flex-start"><div class="num" style="width:26px;height:26px;border-radius:50%;background:linear-gradient(180deg,#FFAA33,#F07C1F);color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px;flex:none">4</div><div><b>保存采购单</b> —— 右上角；连续录多张用「保存并新增下一张」</div></div>
+    </div>
+    <div style="margin-top:20px;padding:14px 16px;border-radius:12px;background:#FFF6EC;border:1px solid #F6C99A;font-size:14px;line-height:1.7">
+      <b style="color:#8A4A0B">三件要记牢：</b><br>
+      ① 数量框右边没单位 —— 去左边「采购规格」看是按斤还是按箱<br>
+      ② 单价框里的数是上次的参考价 —— 一定要改成今天谈的价<br>
+      ③ 系统不记「已付款」 —— 付没付，自己另外记一笔
+    </div>
+    <div style="margin-top:14px;font-size:13px;color:var(--muted)">配《采购员操作指引》一起看，遇到「找不到」「点不动」的情况问管理员，别自己乱改数据。</div>
+  </div>
+</div></template>
+
+<script>
+(function(){
+  var S=[
+    {t:"今天要学会的事",s:"这一段只讲一件事：怎么把今天买的东西记成一单，能拿去付钱。",
+     d:"<b>看完这条动画，你能独立录完一张采购单。</b>",
+     k:"第 1 步 · 4 步总览",sc:1},
+    {t:"打开采购，新建一张单",s:"左边一排图标，找到<b>「采购」</b>（一个购物车的图标）。点进去以后，页面右上角有<b>「新增采购单」</b>。",
+     d:"<b>点右上角「新增采购单」</b>",k:"第 2 步 · 新建",sc:1,spot:"new",call:"点这里：新增采购单"},
+    {t:"先填左边的单据信息",s:"左边这一栏是<b>「单据信息」</b>。带红色 <b>＊</b> 的三样必须填：<b>采购日期、门店、供应商</b>。带「(可选)」的可以不填。",
+     d:"<b>① 采购日期</b>（买的那天）<br><b>② 门店</b>（货送到哪个店）<br><b>③ 供应商</b>（谁送的货）",
+     k:"第 3 步 · 填表头",sc:2,spot:"supplier",call:"先选供应商"},
+    {t:"选好供应商，右上角的按钮才亮",s:"选完供应商，右边「载入常供原料」这个按钮<b>从灰色变成可点</b>了。因为要先知道是哪一家，才知道该带哪些货出来。",
+     d:"<b>按钮之前是灰的，是因为还没选供应商。</b>",k:"第 4 步 · 选供应商",sc:3,spot:"fill",call:"选完供应商，这个按钮才能点"},
+    {t:"载入常供原料，勾上就带进来了",s:"弹出来的是<b>这家平时送得到的原料</b>。勾上要的，右下角点<b>「加入明细」</b>。<br>这里还能<b>跨页勾选</b>——翻页再点，勾上的不会丢。",
+     d:"<b>勾选 → 点「加入明细」</b><br>找不到的？点左下角「新增原料并选择」，当场建一个。",
+     k:"第 5 步 · 加原料",sc:4,spot:"join",call:"点「加入明细」"},
+    {t:"重点：数量和单价这两列",s:"看右边表格，<b>「数量」</b>框里只有一个数字，<b>右边没有单位</b>。单位要去左边<b>「采购规格」</b>那一栏看——写着「19斤/箱」就是按箱，写着「散称」或空的就看原料档案。<br><br><b>「单价」</b>框里系统已经填好了一个数，那是<b>档案里存的上次价格</b>，可能过期很久，<b>必须改成今天谈的价</b>。",
+     d:"<b>数量：先确认单位，再填数</b><br><b>单价：一定要改</b>",
+     k:"第 6 步 · 填数量单价（重点）",sc:5,spot:"qty",call:"数量框没有单位，去左边「采购规格」看"},
+    {t:"为什么删一行就找不回来了",s:"表格最右边那个<b>垃圾桶</b>，点一下整行立刻就没了——<b>没有确认、没有撤销</b>。手还在金额框附近的时候最容易误点。<br>所以：<b>删之前先看一眼。</b>",
+     d:"<b>点一下就没，删之前先看一眼。</b>",k:"第 7 步 · 小心删除",sc:5,spot:"del",call:"点一下就删，没有提示"},
+    {t:"保存采购单",s:"右上角两个按钮：<b>「保存采购单」</b>是存这一张；<b>「保存并新增下一张」</b>是连续录好几张时用的——存完这一张，明细会清空，可以接着录下一张。<br>用后者的话，<b>采购人和付款人会被清空</b>，供应商和日期留着。",
+     d:"<b>点「保存采购单」</b>",k:"第 8 步 · 保存",sc:5,spot:"save",call:"点「保存采购单」"},
+    {t:"保存成功了",s:"右下角弹出<b>「采购单已保存」</b>，单子进了采购台账和采购单列表。",
+     d:"<b>注意：系统只记「买了什么、多少钱」，不记「付没付」。</b><br>钱付了没有，自己另外记一笔。",
+     k:"第 9 步 · 保存成功",sc:10},
+    {t:"查以前的采购：去「采购台账」",s:"上面三个页签：<b>采购单</b>按一张单看，<b>采购台账</b>按一样东西一行看，<b>采购汇总</b>看这个月花了多少钱。<br>台账里的「采购数量」<b>带着单位</b>，比如「20 斤」，比录入时清楚。",
+     d:"<b>台账 = 一样东西一行的流水账</b>",k:"第 10 步 · 查询",sc:11},
+    {t:"两个容易踩的坑",s:"<b>坑一：</b>台账默认<b>只看今天</b>。昨天、上个月的要改上面的日期框。<br><b>坑二：</b>选了某家供应商之后想退回「全部供应商」，<b>点了可能没反应</b>——这时候点工具栏最右边的<b>「重置」</b>。",
+     d:"<b>查历史 → 改日期</b><br><b>退不出筛选 → 点「重置」</b>",
+     k:"第 11 步 · 两个坑",sc:12,spot:"allsup",call:"这里点了可能没反应，用「重置」"},
+    {t:"这个月花了多少钱",s:"<b>采购汇总</b>：上面四个数字是总额、单数、明细数、供应商数；下面两张表分别是<b>按类别</b>和<b>按供应商</b>的金额排行。",
+     d:"<b>类别汇总 = 钱花在哪儿</b><br><b>供应商汇总 = 钱付给了谁</b>",k:"第 12 步 · 汇总",sc:13},
+    {t:"导出给老板",s:"右上角<b>「导出数据」</b>。左边选<b>导出内容</b>（采购明细 / 采购单汇总 / 类别汇总 / 供应商汇总）和<b>时间范围</b>，右边能<b>实时预览</b>——先看记录数和合计金额，确认了再点右下角<b>「导出数据」</b>。",
+     d:"<b>先看右边预览，再导出</b>",k:"第 13 步 · 导出",sc:8,spot:"dl",call:"点「导出数据」"},
+    {t:"最后再记一遍",s:"① 数量框右边没单位，去左边「采购规格」看；② 单价里的数是上次价格，要改成今天的价；③ 系统不记「已付款」，自己另外记一笔。",
+     d:"<b>有问题找管理员，别自己乱改数据。</b>",k:"第 14 步 · 收尾",sc:14}
+  ];
+
+  var i=0, playing=false, timer=null, speed=1, dur=[], total=0;
+  var scene=document.getElementById('scene'), vp=document.getElementById('viewport');
+  var halo=document.getElementById('halo'), ptr=document.getElementById('pointer');
+  var callout=document.getElementById('callout'), toastEl=document.getElementById('toast');
+
+  document.getElementById('transcript').innerHTML='<h2>采购员操作动画 · 文字稿</h2><div class="sl">与《采购员操作指引》配套使用。空格播放/暂停，← → 切换步骤。</div>'+
+    S.map(function(x,n){return '<div class="row"><div class="n">'+(n+1)+'</div><div><div class="t">'+x.t+'</div><div class="d">'+x.s+'</div></div></div>';}).join('');
+
+  document.getElementById('sideList').innerHTML=S.map(function(x,n){
+    return '<div class="it'+(n===0?' on':'')+'" data-i="'+n+'"><span class="n">'+(n+1)+'</span><span>'+x.t+'</span></div>';}).join('');
+  var listItems=document.querySelectorAll('#sideList .it');
+  listItems.forEach(function(el){el.addEventListener('click',function(){go(parseInt(el.dataset.i,10));});});
+
+  function fmt(s){var m=Math.floor(s/60),x=Math.floor(s%60);return m+':'+(x<10?'0':'')+x;}
+
+  function render(){
+    var s=S[i];
+    scene.innerHTML='';
+    scene.appendChild(document.getElementById('s'+s.sc).content.cloneNode(true));
+    scene.style.height='100%';scene.style.width='100%';scene.style.paddingBottom='80px';
+    document.getElementById('capK').textContent=s.k;
+    document.getElementById('capT').textContent=s.t;
+    document.getElementById('capB').innerHTML=s.d;
+    document.getElementById('sideStep').textContent='STEP '+(i+1)+' / '+S.length;
+    document.getElementById('sideTitle').textContent=s.t;
+    document.getElementById('sideSay').innerHTML=s.s;
+    document.getElementById('sideDo').innerHTML=s.d;
+    listItems.forEach(function(el,ix){el.classList.toggle('on',ix===i);el.classList.toggle('done',ix<i);});
+    halo.classList.remove('on');ptr.classList.remove('on');callout.classList.remove('on');toastEl.classList.remove('on');
+
+    var el=s.spot?scene.querySelector('[data-spot="'+s.spot+'"]'):null;
+    if(el){
+      var r=el.getBoundingClientRect(), v=vp.getBoundingClientRect();
+      var x=r.left-v.left+r.width/2, y=r.top-v.top+r.height/2;
+      setTimeout(function(){
+        halo.style.left=x+'px';halo.style.top=y+'px';halo.classList.add('on');
+        ptr.style.left=(x-4)+'px';ptr.style.top=(y-4)+'px';ptr.classList.add('on');
+        if(s.call){callout.textContent=s.call;callout.classList.add('on');
+          var cw=callout.offsetWidth, ch=callout.offsetHeight;
+          var cx=Math.min(Math.max(10,x-cw/2),v.width-cw-10), cy=Math.max(10,y-ch-34);
+          callout.style.left=cx+'px';callout.style.top=cy+'px';}
+      },60);
+    }
+    if(s.sc===10){toastEl.textContent='采购单已保存';toastEl.classList.add('on');}
+    document.getElementById('progBar').style.width=(((i+1)/S.length)*100)+'%';
+    updateTime();
+  }
+
+  var STEP=7000;
+  function updateTime(){
+    document.getElementById('time').textContent=fmt(i*STEP/1000)+' / '+fmt(S.length*STEP/1000);
+  }
+
+  function go(n){
+    if(n<0)n=0; if(n>=S.length){n=S.length-1; pause();}
+    i=n; render();
+    if(playing) arm();
+  }
+
+  function arm(){clearTimeout(timer);timer=setTimeout(function(){if(i>=S.length-1){pause();return;}i++;render();arm();},STEP/speed);}
+  function play(){playing=true;document.getElementById('btnPlay').innerHTML='❚❚ 暂停';arm();}
+  function pause(){playing=false;clearTimeout(timer);document.getElementById('btnPlay').innerHTML='▶ 播放';}
+
+  document.getElementById('btnPlay').addEventListener('click',function(){playing?pause():play();});
+  document.getElementById('btnNext').addEventListener('click',function(){go(i+1);});
+  document.getElementById('btnPrev').addEventListener('click',function(){go(i-1);});
+  document.getElementById('btnRestart').addEventListener('click',function(){i=0;render();if(!playing)play();});
+  document.getElementById('speed').addEventListener('click',function(e){
+    var b=e.target.closest('button'); if(!b)return;
+    speed=parseFloat(b.dataset.s);
+    document.querySelectorAll('#speed button').forEach(function(x){x.classList.toggle('on',x===b);});
+    if(playing)arm();
+  });
+  var tr=document.getElementById('transcript'), backBtn=document.getElementById('btnBack');
+  function showText(on){
+    tr.classList.toggle('on',on);
+    document.querySelector('.player').style.display=on?'none':'flex';
+    backBtn.style.display=on?'inline-flex':'none';
+  }
+  document.getElementById('btnText').addEventListener('click',function(){
+    showText(!tr.classList.contains('on'));
+  });
+  document.getElementById('btnBack').addEventListener('click',function(){showText(false);});
+  document.getElementById('btnPrint').addEventListener('click',function(){
+    var on=tr.classList.contains('on');
+    if(!on) showText(true);
+    setTimeout(function(){window.print();},50);
+  });
+  document.addEventListener('keydown',function(e){
+    if(e.key===' '){e.preventDefault();playing?pause():play();}
+    else if(e.key==='ArrowRight'){go(i+1);}
+    else if(e.key==='ArrowLeft'){go(i-1);}
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

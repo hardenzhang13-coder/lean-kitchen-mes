@@ -6,7 +6,7 @@
 
 | 文件 | 用途 |
 |------|------|
-| `schema.prisma` | 全量数据模型定义（约 25 张表） |
+| `schema.prisma` | 全量数据模型定义（当前 46 个 Model；字段级唯一真相） |
 | `seed.ts` | 初始化种子数据（分类、单位、默认用户等） |
 | `migrations/` | Prisma 迁移文件 |
 | `scripts/migrate-soy-sauce-to-seasoning.js` | 一次性历史数据迁移脚本 |
@@ -137,9 +137,12 @@ SauceIngredient / SauceRecipeDetail / DishSauceDetail（酱料配方机制，业
 | 模型 | 说明 |
 |------|------|
 | `Supplier` | 供应商 |
-| `PurchaseReceipt` | 采购单，`status`：待结算 / 已结算 / 已作废 |
-| `PurchaseReceiptItem` | 采购单行项目，记录入库数量与库存流水 |
-| `PurchaseReimbursement` | 报销单，聚合多张采购单 `receiptIds` |
+| `PurchaseOrder` | 实际采购单，一供应商多食材；保存 `storeName` 快照；`status`：正常 / 已作废；`version` 乐观锁；软删除 |
+| `PurchaseOrderItem` | 采购明细，保存食材快照、经营类别、采购规格、数量、单价、金额与换算快照 |
+| `PurchaseOrderRevision` | 采购单修订快照，记录 CREATE / UPDATE / VOID、版本、操作人和原因 |
+| `PurchaseReceipt` | 旧采购单，已废弃，仅历史归档 |
+| `PurchaseReceiptItem` | 旧采购明细，已废弃，仅历史归档 |
+| `PurchaseReimbursement` | 旧报销单，已废弃，仅历史归档 |
 
 ### 库存域
 

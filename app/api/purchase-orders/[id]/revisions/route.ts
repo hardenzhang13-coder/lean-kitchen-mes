@@ -1,0 +1,46 @@
+import { NextRequest } from "next/server";
+import { prisma } from "@/lib/server/prisma";
+import { internalError, notFound, paginated } from "@/lib/server/api-response";
+import { idParamSchema, paginationQuerySchema } from "@/lib/server/schemas/common";
+import { validateBody, validateQuery } from "@/lib/server/validate";
+import { logger } from "@/lib/server/logger";
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const idValidation = validateBody(idParamSchema, { id: Number(id) });
+    if (!idValidation.success) return idValidation.response;
+    const queryValidation = validateQuery(paginationQuerySchema, req.nextUrl.searchParams);
+    if (!queryValidation.success) return queryValidation.response;
+
+    const order = await prisma.purchaseOrder.findFirst({
+      where: { id: idValidation.data.id, deletedAt: null },
+      select: { id: true },
+    });
+    if (!order) return notFound("采购单不存在");
+
+    const { page, pageSize } = queryValidation.data;
+    const where = { orderId: order.id };
+    const [rows, totalItems] = await Promise.all([
+      prisma.purchaseOrderRevision.findMany({
+        where,
+        orderBy: { version: "desc" },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      prisma.purchaseOrderRevision.count({ where }),
+    ]);
+    return paginated(rows, {
+      page,
+      pageSize,
+      totalItems,
+      totalPages: Math.ceil(totalItems / pageSize),
+    });
+  } catch (err) {
+    logger.error({ err }, "GET /api/purchase-orders/[id]/revisions failed");
+    return internalError("获取采购单修订记录失败");
+  }
+}

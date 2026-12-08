@@ -20,32 +20,53 @@ export async function GET(req: NextRequest) {
     const validation = validateQuery(ingredientQuerySchema, searchParams);
     if (!validation.success) return validation.response;
 
-    const { l1Code, l2Code, typeL1Id, kind, q, page, pageSize } = validation.data;
+    const { l1Code, l2Code, typeL1Id, supplierId, kind, q, page, pageSize } = validation.data;
     const where: Prisma.IngredientWhereInput = { deletedAt: null };
-    const categoryFilters: Prisma.IngredientWhereInput[] = [];
+    const filters: Prisma.IngredientWhereInput[] = [];
     if (l2Code) {
-      categoryFilters.push({ l2Code });
+      filters.push({ l2Code });
     }
     if (l1Code) {
       const children = await prisma.ingredientCategoryL2.findMany({
         where: { parentCode: l1Code },
         select: { code: true },
       });
-      categoryFilters.push({ l2Code: { in: children.map((c) => c.code) } });
+      filters.push({ l2Code: { in: children.map((c) => c.code) } });
     }
     if (typeL1Id) {
-      categoryFilters.push({ ingredientTypeL1Id: typeL1Id });
+      filters.push({ ingredientTypeL1Id: typeL1Id });
     }
     // 模块边界过滤：原料清单与调味品/香料清单按 Ingredient.kind 划分
     if (kind) {
-      categoryFilters.push({ kind: kind === "raw" ? "food" : kind });
+      filters.push({ kind: kind === "raw" ? "food" : kind });
     }
-    if (categoryFilters.length > 0) {
-      where.AND = categoryFilters;
+    if (supplierId) {
+      filters.push({
+        OR: [
+          { defaultSupplierId: supplierId },
+          {
+            purchaseOrderItems: {
+              some: {
+                order: {
+                  supplierId,
+                  status: { not: "已作废" },
+                  deletedAt: null,
+                },
+              },
+            },
+          },
+        ],
+      });
+    }
+    if (filters.length > 0) {
+      where.AND = filters;
     }
     if (q?.trim()) {
-      // 食材库列表的筛选范围只限名称字段
-      where.name = { contains: q.trim() };
+      where.OR = [
+        { name: { contains: q.trim() } },
+        { alias: { contains: q.trim() } },
+        { code: { contains: q.trim() } },
+      ];
     }
 
     const skip = (page - 1) * pageSize;

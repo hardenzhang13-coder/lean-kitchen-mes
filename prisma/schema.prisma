@@ -153,6 +153,7 @@ model Supplier {
   phone            String?
   remark           String?
   receipts         PurchaseReceipt[]
+  purchaseOrders   PurchaseOrder[]
   ingredients      Ingredient[]
   sauceIngredients SauceIngredient[]
   purchasePlans    PurchasePlan[]
@@ -194,6 +195,7 @@ model Ingredient {
   ledger             InventoryLedger[]
   netIngredients     NetIngredient[]
   receiptItems       PurchaseReceiptItem[]
+  purchaseOrderItems PurchaseOrderItem[]
   seasoningProducts  SeasoningProduct[]
   ingredientTypeL1   IngredientTypeL1?     @relation(fields: [ingredientTypeL1Id], references: [id])
 
@@ -455,6 +457,7 @@ model Store {
   deletedAt      DateTime?       @map("deleted_at")
   schedules      Schedule[]
   outboundOrders OutboundOrder[]
+  purchaseOrders PurchaseOrder[]
 
   @@index([deletedAt])
   @@map("stores")
@@ -541,6 +544,96 @@ model CuttingOrder {
   @@map("cutting_orders")
 }
 
+// 实际采购单：一张供应商单据对应一张采购单，单据下可录入多个食材。
+model PurchaseOrder {
+  id            Int                     @id @default(autoincrement())
+  code          String                  @unique @db.VarChar(40)
+  purchaseDate  DateTime                @map("purchase_date") @db.Date
+  storeId       Int                     @map("store_id")
+  storeName     String                  @map("store_name") @db.VarChar(100)
+  supplierId    Int?                    @map("supplier_id")
+  supplierName  String                  @map("supplier_name") @db.VarChar(100)
+  documentNo    String?                 @map("document_no") @db.VarChar(100)
+  purchaserName String?                 @map("purchaser_name") @db.VarChar(50)
+  payerName     String?                 @map("payer_name") @db.VarChar(50)
+  remark        String?                 @db.VarChar(500)
+  status        String                  @default("正常") @db.VarChar(20)
+  totalAmount   Decimal                 @map("total_amount") @db.Decimal(12, 2)
+  itemCount     Int                     @map("item_count")
+  version       Int                     @default(1)
+  voidedReason  String?                 @map("voided_reason") @db.VarChar(500)
+  voidedAt      DateTime?               @map("voided_at")
+  createdById   Int?                    @map("created_by_id")
+  updatedById   Int?                    @map("updated_by_id")
+  voidedById    Int?                    @map("voided_by_id")
+  createdAt     DateTime                @default(now()) @map("created_at")
+  updatedAt     DateTime                @updatedAt @map("updated_at")
+  deletedAt     DateTime?               @map("deleted_at")
+  store         Store                   @relation(fields: [storeId], references: [id])
+  supplier      Supplier?               @relation(fields: [supplierId], references: [id])
+  items         PurchaseOrderItem[]
+  revisions     PurchaseOrderRevision[]
+  createdBy     User?                   @relation("PurchaseOrderCreatedBy", fields: [createdById], references: [id])
+  updatedBy     User?                   @relation("PurchaseOrderUpdatedBy", fields: [updatedById], references: [id])
+  voidedBy      User?                   @relation("PurchaseOrderVoidedBy", fields: [voidedById], references: [id])
+
+  @@index([purchaseDate, storeId, status])
+  @@index([supplierId])
+  @@index([deletedAt])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id                  Int           @id @default(autoincrement())
+  orderId             Int           @map("order_id")
+  ingredientId        Int?          @map("ingredient_id")
+  ingredientName      String        @map("ingredient_name") @db.VarChar(100)
+  ingredientKind      String        @map("ingredient_kind") @db.VarChar(20)
+  ingredientCategory  String?       @map("ingredient_category") @db.VarChar(100)
+  brand               String?       @db.VarChar(100)
+  expenseCategory     String        @map("expense_category") @db.VarChar(30)
+  spec                String        @db.VarChar(200)
+  qty                 Decimal       @db.Decimal(12, 3)
+  purchaseUnit        String        @map("purchase_unit") @db.VarChar(20)
+  unitPrice           Decimal       @map("unit_price") @db.Decimal(12, 4)
+  amount              Decimal       @db.Decimal(12, 2)
+  stockUnit           String?       @map("stock_unit") @db.VarChar(20)
+  stockQtyPerPurchase Decimal?      @map("stock_qty_per_purchase") @db.Decimal(12, 4)
+  stockQty            Decimal?      @map("stock_qty") @db.Decimal(12, 3)
+  gramsPerStockUnit   Decimal?      @map("grams_per_stock_unit") @db.Decimal(12, 2)
+  totalGrams          Decimal?      @map("total_grams") @db.Decimal(14, 2)
+  conversionNote      String?       @map("conversion_note") @db.VarChar(200)
+  remark              String?       @db.VarChar(500)
+  sortOrder           Int           @default(0) @map("sort_order")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+  order               PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ingredient          Ingredient?   @relation(fields: [ingredientId], references: [id])
+
+  @@index([orderId])
+  @@index([ingredientId])
+  @@index([expenseCategory])
+  @@map("purchase_order_items")
+}
+
+model PurchaseOrderRevision {
+  id          Int           @id @default(autoincrement())
+  orderId     Int           @map("order_id")
+  version     Int
+  action      String        @db.VarChar(20)
+  snapshot    Json
+  actorUserId Int?          @map("actor_user_id")
+  actorName   String?       @map("actor_name") @db.VarChar(100)
+  reason      String?       @db.VarChar(500)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  order       PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actorUser   User?         @relation("PurchaseOrderRevisionActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, version])
+  @@map("purchase_order_revisions")
+}
+
+// 以下为已废弃的旧采购/报销模型，仅保留用于历史数据归档，不参与新采购模块。
 model PurchaseReceipt {
   id              Int                    @id @default(autoincrement())
   receiptDate     DateTime               @map("receipt_date") @db.Date
@@ -628,17 +721,21 @@ model PurchaseReimbursement {
 }
 
 model User {
-  id             Int            @id @default(autoincrement())
-  username       String         @unique
-  password       String
-  name           String?
-  role           String?        @map("role")
-  isActive       Boolean        @default(true) @map("is_active")
-  sessionVersion Int            @default(1) @map("session_version")
-  deletedAt      DateTime?      @map("deleted_at")
-  createdAt      DateTime       @default(now()) @map("created_at")
-  updatedAt      DateTime       @updatedAt @map("updated_at")
-  logs           OperationLog[]
+  id                     Int                     @id @default(autoincrement())
+  username               String                  @unique
+  password               String
+  name                   String?
+  role                   String?                 @map("role")
+  isActive               Boolean                 @default(true) @map("is_active")
+  sessionVersion         Int                     @default(1) @map("session_version")
+  deletedAt              DateTime?               @map("deleted_at")
+  createdAt              DateTime                @default(now()) @map("created_at")
+  updatedAt              DateTime                @updatedAt @map("updated_at")
+  logs                   OperationLog[]
+  purchaseOrdersCreated  PurchaseOrder[]         @relation("PurchaseOrderCreatedBy")
+  purchaseOrdersUpdated  PurchaseOrder[]         @relation("PurchaseOrderUpdatedBy")
+  purchaseOrdersVoided   PurchaseOrder[]         @relation("PurchaseOrderVoidedBy")
+  purchaseOrderRevisions PurchaseOrderRevision[] @relation("PurchaseOrderRevisionActor")
 
   @@index([deletedAt])
   @@map("users")

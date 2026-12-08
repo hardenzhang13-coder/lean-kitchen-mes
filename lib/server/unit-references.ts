@@ -40,6 +40,14 @@ const UNIT_REFERENCE_TARGETS: Array<{
   },
   {
     entity: "采购单明细",
+    fields: ["purchaseUnit", "stockUnit"],
+    count: (name) =>
+      prisma.purchaseOrderItem.count({
+        where: { OR: [{ purchaseUnit: name }, { stockUnit: name }] },
+      }),
+  },
+  {
+    entity: "旧采购单明细（归档）",
     fields: ["priceUnit", "purchaseUnit", "stockUnit"],
     count: (name) =>
       prisma.purchaseReceiptItem.count({

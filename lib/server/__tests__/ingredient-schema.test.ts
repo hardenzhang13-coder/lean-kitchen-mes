@@ -1,5 +1,6 @@
 import {
   createIngredientSchema,
+  ingredientQuerySchema,
   updateIngredientSchema,
 } from "@/lib/server/schemas/ingredient";
 import { createUnitSchema, updateUnitSchema } from "@/lib/server/schemas/unit";
@@ -21,6 +22,13 @@ describe("update schema 不得继承 create 侧默认值", () => {
     expect(result.data).not.toHaveProperty("kind");
     expect(result.data).not.toHaveProperty("season");
     expect(result.data).not.toHaveProperty("storage");
+  });
+
+  it("食材查询支持供应商供应范围", () => {
+    const result = ingredientQuerySchema.safeParse({ supplierId: "7", kind: "raw", page: "2" });
+
+    expect(result.success).toBe(true);
+    expect(result.data).toMatchObject({ supplierId: 7, kind: "raw", page: 2 });
   });
 
   it("创建食材仍带默认值", () => {

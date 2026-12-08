@@ -54,6 +54,8 @@ export const ingredientQuerySchema = z.object({
   l1Code: z.string().optional(),
   l2Code: z.string().optional(),
   typeL1Id: z.coerce.number().int().positive().optional(),
+  // 供应商供应范围：默认供应商食材 + 非作废/未删除采购单中该供应商供应过的食材
+  supplierId: z.coerce.number().int().positive().optional(),
   // 模块边界：raw = 仅食材（排除调味品/香料）；seasoning = 仅调味品；spice = 仅香料；缺省返回全部（采购识别等跨体系场景）
   kind: z.enum(["raw", "seasoning", "spice"]).optional(),
   q: z.string().max(100).optional(),

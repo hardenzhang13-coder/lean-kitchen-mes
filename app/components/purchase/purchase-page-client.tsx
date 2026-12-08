@@ -1,0 +1,121 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Download, Plus } from "lucide-react";
+import { PageHeader } from "@/app/components/ui/page-header";
+import { PageShell } from "@/app/components/ui/page-shell";
+import { PageTabs } from "@/app/components/ui/page-tabs";
+import { SkeuButton } from "@/app/components/ui/skeu-button";
+import { PurchaseLedgerTab } from "./purchase-ledger-tab";
+import { PurchaseOrdersTab } from "./purchase-orders-tab";
+import { PurchaseSummaryTab } from "./purchase-summary-tab";
+import { PurchaseOrderDetailSheet } from "./purchase-order-detail-sheet";
+import { PurchaseExportDialog } from "./purchase-export-dialog";
+import { parseList, parseResponse } from "@/lib/client/api";
+import { toast } from "sonner";
+import type { PurchaseExportFilters, PurchaseOrder } from "./purchase-types";
+
+type TabKey = "ledger" | "orders" | "summary";
+
+const TABS = [
+  { value: "orders", label: "采购单" },
+  { value: "ledger", label: "采购台账" },
+  { value: "summary", label: "采购汇总" },
+] as const;
+
+export function PurchasePageClient() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const tab: TabKey = requestedTab === "ledger" || requestedTab === "summary" ? requestedTab : "orders";
+  const [stores, setStores] = useState<Array<{ id: number; name: string }>>([]);
+  const [suppliers, setSuppliers] = useState<Array<{ id: number; name: string }>>([]);
+  const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<PurchaseOrder | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportFilters, setExportFilters] = useState<PurchaseExportFilters>({ status: "normal" });
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/stores?page=1&pageSize=100&activeOnly=1").then((res) => parseList<{ id: number; name: string }>(res)),
+      fetch("/api/suppliers?page=1&pageSize=100").then((res) => parseList<{ id: number; name: string }>(res)),
+    ]).then(([storeList, supplierList]) => {
+      setStores(storeList);
+      setSuppliers(supplierList);
+    }).catch(() => toast.error("加载基础数据失败"));
+  }, []);
+
+  const loadOrder = useCallback(async (id: number) => {
+    setDetailLoading(true);
+    try {
+      const result = await parseResponse<PurchaseOrder>(await fetch(`/api/purchase-orders/${id}`));
+      if (result.success) {
+        setSelectedOrder(result.data);
+      } else {
+        setSelectedOrder(null);
+        toast.error(result.error);
+      }
+    } catch {
+      setSelectedOrder(null);
+      toast.error("获取采购单详情失败");
+    } finally {
+      setDetailLoading(false);
+    }
+  }, []);
+
+  const selectOrder = (id: number) => {
+    setSelectedOrderId(id);
+    setSelectedOrder(null);
+    void loadOrder(id);
+  };
+
+  const handleFiltersChange = useCallback((filters: PurchaseExportFilters) => {
+    setExportFilters(filters);
+  }, []);
+
+  return (
+    <PageShell
+      variant="panel"
+      header={
+        <PageHeader
+          variant="topbar"
+          title="采购管理"
+          description="记录实际采购流水，补全原料与供应商数据"
+          actions={
+            <div className="flex items-center gap-2">
+              <SkeuButton variant="outline" onClick={() => setExportOpen(true)}>
+                <Download className="h-4 w-4" />
+                导出数据
+              </SkeuButton>
+              <SkeuButton onClick={() => router.push("/purchases/new")}>
+                <Plus className="h-4 w-4" />
+                新增采购单
+              </SkeuButton>
+            </div>
+          }
+        />
+      }
+    >
+      <div className="skeu-panel flex min-h-0 flex-1 flex-col overflow-hidden py-0">
+        <PageTabs tabs={[...TABS]} value={tab} onChange={(value) => router.replace(`/purchases?tab=${value}`)} ariaLabel="采购视图" />
+        <div className="flex min-h-0 flex-1 flex-col p-4">
+          {tab === "ledger" && <PurchaseLedgerTab key={`ledger-${refreshKey}`} stores={stores} suppliers={suppliers} onSelectOrder={selectOrder} onFiltersChange={handleFiltersChange} />}
+          {tab === "orders" && <PurchaseOrdersTab key={`orders-${refreshKey}`} stores={stores} suppliers={suppliers} onSelectOrder={selectOrder} onFiltersChange={handleFiltersChange} />}
+          {tab === "summary" && <PurchaseSummaryTab key={`summary-${refreshKey}`} stores={stores} onFiltersChange={handleFiltersChange} />}
+        </div>
+      </div>
+
+      <PurchaseOrderDetailSheet
+        order={selectedOrder}
+        loading={detailLoading}
+        open={selectedOrderId != null}
+        onOpenChange={(open) => { if (!open) { setSelectedOrderId(null); setSelectedOrder(null); setDetailLoading(false); } }}
+        onChanged={() => setRefreshKey((value) => value + 1)}
+      />
+      {exportOpen && <PurchaseExportDialog open={exportOpen} onOpenChange={setExportOpen} filters={exportFilters} stores={stores} suppliers={suppliers} />}
+    </PageShell>
+  );
+}

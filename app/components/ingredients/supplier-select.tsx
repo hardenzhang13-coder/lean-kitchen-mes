@@ -17,6 +17,7 @@ interface SupplierSelectProps {
   onChange: (value: number | "", name: string) => void;
   placeholder?: string;
   disabled?: boolean;
+  className?: string;
 }
 
 export function SupplierSelect({
@@ -24,6 +25,7 @@ export function SupplierSelect({
   onChange,
   placeholder = "选择供应商",
   disabled = false,
+  className,
 }: SupplierSelectProps) {
   const [data, setData] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
@@ -59,6 +61,7 @@ export function SupplierSelect({
       disabled={disabled}
       confirmSelection={true}
       displayValue={(row) => row.name}
+      className={className}
     />
   );
 }

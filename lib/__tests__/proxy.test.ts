@@ -124,20 +124,19 @@ describe("proxy", () => {
     expect(res.status).toBe(401);
   });
 
-  it("blocks purchase APIs during the trial", async () => {
+  it("allows purchase APIs after the module launch", async () => {
     mockedJwtVerify.mockResolvedValueOnce(mockVerifyResult({ userId: 1, sessionVersion: 1 }));
     mockedPrisma.user.findUnique.mockResolvedValueOnce(activeUser());
-    const res = await proxy(createRequest("/api/purchase-receipts", "valid-token"));
-    expect(res.status).toBe(403);
-    expect((await res.json()).code).toBe("FEATURE_NOT_AVAILABLE");
+    const res = await proxy(createRequest("/api/purchase-orders", "valid-token"));
+    expect(res.status).toBe(200);
   });
 
-  it("redirects purchase deep links to the unavailable-state page", async () => {
+  it("allows purchase deep links after the module launch", async () => {
     mockedJwtVerify.mockResolvedValueOnce(mockVerifyResult({ userId: 1, sessionVersion: 1 }));
     mockedPrisma.user.findUnique.mockResolvedValueOnce(activeUser());
     const res = await proxy(createRequest("/purchases/new", "valid-token"));
     expect(res.status).toBe(200);
-    expect(res.headers.get("x-middleware-rewrite")).toBe("http://localhost:3000/purchases");
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
   });
 
   it("prevents chefs from writing master data", async () => {

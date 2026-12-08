@@ -43,6 +43,40 @@ export async function parseList<T>(res: Response): Promise<T[]> {
   return data?.items ?? [];
 }
 
+/** 解析标准分页响应：{ success, data: T[], pagination }，兼容 data.items 形态。 */
+export async function parsePaginated<T>(res: Response): Promise<ApiList<T>> {
+  const empty: ApiList<T> = { items: [], page: 1, pageSize: 0, totalItems: 0, totalPages: 0 };
+  if (redirectToLoginOnUnauthorized(res)) return empty;
+  const json = await res.json();
+  const pagination = json?.pagination;
+  if (Array.isArray(json)) {
+    return { items: json, page: 1, pageSize: json.length, totalItems: json.length, totalPages: json.length ? 1 : 0 };
+  }
+  if (json?.success === true && json.data) {
+    if (Array.isArray(json.data)) {
+      return {
+        items: json.data,
+        page: pagination?.page ?? 1,
+        pageSize: pagination?.pageSize ?? json.data.length,
+        totalItems: pagination?.totalItems ?? json.data.length,
+        totalPages: pagination?.totalPages ?? (json.data.length ? 1 : 0),
+      };
+    }
+    return json.data as ApiList<T>;
+  }
+  const data = json?.data;
+  if (Array.isArray(data)) {
+    return {
+      items: data,
+      page: pagination?.page ?? 1,
+      pageSize: pagination?.pageSize ?? data.length,
+      totalItems: pagination?.totalItems ?? data.length,
+      totalPages: pagination?.totalPages ?? (data.length ? 1 : 0),
+    };
+  }
+  return data?.items ? data as ApiList<T> : empty;
+}
+
 /**
  * 解析对象类 API 响应。
  * 兼容：裸对象、{ data: object }、{ success: true, data: object }

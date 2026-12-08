@@ -14,6 +14,7 @@ export function canAccessPage(pathname: string, role?: string | null): boolean {
 
   if (pathname === "/forbidden") return true;
   if (pathname.startsWith("/settings/profile")) return true;
+  if (role === ROLES.PURCHASE) return pathname.startsWith("/purchases");
   if (pathname.startsWith("/settings/users")) return isAdmin(role);
   if (pathname.startsWith("/settings")) return isAdmin(role) || isOperations(role);
   if (
@@ -28,6 +29,9 @@ export function canAccessPage(pathname: string, role?: string | null): boolean {
     pathname.match(/^\/inventory\/outbound\/[^/]+$/)
   ) {
     return isAdmin(role) || isOperations(role);
+  }
+  if (pathname.startsWith("/purchases")) {
+    return isAdmin(role) || isOperations(role) || role === ROLES.PURCHASE;
   }
   return true;
 }
@@ -47,9 +51,24 @@ export function canAccessApi(
   if (pathname.startsWith("/api/auth/")) return true;
   if (pathname.startsWith("/api/users/profile")) return true;
   if (pathname.startsWith("/api/users")) return isAdmin(role);
+  if (role === ROLES.PURCHASE) {
+    if (pathname.startsWith("/api/purchase-")) return true;
+    if (pathname === "/api/ingredients" && method.toUpperCase() === "POST") return true;
+    if (pathname === "/api/suppliers" && method.toUpperCase() === "POST") return true;
+    const readOnlyPrefixes = [
+      "/api/ingredients",
+      "/api/suppliers",
+      "/api/stores",
+      "/api/units",
+      "/api/ingredient-categories",
+      "/api/ingredient-types",
+    ];
+    return !isWriteMethod(method) && readOnlyPrefixes.some((prefix) => pathname.startsWith(prefix));
+  }
   if (pathname.startsWith("/api/dashboard")) return true;
   if (pathname.startsWith("/api/purchase-") || pathname === "/api/upload") {
-    return isAdmin(role) || role === ROLES.PURCHASE;
+    const write = isWriteMethod(method);
+    return !write || isAdmin(role) || isOperations(role) || role === ROLES.PURCHASE;
   }
 
   const write = isWriteMethod(method);

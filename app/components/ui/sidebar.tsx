@@ -14,19 +14,13 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/shared/utils";
 import { Logo } from "@/app/components/ui/logo";
-import { TRIAL_FEATURES } from "@/lib/shared/features";
 import { canAccessPage } from "@/lib/shared/access-control";
 
 const navItems = [
   { href: "/", label: "工作台", icon: LayoutDashboard },
   { href: "/schedules", label: "排菜", icon: CalendarDays },
   { href: "/production-plans", label: "切配", icon: ClipboardList },
-  {
-    href: "/purchases",
-    label: "采购",
-    icon: ShoppingCart,
-    unavailable: !TRIAL_FEATURES.purchases,
-  },
+  { href: "/purchases", label: "采购", icon: ShoppingCart },
   { href: "/inventory", label: "库存", icon: Package },
   { href: "/dishes", label: "菜品", icon: UtensilsCrossed },
   { href: "/ingredients", label: "原料", icon: Carrot },
@@ -61,16 +55,10 @@ export function Sidebar({ user }: { user: { username: string; name?: string | nu
                   ? "skeu-nav-active"
                   : "text-muted-foreground hover:-translate-y-px hover:bg-muted hover:text-foreground"
               )}
-              title={item.unavailable ? `${item.label}（试运行暂未开放）` : item.label}
+              title={item.label}
             >
               <Icon className="h-5 w-5" />
               <span className="text-xs font-bold">{item.label}</span>
-              {item.unavailable && (
-                <span
-                  className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-amber-500"
-                  aria-label="试运行暂未开放"
-                />
-              )}
             </Link>
           );
         })}

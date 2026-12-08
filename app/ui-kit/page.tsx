@@ -43,6 +43,7 @@ import {
 import {
   BusinessFieldInput,
   BusinessNumberInput,
+  BusinessNumberInputWithSuffix,
   Input,
   ReadOnlyValue,
   Textarea,
@@ -87,6 +88,9 @@ import { ScheduleStatusTag } from "@/app/components/ui/schedule-status-tag";
 import { SeasoningTypeTag } from "@/app/components/ui/seasoning-type-tag";
 import { SelectField } from "@/app/components/ui/select-field";
 import { DatePicker } from "@/app/components/ui/date-picker";
+import { DateRangePicker, type DateRangeValue } from "@/app/components/ui/date-range-picker";
+import { PURCHASE_DATE_RANGE_PRESETS } from "@/app/components/purchase/purchase-date-range";
+import { MetricCard } from "@/app/components/ui/metric-card";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { SkeuSearch } from "@/app/components/ui/skeu-search";
 import { SkeuDotSelect, type SkeuDotOption } from "@/app/components/ui/skeu-dot-select";
@@ -169,6 +173,7 @@ function MaterialKit() {
   const [unitCategory, setUnitCategory] = useState("weight");
   const [industry, setIndustry] = useState("veg");
   const [date, setDate] = useState("2026-11-21");
+  const [dateRange, setDateRange] = useState<DateRangeValue>({ startDate: "2026-11-21", endDate: "2026-11-21" });
   const [text, setText] = useState("");
   const [pageTab, setPageTab] = useState("stock");
   const [segment, setSegment] = useState("all");
@@ -230,6 +235,16 @@ function MaterialKit() {
       </section>
 
       <section className="space-y-4">
+        <h2 className="text-lg font-semibold">指标卡</h2>
+        <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-2 xl:grid-cols-4">
+          <MetricCard icon={Boxes} label="采购金额" value="¥563.00" tone="orange" />
+          <MetricCard icon={ClipboardList} label="采购单" value={3} tone="blue" />
+          <MetricCard icon={PackageOpen} label="食材明细" value={4} tone="green" />
+          <MetricCard icon={Layers3} label="供应商" value={3} tone="violet" />
+        </div>
+      </section>
+
+      <section className="space-y-4">
         <h2 className="text-lg font-semibold">输入族</h2>
         <div className="grid gap-4 rounded-xl border bg-card p-4 md:grid-cols-2">
           <Input placeholder="单行输入" />
@@ -245,6 +260,7 @@ function MaterialKit() {
             options={MATERIAL_INDUSTRY_OPTIONS}
           />
           <DatePicker value={date} onChange={setDate} showWeekday />
+          <DateRangePicker value={dateRange} onChange={setDateRange} referenceDate="2026-11-21" presets={PURCHASE_DATE_RANGE_PRESETS} />
           <SkeuSearch
             value={search}
             onChange={setSearch}
@@ -728,6 +744,7 @@ function MaterialKit() {
 
 export default function UiKitPage() {
   const [tab, setTab] = useState<KitTab>("patterns");
+  const [moneyValue, setMoneyValue] = useState(0);
   const [recordSheetOpen, setRecordSheetOpen] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [recordDemoOpen, setRecordDemoOpen] = useState(false);
@@ -851,7 +868,7 @@ export default function UiKitPage() {
                 数字字段禁止步进；业务输入可聚焦隐藏占位；只读值不复用禁用控件。
               </p>
             </div>
-            <div className="grid grid-cols-1 gap-5 rounded-lg border bg-card p-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-5 rounded-lg border bg-card p-4 md:grid-cols-4">
               <FormField label="示例输入">
                 <BusinessFieldInput
                   placeholder="聚焦后隐藏此提示"
@@ -861,6 +878,14 @@ export default function UiKitPage() {
               <FormField label="数字输入">
                 <BusinessNumberInput
                   defaultValue="12.50"
+                  step="0.01"
+                />
+              </FormField>
+              <FormField label="金额输入">
+                <BusinessNumberInputWithSuffix
+                  value={moneyValue}
+                  onValueChange={setMoneyValue}
+                  suffix="元"
                   step="0.01"
                 />
               </FormField>
@@ -884,13 +909,13 @@ export default function UiKitPage() {
                 </FormField>
               </FormSection>
               <FormSection title="采购信息" cols={1}>
-                <FormField label="采购单位" required>
-                  <Input defaultValue="斤" />
+                <FormField label="供应商" required>
+                  <Input defaultValue="示例供应商" />
                 </FormField>
               </FormSection>
               <FormSection title="补充信息" cols={1}>
-                <FormField label="采购摘要">
-                  <Input placeholder="填写采购摘要..." />
+                <FormField label="实际采购人">
+                  <Input placeholder="填写采购人..." />
                 </FormField>
               </FormSection>
             </FormLayout>
@@ -1160,7 +1185,7 @@ export default function UiKitPage() {
             <EmptyState
               icon={Inbox}
               title="暂无采购单"
-              description="上传第一张采购单后，识别结果会显示在这里。"
+              description="录入第一张实际采购单后，采购流水会显示在这里。"
               action={{ label: "录入采购单" }}
               className="rounded-lg border bg-card"
             />

@@ -5,7 +5,6 @@ import { SESSION_SECRET } from "@/lib/server/env-check";
 import { prisma } from "@/lib/server/prisma";
 import { logger } from "@/lib/server/logger";
 import { canAccessApi, canAccessPage } from "@/lib/shared/access-control";
-import { TRIAL_FEATURES } from "@/lib/shared/features";
 import {
   SESSION_RENEW_AHEAD_SECONDS,
   SESSION_TTL_SECONDS,
@@ -172,16 +171,6 @@ export async function proxy(req: NextRequest) {
   const { user } = result;
   const isWrite = !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase());
 
-  if (
-    !TRIAL_FEATURES.purchases &&
-    (pathname.startsWith("/api/purchase-") || pathname === "/api/upload")
-  ) {
-    return finalize(
-      jsonError("采购功能在试运行期间暂未开放", "FEATURE_NOT_AVAILABLE", 403),
-      result
-    );
-  }
-
   if (pathname.startsWith("/api/")) {
     if (!canAccessApi(pathname, req.method, user.role) || (isWrite && !user.role)) {
       return finalize(jsonError("无权限", "FORBIDDEN", 403), result);
@@ -194,10 +183,6 @@ export async function proxy(req: NextRequest) {
 
   if (!canAccessPage(pathname, user.role)) {
     return finalize(NextResponse.rewrite(new URL("/forbidden", req.url)), result);
-  }
-
-  if (!TRIAL_FEATURES.purchases && pathname.startsWith("/purchases/")) {
-    return finalize(NextResponse.rewrite(new URL("/purchases", req.url)), result);
   }
 
   return finalize(

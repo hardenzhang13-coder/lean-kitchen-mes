@@ -1,0 +1,71 @@
+import { NextRequest } from "next/server";
+import { prisma } from "@/lib/server/prisma";
+import { getUserFromRequest, logOperation } from "@/lib/server/api-auth";
+import { badRequest, conflict, internalError, notFound, success } from "@/lib/server/api-response";
+import { idParamSchema } from "@/lib/server/schemas/common";
+import { updatePurchaseOrderSchema } from "@/lib/server/schemas/purchase-order";
+import { validateBody } from "@/lib/server/validate";
+import { logger } from "@/lib/server/logger";
+import { isRecordNotFoundError } from "@/lib/server/purchase-order-utils";
+import { PurchaseOrderConflictError, updatePurchaseOrder } from "@/lib/server/purchase-order-service";
+
+export async function GET(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const validation = validateBody(idParamSchema, { id: Number(id) });
+    if (!validation.success) return validation.response;
+    const order = await prisma.purchaseOrder.findFirst({
+      where: { id: validation.data.id, deletedAt: null },
+      include: {
+        store: { select: { id: true, name: true } },
+        supplier: { select: { id: true, name: true } },
+        createdBy: { select: { name: true, username: true } },
+        updatedBy: { select: { name: true, username: true } },
+        voidedBy: { select: { name: true, username: true } },
+        items: { orderBy: { sortOrder: "asc" } },
+        _count: { select: { revisions: true } },
+      },
+    });
+    if (!order) return notFound("采购单不存在");
+    return success({ ...order, revisionCount: order._count.revisions });
+  } catch (err) {
+    logger.error({ err }, "GET /api/purchase-orders/[id] failed");
+    return internalError("获取采购单失败");
+  }
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const idValidation = validateBody(idParamSchema, { id: Number(id) });
+    if (!idValidation.success) return idValidation.response;
+    const body = await req.json();
+    const validation = validateBody(updatePurchaseOrderSchema, body);
+    if (!validation.success) return validation.response;
+    const input = validation.data;
+    const user = getUserFromRequest(req);
+    if (!user) return badRequest("未获取到当前用户");
+
+    await updatePurchaseOrder(idValidation.data.id, input, { userId: user.userId, username: user.username });
+
+    await logOperation(req, {
+      action: "UPDATE",
+      entity: "PurchaseOrder",
+      entityId: idValidation.data.id,
+      description: `修改采购单 ${idValidation.data.id}`,
+    });
+    return success({ message: "采购单已更新" });
+  } catch (err) {
+    if (err instanceof Error && err.name === "PurchaseOrderValidationError") return badRequest(err.message);
+    if (err instanceof PurchaseOrderConflictError) return conflict(err.message);
+    if (isRecordNotFoundError(err)) return conflict("采购单已被其他人修改，请刷新后重试");
+    logger.error({ err }, "PATCH /api/purchase-orders/[id] failed");
+    return internalError("修改采购单失败");
+  }
+}

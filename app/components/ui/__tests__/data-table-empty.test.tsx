@@ -42,6 +42,20 @@ describe("DataTable 空数据", () => {
     expect(screen.queryByText("暂未用于任何菜品")).not.toBeInTheDocument();
   });
 
+  it("填满模式下空态脱离表格行，避免行悬停背景", () => {
+    render(
+      <DataTable<Row>
+        data={[]}
+        columns={columns}
+        fillHeight
+        emptyState={{ title: "还没有采购明细" }}
+      />
+    );
+
+    expect(screen.getByText("菜品编号")).toBeInTheDocument();
+    expect(screen.getByText("还没有采购明细").closest("tr")).toBeNull();
+  });
+
   it("loading 态同样保留表头", async () => {
     render(<DataTable<Row> data={[]} columns={columns} loading />);
 

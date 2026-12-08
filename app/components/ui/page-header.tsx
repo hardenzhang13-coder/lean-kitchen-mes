@@ -12,6 +12,7 @@ export function PageHeader({
   description,
   showBack = false,
   backHref,
+  onBack,
   backLabel = "返回上一级",
   meta,
   actions,
@@ -23,6 +24,7 @@ export function PageHeader({
   showBack?: boolean;
   /** 提供固定返回路径时优先使用，避免浏览器历史栈不确定 */
   backHref?: string;
+  onBack?: () => void;
   backLabel?: string;
   meta?: ReactNode;
   actions?: ReactNode;
@@ -33,7 +35,14 @@ export function PageHeader({
   const router = useRouter();
   const isTopbar = variant === "topbar";
 
-  const goBack = () => (backHref ? router.push(backHref) : router.back());
+  const goBack = () => {
+    if (onBack) {
+      onBack();
+      return;
+    }
+    if (backHref) router.push(backHref);
+    else router.back();
+  };
 
   const backButton = showBack ? (
     isTopbar ? (
@@ -100,7 +109,7 @@ export function PageHeader({
         <div
           className={cn(
             "flex w-full flex-wrap items-center gap-2 lg:w-auto lg:shrink-0 lg:justify-end",
-            isTopbar && "w-auto flex-nowrap"
+            isTopbar && "w-auto flex-wrap justify-end"
           )}
         >
           {actions}

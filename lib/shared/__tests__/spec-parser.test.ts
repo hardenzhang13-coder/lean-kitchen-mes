@@ -4,6 +4,7 @@ import {
   calculateStockInfo,
   isHighConfidenceSpec,
   resolveStockInfo,
+  resolvePurchaseSpec,
   tokenizeSpec,
 } from "../spec-parser";
 import {
@@ -19,6 +20,7 @@ const GRAM_FACTORS = buildGramFactors([
   { name: "公斤", gramsPerUnit: 1000 },
   { name: "千克", gramsPerUnit: 1000 },
   { name: "克", gramsPerUnit: 1 },
+  { name: "g", gramsPerUnit: 1 },
   { name: "两", gramsPerUnit: 50 },
 ]);
 
@@ -303,6 +305,74 @@ describe("resolveStockInfo", () => {
       stockUnit: "袋",
       stockInQty: 30,
       confidence: "high",
+    });
+  });
+});
+
+describe("resolvePurchaseSpec", () => {
+  it("parses weight-per-package specs", () => {
+    expect(resolvePurchaseSpec({ spec: "5斤/袋", purchaseUnit: "袋", stockUnit: "斤", gramFactors: GRAM_FACTORS })).toMatchObject({
+      stockQtyPerPurchase: 5,
+      stockUnit: "斤",
+      gramsPerStockUnit: 500,
+      confidence: "high",
+    });
+    expect(resolvePurchaseSpec({ spec: "500g/袋", purchaseUnit: "袋", stockUnit: "斤", gramFactors: GRAM_FACTORS })).toMatchObject({
+      stockQtyPerPurchase: 1,
+      stockUnit: "斤",
+      gramsPerStockUnit: 500,
+      confidence: "high",
+    });
+    expect(resolvePurchaseSpec({ spec: "5斤/袋", purchaseUnit: "袋", stockUnit: "袋", gramFactors: GRAM_FACTORS })).toMatchObject({
+      stockQtyPerPurchase: 1,
+      stockUnit: "袋",
+      gramsPerStockUnit: 2500,
+      confidence: "high",
+    });
+  });
+
+  it("parses explicit equality specs", () => {
+    expect(resolvePurchaseSpec({ spec: "1件=6瓶", purchaseUnit: "件", stockUnit: "瓶", gramFactors: GRAM_FACTORS })).toMatchObject({
+      stockQtyPerPurchase: 6,
+      stockUnit: "瓶",
+      confidence: "high",
+    });
+    expect(resolvePurchaseSpec({ spec: "1袋=500g", purchaseUnit: "袋", stockUnit: "克", gramFactors: GRAM_FACTORS })).toMatchObject({
+      stockQtyPerPurchase: 500,
+      stockUnit: "克",
+      gramsPerStockUnit: 1,
+      confidence: "high",
+    });
+  });
+
+  it("parses combined weight and count specs", () => {
+    expect(resolvePurchaseSpec({ spec: "1千克*10袋", purchaseUnit: "箱", stockUnit: "袋", gramFactors: GRAM_FACTORS })).toMatchObject({
+      stockQtyPerPurchase: 10,
+      stockUnit: "袋",
+      gramsPerStockUnit: 1000,
+      confidence: "high",
+    });
+  });
+
+  it("handles散称 and weight units", () => {
+    expect(resolvePurchaseSpec({ spec: "散称", purchaseUnit: "斤", stockUnit: "斤", gramFactors: GRAM_FACTORS })).toMatchObject({
+      stockQtyPerPurchase: 1,
+      confidence: "high",
+    });
+    expect(resolvePurchaseSpec({ spec: "散称", purchaseUnit: "公斤", stockUnit: "斤", gramFactors: GRAM_FACTORS })).toMatchObject({
+      stockQtyPerPurchase: 2,
+      confidence: "high",
+    });
+  });
+
+  it("returns low confidence instead of guessing", () => {
+    expect(resolvePurchaseSpec({ spec: "10袋", purchaseUnit: "袋", stockUnit: "斤", gramFactors: GRAM_FACTORS })).toMatchObject({
+      stockQtyPerPurchase: null,
+      confidence: "low",
+    });
+    expect(resolvePurchaseSpec({ spec: "5斤/袋", purchaseUnit: "袋", stockUnit: "盒", gramFactors: GRAM_FACTORS })).toMatchObject({
+      stockQtyPerPurchase: null,
+      confidence: "low",
     });
   });
 });

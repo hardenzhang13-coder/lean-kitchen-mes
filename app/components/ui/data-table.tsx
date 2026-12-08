@@ -104,6 +104,40 @@ export function DataTable<T extends object>({
     return String(value);
   };
 
+  const tableHeader = (
+    <TableHeader className="sticky top-0 z-20 bg-background">
+      <TableRow>
+        {columns.map((col, idx) => (
+          <TableHead
+            key={idx}
+            className={cn(
+              "font-semibold",
+              col.className,
+              col.sticky === "left" &&
+                "sticky left-0 z-20 bg-background shadow-[var(--sk-sticky-shadow-left)]",
+              col.sticky === "right" &&
+                "sticky right-0 z-20 bg-background shadow-[var(--sk-sticky-shadow-right)]"
+            )}
+          >
+            {col.header}
+          </TableHead>
+        ))}
+        {rowActions && (
+          <TableHead
+            className={cn(
+              "text-right font-semibold",
+              actionsWidth,
+              stickyActions &&
+                "sticky right-0 z-20 bg-background shadow-[var(--sk-sticky-shadow-right)]"
+            )}
+          >
+            操作
+          </TableHead>
+        )}
+      </TableRow>
+    </TableHeader>
+  );
+
   return (
     <div
       className={cn(
@@ -133,38 +167,16 @@ export function DataTable<T extends object>({
         )}
         style={tableMaxHeight ? { maxHeight: tableMaxHeight } : undefined}
       >
-        <Table className={tableClassName}>
-          <TableHeader className="sticky top-0 z-20 bg-background">
-            <TableRow>
-              {columns.map((col, idx) => (
-                <TableHead
-                  key={idx}
-                  className={cn(
-                    "font-semibold",
-                    col.className,
-                    col.sticky === "left" &&
-                      "sticky left-0 z-20 bg-background shadow-[var(--sk-sticky-shadow-left)]",
-                    col.sticky === "right" &&
-                      "sticky right-0 z-20 bg-background shadow-[var(--sk-sticky-shadow-right)]"
-                  )}
-                >
-                  {col.header}
-                </TableHead>
-              ))}
-              {rowActions && (
-                <TableHead
-                  className={cn(
-                    "text-right font-semibold",
-                    actionsWidth,
-                    stickyActions &&
-                      "sticky right-0 z-20 bg-background shadow-[var(--sk-sticky-shadow-right)]"
-                  )}
-                >
-                  操作
-                </TableHead>
-              )}
-            </TableRow>
-          </TableHeader>
+        {!loading && data.length === 0 && fillHeight ? (
+          <div className="flex h-full min-h-0 flex-col">
+            <Table className={cn("shrink-0", tableClassName)}>{tableHeader}</Table>
+            <div className="min-h-0 flex-1 bg-card">
+              <EmptyState {...resolvedEmptyState} className="h-full" />
+            </div>
+          </div>
+        ) : (
+          <Table className={tableClassName}>
+            {tableHeader}
           <TableBody>
             {loading ? (
               <TableRow>
@@ -177,7 +189,7 @@ export function DataTable<T extends object>({
               </TableRow>
             ) : data.length === 0 ? (
               // 空数据保留表头，空态收进表体单元格（与 loading 态同构）
-              <TableRow>
+              <TableRow style={{ backgroundColor: "transparent" }}>
                 <TableCell
                   colSpan={columns.length + (rowActions ? 1 : 0)}
                   data-skeu-cell="plain"
@@ -240,6 +252,7 @@ export function DataTable<T extends object>({
             )}
           </TableBody>
         </Table>
+        )}
       </div>
 
       {pagination && pagination.totalItems > 0 && (

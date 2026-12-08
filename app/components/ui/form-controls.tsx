@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  useEffect,
+  useRef,
   useState,
   type ComponentProps,
   type FocusEvent,
@@ -93,6 +95,75 @@ export function BusinessNumberInput({
       inputMode={inputMode}
       onKeyDown={handleKeyDown}
     />
+  );
+}
+
+export type BusinessNumberInputWithSuffixProps = Omit<
+  BusinessNumberInputProps,
+  "value" | "onChange"
+> & {
+  value: number;
+  onValueChange: (value: number) => void;
+  suffix?: ReactNode;
+};
+
+/**
+ * 可清空的业务数字输入：0 与空值都显示为空，聚焦后不会因父组件回写 0 而无法清除。
+ * suffix 用于“元”等字段单位，数值本体保持右对齐和等宽数字。
+ */
+export function BusinessNumberInputWithSuffix({
+  value,
+  onValueChange,
+  suffix,
+  className,
+  onFocus,
+  onBlur,
+  ...props
+}: BusinessNumberInputWithSuffixProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState(value === 0 ? "" : String(value));
+
+  useEffect(() => {
+    if (document.activeElement !== inputRef.current) {
+      setText(value === 0 ? "" : String(value));
+    }
+  }, [value]);
+
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 items-center overflow-hidden rounded-md border border-skeu-border-strong bg-white shadow-[var(--sk-inset)] focus-within:border-[var(--sk-focus)]",
+        className
+      )}
+    >
+      <Input
+        {...props}
+        ref={inputRef}
+        type="text"
+        inputMode="decimal"
+        value={text}
+        onFocus={(event) => {
+          inputRef.current = event.currentTarget;
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          inputRef.current = null;
+          onBlur?.(event);
+        }}
+        onChange={(event) => {
+          const next = event.target.value.replace(/[^\d.]/g, "");
+          setText(next);
+          onValueChange(next === "" ? 0 : Number(next));
+        }}
+        style={{ textAlign: "right" }}
+        className="h-full min-w-0 flex-1 border-0 bg-transparent px-3 text-right tabular-nums shadow-none focus-visible:ring-0"
+      />
+      {suffix ? (
+        <span className="pointer-events-none flex h-full shrink-0 items-center border-l border-skeu-border bg-muted/40 px-2.5 text-xs text-muted-foreground">
+          {suffix}
+        </span>
+      ) : null}
+    </div>
   );
 }
 

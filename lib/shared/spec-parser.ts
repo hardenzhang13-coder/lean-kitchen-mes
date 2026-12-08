@@ -289,6 +289,181 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+export interface PurchaseSpecConversionInput {
+  spec: string;
+  purchaseUnit: string;
+  stockUnit?: string | null;
+  gramFactors?: Record<string, number>;
+}
+
+export interface PurchaseSpecConversion {
+  stockQtyPerPurchase: number | null;
+  stockUnit: string | null;
+  gramsPerStockUnit: number | null;
+  confidence: "high" | "low";
+  note: string;
+}
+
+/**
+ * 采购规格统一换算入口。
+ *
+ * 采购规格是换算真源，支持：
+ * - 散称 / 散装 / 按斤；
+ * - 5斤/袋、19斤/箱、500g/袋；
+ * - 10个/包；
+ * - 1件=6瓶、1袋=500g；
+ * - 1千克*10袋、1.9L*6瓶。
+ *
+ * 无法换算时返回 null + low，不允许调用方静默按 1 入库。
+ */
+export function resolvePurchaseSpec({
+  spec,
+  purchaseUnit,
+  stockUnit,
+  gramFactors,
+}: PurchaseSpecConversionInput): PurchaseSpecConversion {
+  const text = String(spec || "").trim();
+  const table = gramFactors ?? Object.fromEntries(
+    Object.entries(DEFAULT_JIN_PER_UNIT).map(([unit, jin]) => [unit, jin * 500])
+  );
+  const target = stockUnit?.trim() || null;
+  const low = (note: string): PurchaseSpecConversion => ({
+    stockQtyPerPurchase: null,
+    stockUnit: target,
+    gramsPerStockUnit: target ? table[target] ?? null : null,
+    confidence: "low",
+    note,
+  });
+
+  if (!text) return low("请填写采购规格");
+
+  if (["散称", "散装", "散装称斤", "按斤"].includes(text)) {
+    if (purchaseUnit === target) {
+      return {
+        stockQtyPerPurchase: 1,
+        stockUnit: target,
+        gramsPerStockUnit: target ? table[target] ?? null : null,
+        confidence: "high",
+        note: "散称按 1:1 换算",
+      };
+    }
+    if (table[purchaseUnit] != null && target && table[target] != null) {
+      return {
+        stockQtyPerPurchase: round2(table[purchaseUnit] / table[target]),
+        stockUnit: target,
+        gramsPerStockUnit: table[target],
+        confidence: "high",
+        note: "按重量单位换算",
+      };
+    }
+    return low("散称需保证采购单位与入库单位一致，或均为重量单位");
+  }
+
+  const explicit = text.match(/^(\d+(?:\.\d+)?)\s*([^=]+?)\s*=\s*(\d+(?:\.\d+)?)\s*([^=]+?)$/);
+  if (explicit) {
+    const leftUnit = explicit[2].trim();
+    const rightUnit = explicit[4].trim();
+    const factor = Number(explicit[3]);
+    if (leftUnit !== purchaseUnit) return low(`规格左侧单位应为 ${purchaseUnit}`);
+    const sameWeightUnit = target && rightUnit !== target && table[rightUnit] != null && table[target] != null && table[rightUnit] === table[target];
+    if (target && rightUnit !== target && !sameWeightUnit) return low(`规格入库单位应为 ${target}`);
+    return {
+      stockQtyPerPurchase: round2(factor),
+      stockUnit: target ?? rightUnit,
+      gramsPerStockUnit: target ? table[target] ?? null : table[rightUnit] ?? null,
+      confidence: "high",
+      note: "显式换算",
+    };
+  }
+
+  const weightPer = text.match(/^(\d+(?:\.\d+)?)\s*(斤|公斤|千克|kg|克|g|两)\s*\/\s*([^\s]+)$/i);
+  if (weightPer) {
+    const value = Number(weightPer[1]);
+    const weightUnit = weightPer[2];
+    const countUnit = weightPer[3];
+    if (countUnit !== purchaseUnit) return low(`规格采购单位应为 ${countUnit}`);
+    if (target === countUnit) {
+      return {
+        stockQtyPerPurchase: 1,
+        stockUnit: target,
+        gramsPerStockUnit: round2(value * (table[weightUnit] ?? 0)),
+        confidence: "high",
+        note: "同单位包装，规格为净含量",
+      };
+    }
+    if (target && target !== weightUnit && table[target] == null) return low(`规格无法换算为 ${target}`);
+    if (!target || target === weightUnit) {
+      return {
+        stockQtyPerPurchase: round2(value),
+        stockUnit: target ?? weightUnit,
+        gramsPerStockUnit: table[weightUnit] ?? null,
+        confidence: "high",
+        note: "重量/包装换算",
+      };
+    }
+    if (table[target] != null) {
+      return {
+        stockQtyPerPurchase: round2((value * (table[weightUnit] ?? 0)) / table[target]),
+        stockUnit: target,
+        gramsPerStockUnit: table[target],
+        confidence: "high",
+        note: "跨重量单位换算",
+      };
+    }
+  }
+
+  const countPer = text.match(/^(\d+(?:\.\d+)?)\s*([^\s/]+)\s*\/\s*([^\s/]+)$/);
+  if (countPer) {
+    const value = Number(countPer[1]);
+    const leftUnit = countPer[2];
+    const rightUnit = countPer[3];
+    if (rightUnit !== purchaseUnit) return low(`规格采购单位应为 ${rightUnit}`);
+    if (target && leftUnit !== target) return low(`规格入库单位应为 ${target}`);
+    return {
+      stockQtyPerPurchase: round2(value),
+      stockUnit: target ?? leftUnit,
+      gramsPerStockUnit: target ? table[target] ?? null : null,
+      confidence: "high",
+      note: "计数换算",
+    };
+  }
+
+  const tokens = tokenizeSpec(text);
+  const weightToken = tokens.find((token) => table[token.unit] != null);
+  const countToken = tokens.find((token) => token.unit === target);
+  if (weightToken && countToken && target !== weightToken.unit) {
+    const gramsPerStockUnit = round2(weightToken.value * (table[weightToken.unit] ?? 0));
+    return {
+      stockQtyPerPurchase: round2(countToken.value),
+      stockUnit: target,
+      gramsPerStockUnit,
+      confidence: "high",
+      note: "规格组合换算",
+    };
+  }
+  if (countToken) {
+    return {
+      stockQtyPerPurchase: round2(countToken.value),
+      stockUnit: target,
+      gramsPerStockUnit: target ? table[target] ?? null : null,
+      confidence: target && table[target] != null ? "high" : "low",
+      note: target && table[target] != null ? "计数换算" : "可换算数量，克数待补",
+    };
+  }
+
+  if (table[purchaseUnit] != null && target && table[target] != null) {
+    return {
+      stockQtyPerPurchase: round2(table[purchaseUnit] / table[target]),
+      stockUnit: target,
+      gramsPerStockUnit: table[target],
+      confidence: "high",
+      note: "按重量单位换算",
+    };
+  }
+
+  return low("无法解析规格，请检查写法");
+}
+
 /**
  * 将 Prisma Decimal / number / string 统一转换为 number，null/undefined 返回 null。
  */

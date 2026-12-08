@@ -198,7 +198,9 @@ lib/server/            服务端 —— 与数据库交互
 | 页面外层 | `PageShell` | `content` / `workspace` 两种 |
 | 页面标题区 | `PageHeader` | 承载返回、状态、说明、主操作 |
 | 弹窗尺寸 | `AppDialogContent` | `compact` / `form` / `wide` / `workbench` |
-| 列表工具栏 | `ListToolbar` | 搜索 + 筛选 + 重置 |
+| 列表工具栏 | `ListToolbar` | 搜索 + 筛选 + 重置；默认换行，不强制横向滚动 |
+| 日期范围 | `DateRangePicker` | 同日起止显示单日；轻量快捷页签内置弹窗；必选范围不清空，由页面重置恢复默认 |
+| 只读指标卡 | `MetricCard` | 设置模块 iOS 视觉语言；暖白纸面 + 渐变磁贴；不承担点击交互 |
 | 列表表格 | `DataTable` | 加载态 / 空态 / 密度 / 横向滚动 |
 | 分页 | `Pagination` | `totalLabel` / `showPageSize` 默认关闭 |
 | 详情抽屉 | `RecordSheet` + `RecordActions` | 半屏 50vw |
@@ -206,6 +208,7 @@ lib/server/            服务端 —— 与数据库交互
 | 简单记录三态 | `RecordDialog`（`RecordView` / `SimpleForm`） | 查看 / 新增 / 编辑；删除可放列表操作列（二次确认），编辑态不放 |
 | 未保存拦截 | `useRecordGuard` + `DiscardChangesDialog` | 关闭前拦截 |
 | 表单字段 | `FormField` / `FormSection` | 标签、必填、帮助、错误 |
+| 可清空数字/金额输入 | `BusinessNumberInputWithSuffix` | 0 与空值均显示为空；支持“元”等单位后缀，聚焦时不被父组件回写 0 打断 |
 | 表单状态 | `useRecordForm` | 初始化、dirty、错误、提交中、重置、连续录入 |
 | 档案复制编排 | `useRecordCopy` | 复制状态与弹窗关系 |
 | 状态语义 | `StatusBadge` / `statusToVariant` | 不手写颜色映射 |
@@ -264,7 +267,7 @@ lib/server/schemas/<域>.ts              zod：创建、更新、查询参数
 
 ## 5. 批次路线
 
-采购模块当前被 `TRIAL_FEATURES.purchases = false` 锁定（页面与 `/api/purchase-*` 同时不可达），链路未在生产验证，因此**不排在首批**。
+采购模块已于 2026-12-05 完成实际采购单重构并解除试运行锁定；当前进入 B5 完整迭代升级，不再沿用 AI 识别、报销与附件链路。
 
 | 批次 | 模块 | 范围 | 依赖 | 验收 |
 |---|---|---|---|---|
@@ -273,7 +276,7 @@ lib/server/schemas/<域>.ts              zod：创建、更新、查询参数
 | B2 | 库存 | `app/components/inventory/` 3 Tab + 出库单详情 | B1（分页与弹窗尺寸模式已定型） | 台账与出库单双单位口径不回归 |
 | **B3（进行中）** | 排程 + 生产计划 | `app/schedules/`、`app/production-plans/` | B1、B2 | 四条核心链路（排程 → 生产计划 → 完成生产 → 出库）端到端 |
 | B4 | 菜品 | `app/dishes/`、`app/components/dish-form/` | B1 | 份量口径、BOM、转化倍率不回归 |
-| B5 | 采购 | `app/purchases/` | 解锁 `TRIAL_FEATURES.purchases` | AI 识别与报销链路端到端 |
+| B5 | 采购 | `app/purchases/` | 食材档案、供应商、单位字典 | 实际采购单、明细分页台账、汇总、范围导出与作废追溯端到端 |
 
 **批次原则**（沿用基线 §10）：不进行一次性全站重写；每批独立可交付、可验证、可回退。
 

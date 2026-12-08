@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import {
   BusinessFieldInput,
   BusinessNumberInput,
+  BusinessNumberInputWithSuffix,
   Input,
   ReadOnlyValue,
   Textarea,
@@ -76,6 +77,27 @@ describe("业务表单输入控件", () => {
     fireEvent.change(input, { target: { value: "12.5" } });
     expect(handleChange).toHaveBeenCalledTimes(1);
     expect(input).toHaveValue(12.5);
+  });
+
+  it("可清空数字输入默认隐藏 0，清空后回传 0 且不强制显示", () => {
+    const handleChange = jest.fn();
+    render(
+      <BusinessNumberInputWithSuffix
+        aria-label="金额"
+        value={0}
+        onValueChange={handleChange}
+        suffix="元"
+      />
+    );
+    const input = screen.getByLabelText("金额");
+    expect(input).toHaveValue("");
+    expect(screen.getByText("元")).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: "12.5" } });
+    expect(handleChange).toHaveBeenLastCalledWith(12.5);
+    fireEvent.change(input, { target: { value: "" } });
+    expect(handleChange).toHaveBeenLastCalledWith(0);
+    expect(input).toHaveValue("");
   });
 
   it("只读值支持强调、数字和空值留空", () => {

@@ -614,38 +614,45 @@ UNIQUE(sauce_id, line_type, ref_id)
 
 ## 五、采购库存
 
-### 5.1 `purchase_receipts` — 采购入库单主表
+### 5.1 `purchase_orders` — 实际采购单主表
 
-实际采购业务的凭证。
+一张供应商单据对应一张采购单，单据下可录入多个食材。保存后即为正常记录，支持修改留痕与作废，不物理删除。
 
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| id | serial PK | |
-| receipt_date | date | 入库日期 |
-| supplier_id | int | 关联供应商 |
-| total_amount | decimal(10,2) | 物料总金额 |
-| operator | varchar(50) | 操作人 |
-| image_url | text | 采购单照片 |
-| created_at | timestamp | |
+| 字段 | 说明 |
+|------|------|
+| code | 系统单号，全表唯一 |
+| purchase_date | 采购日期 |
+| store_id / store_name | 门店关联与名称快照 |
+| supplier_id / supplier_name | 供应商关联与名称快照 |
+| document_no | 供应商送货单号 |
+| purchaser_name / payer_name | 实际采购人与付款人 |
+| status | 正常 / 已作废 |
+| total_amount / item_count | 金额合计与明细数 |
+| version | 乐观锁版本 |
+| voided_reason / voided_at | 作废原因与时间 |
+| created_by_id / updated_by_id / voided_by_id | 操作人追溯 |
+| deleted_at | 软删除时间 |
 
-### 5.2 `purchase_receipt_items` — 采购入库单明细
+### 5.2 `purchase_order_items` — 实际采购明细
 
-| 字段 | 类型 | 说明 | 来源 |
-|------|------|------|------|
-| id | serial PK | | 系统 |
-| receipt_id | int | 关联入库主表 | 系统 |
-| ingredient_id | int | 关联原料 | 匹配 |
-| item_name | varchar(100) | 物料名称 | 识别 |
-| spec | varchar(100) | 本次采购规格 | 录入/带出 |
-| qty | decimal(10,2) | 按计价单位的数量 | 录入 |
-| price_unit | varchar(20) | 计价单位 | 录入 |
-| unit_price | decimal(10,2) | 单价 | 录入 |
-| amount | decimal(10,2) | 金额 | 自动计算 |
-| stock_unit | varchar(20) | 计量单位，从原料表带出 | 自动 |
-| stock_in_qty | decimal(10,2) | 入库库存量，换算后的计量单位数量 | 自动计算 |
-| storage | varchar(10) | 储存方式，从原料表带出 | 自动 |
+| 字段 | 说明 |
+|------|------|
+| order_id | 关联采购单 |
+| ingredient_id / ingredient_name | 原料关联与名称快照 |
+| ingredient_kind / ingredient_category | 原料域与类别快照 |
+| expense_category | 经营类别 |
+| spec | 采购规格 |
+| qty / purchase_unit | 采购数量与采购单位 |
+| unit_price / amount | 单价与金额 |
+| stock_unit / stock_qty | 入库单位与换算数量 |
+| grams_per_stock_unit / total_grams | 克数换算快照 |
+| conversion_note | 换算说明 |
 
-**换算逻辑：** 计价单位 ≠ 计量单位时自动换算。如生抽按件采购→库存按瓶记，系统根据原料表的采购规格换算。
+### 5.2.1 `purchase_order_revisions` — 采购修订快照
+
+创建、修改、作废时在同一事务内写入不可变快照，记录版本、动作、操作人、原因与当时单据内容。
+
+旧 `purchase_receipts`、`purchase_receipt_items`、`purchase_reimbursements` 仅保留历史归档，不再参与新采购模块。
 
 ### 5.3 `inventory` — 库存表
 

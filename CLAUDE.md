@@ -34,7 +34,7 @@
 - **数据库：** MySQL 8.4，通过 Prisma 7 及 `@prisma/adapter-mariadb` 连接
 - **样式：** Tailwind CSS v4 + shadcn/ui（`style: base-rhea`）
 - **认证：** 自研 JWT（jose，HS256），存储于 httpOnly cookie
-- **AI/识别：** OpenAI SDK → 阿里通义千问，用于采购单识别
+- **AI/识别：** OpenAI SDK → 阿里通义千问；历史采购识别已下线，当前采购为人工录入
 - **测试：** Jest 30 + @testing-library/react + supertest
 - **图标：** lucide-react
 - **通知：** sonner
@@ -90,12 +90,12 @@ memory-bank/          # 项目长期记忆（产品 / 数据 / 路由 / 进度�
 5. 出库单有三种来源（2026-12-01 口径）：**①排程单（主流程）**——行按该排程的切配需求回显（需求份数 = 工单需求量 ÷ 封装规格），可用量取净菜总库存、该排程关联切配单时压到批次余量；**②切配单（生产批次，次要）**——行按该收货门店在计划下关联排程的需求回显，无关联排程时回退整批余量；**③无来源手工出库**——行由用户自选净料，可用量为总库存。**有排程需求的行不允许超需求出库**；同一张排程限一张有效出库单；出库扣库存 + 写台账 + 标记是否按计划，**不回写排程状态**（排程完成只由切配入库驱动）。作废走事务回滚（作废 ≠ 删除）。**内部生产单页面已下线**（模型与历史数据保留只读，来源出库入口同步关闭）
 
 **采购流程：**
-- `PurchaseReceipt` + `PurchaseReceiptItem` 记录实际到货
-- AI 识别（`lib/server/ai.ts`）通过通义千问解析采购单图片，匹配到食材目录中的**原料**（kind=food）或**调味品**（kind=seasoning）
-- **原料和调味品均精确入库**：采购后更新对应库存量，并创建 `InventoryLedger` 流水记录
-- 未匹配的食材可弹窗直接创建新的原料或调味品，无需跳转页面
-- 采购单状态：`待结算` / `已结算` / `已作废`。已结算后不可作废，作废后回滚库存
-- `PurchaseReimbursement` 将多张采购单归并为报销单进行结算
+- `PurchaseOrder` + `PurchaseOrderItem` 记录实际采购结果，一张单据一个供应商、多个食材
+- 食材从食材、调味品、香料档案选择；缺失时在采购页复用标准表单新增
+- 采购规格、采购单位与入库单位由食材档案锁定，服务端通过 `resolvePurchaseSpec()` 重新换算
+- 采购台账按明细分页，顶部指标按当前筛选全量统计，默认仅正常单据
+- 采购单状态为 `正常 / 已作废`；修改使用乐观锁，作废保留历史，不物理删除
+- 当前不做 AI 识别、图片附件、报销结算、库存联动和食材价格自动更新
 
 **库存（v002 净菜库存，已替代旧原料库存）：**
 - `PreppedStock` 追踪每种净料的当前库存（sourceType 恒为 net，历史 minor 已合并），**双单位**（`current_portions` 份为主、`current_qty` 克为辅）
@@ -115,7 +115,7 @@ memory-bank/          # 项目长期记忆（产品 / 数据 / 路由 / 进度�
 - **服务端动作/组件** 使用 `lib/server/session.ts` 的 `getCurrentUser()`
 - **API 路由** 使用 `lib/server/api-auth.ts` 的 `getUserFromRequest(req)` 读取注入的请求头
 - 权限：`lib/shared/access-control.ts` 的 `canAccessPage` / `canAccessApi` 集中表；**未登记的 API 默认仅管理员可访问**
-- 试运行特性开关：`lib/shared/features.ts`（当前 `purchases: false`，同时锁页面与 `/api/purchase-*`）
+- 采购模块已开放；页面与 API 权限统一由 `lib/shared/access-control.ts` 控制
 - 操作日志（`OperationLog` 模型）通过 `logOperation()` 辅助函数写入
 
 **环境变量：** `SESSION_SECRET` **没有硬编码兜底**。`lib/server/env-check-node.ts` 在 Node 启动阶段强制校验 `SESSION_SECRET`（≥32 字符）与 `DATABASE_URL`，缺失直接 `process.exit(1)`。
@@ -189,7 +189,7 @@ export async function POST(req: NextRequest) { /* ... */ }
 | [`app/components/dish-form/CLAUDE.md`](app/components/dish-form/CLAUDE.md) | 菜品表单组件架构 |
 | [`prisma/CLAUDE.md`](prisma/CLAUDE.md) | 数据库 Schema 与迁移 |
 | [`app/api/dishes/CLAUDE.md`](app/api/dishes/CLAUDE.md) | 菜品 API 路由 |
-| [`app/api/purchase-receipts/CLAUDE.md`](app/api/purchase-receipts/CLAUDE.md) | 采购单 API 与 AI 识别 |
+| [`app/api/purchase-orders/CLAUDE.md`](app/api/purchase-orders/CLAUDE.md) | 实际采购单 API、汇总与导出 |
 | [`app/api/schedules/CLAUDE.md`](app/api/schedules/CLAUDE.md) | 排程 API 与业务链路 |
 | [`memory-bank/INDEX.md`](memory-bank/INDEX.md) | 项目记忆库索引 |
 | `memory-bank/Product.md` | 产品定义 |
@@ -272,7 +272,7 @@ export async function POST(req: NextRequest) { /* ... */ }
 - **交互基线落地**：lint 告警已清零（0 error / 0 warning，含设置模块）；剩余工作是逐页目视回归，批次计划见 `docs/interaction-visual-baseline-v1-rollout-plan.md`
 - **生产数据待办（已复核关闭）**：存量净料/小料 `package_spec` 已全部回填 —— 2026-11-15 生产库只读复核 70 条全部有效（5g~2000g，0 NULL / 0 负值），原方案文档 `docs/production-data-package-spec-plan.md` 保留为备查
 - **旧库存表并存**：`inventory` / `inventory_ledger` 已停用但未清理，待定下线时点
-- **采购模块锁定**：试运行期间 `TRIAL_FEATURES.purchases = false`，采购链路未在生产验证
+- **采购模块回归**：实际采购单主路径已打通，仍需补浏览器三档宽度目视、生产迁移演练与全链路业务验收
 - **测试覆盖**：测试集中在纯函数、工具层与通用组件（当前规模以 `npm test` 输出为准）；API 路由与业务组件覆盖仍薄，建议从 `lib/server/schedule-utils.ts`、`lib/server/production-plan-utils.ts` 和净菜库存链路补起
 - **客户端组件化**：大量 `"use client"` + `fetch()`，服务端组件化可逐步推进
 
