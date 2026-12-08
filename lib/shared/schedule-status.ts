@@ -29,13 +29,13 @@ export const SCHEDULE_STATUS_OPTIONS: readonly ScheduleStatusOption[] = [
   {
     value: "进行中",
     label: "进行中",
-    description: "已确认；生产完成后保持进行中，直到门店出库完成",
+    description: "已确认；纳入切配计划并等待生产入库",
     variant: "info",
   },
   {
     value: "已完成",
     label: "已完成",
-    description: "排程由出库完成回写；生产计划由完成生产回写",
+    description: "排程与生产计划均由完成生产入库驱动；出库不回写状态",
     variant: "success",
   },
 ] as const;
