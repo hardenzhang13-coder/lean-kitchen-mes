@@ -305,6 +305,70 @@ describe("POST /api/seasoning-products（纯转化口径）", () => {
     );
   });
 
+  it("小数克规格（如 1.5g）可正常转化并写库", async () => {
+    mockedPrisma.ingredient.findFirst.mockResolvedValue(transformSource);
+    mockedPrisma.ingredient.findUnique.mockResolvedValue({ pricePerJin: 40.74 });
+    mockedPrisma.seasoningProduct.findFirst.mockResolvedValue({ code: "SP-0008" });
+    mockedPrisma.seasoningProduct.create.mockResolvedValue({
+      id: 101,
+      code: "SP-0009",
+      name: "黑胡椒碎·1.5g",
+      productType: "酱汁类",
+      productTypeId: 11,
+      sourceIngredientId: 7,
+      yieldRate: 100,
+      packageSpec: 1.5,
+      unitPrice: 40.74,
+      processingFeePerJin: null,
+      grossMarginRate: 0,
+      storage: "常温",
+      sourceIngredient: { ...transformSource, pricePerJin: 40.74 },
+    });
+
+    const res = await POST(
+      createRequest({
+        name: "黑胡椒碎·1.5g",
+        sourceIngredientId: 7,
+        typeL2Id: 11,
+        packageSpec: 1.5,
+        yieldRate: 100,
+      })
+    );
+    const json = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(json.data.packageSpec).toBe(1.5);
+    // 标准规格价 = 出库价 40.74 × 1.5g ÷ 500 = 0.12
+    expect(json.data.standardPackagePrice).toBe(0.12);
+    expect(mockedPrisma.seasoningProduct.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ packageSpec: 1.5 }),
+      })
+    );
+  });
+
+  it("规格超过两位小数时 400", async () => {
+    mockedPrisma.ingredient.findFirst.mockResolvedValue(transformSource);
+    const res = await POST(
+      createRequest({ ...transformPayload, packageSpec: 1.555 })
+    );
+    const json = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(json.error).toContain("规格最多保留两位小数");
+    expect(mockedPrisma.seasoningProduct.create).not.toHaveBeenCalled();
+  });
+
+  it("规格为 0 时 400", async () => {
+    mockedPrisma.ingredient.findFirst.mockResolvedValue(transformSource);
+    const res = await POST(
+      createRequest({ ...transformPayload, packageSpec: 0 })
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockedPrisma.seasoningProduct.create).not.toHaveBeenCalled();
+  });
+
   it("来源一级分类已停用时 400，不再产生新产物", async () => {
     mockedPrisma.ingredient.findFirst.mockResolvedValue(transformSource);
     mockedPrisma.ingredientTypeL1.findUnique.mockResolvedValue({

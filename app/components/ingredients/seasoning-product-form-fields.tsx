@@ -169,17 +169,17 @@ export function SeasoningProductFormFields({
             optionalHint={false}
             labelClassName="text-primary"
             error={errors?.packageSpec}
-            hint="标准包装装多少克；新建默认 500g"
+            hint="标准包装装多少克；新建默认 500g，支持小数（如 1.5g）"
           >
             {viewMode ? (
               <ReadOnlyValue value={`${form.packageSpec}g`} numeric />
             ) : (
               <BusinessNumberInput
-                min={1}
-                step={1}
+                min={0.01}
+                step={0.01}
                 value={form.packageSpec}
                 onChange={(e) => onChange("packageSpec", e.target.value)}
-                placeholder="如 500"
+                placeholder="如 500 或 1.5"
                 className="h-11 text-base px-4"
                 disabled={viewMode}
               />

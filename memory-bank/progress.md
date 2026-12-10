@@ -2,6 +2,14 @@
 
 > 按日期记录核心推进过程，包括技术决策、问题解决、功能交付。
 
+## 2026-12-10 — 调料转化「小数克规格」紧急修复
+
+- **故障**：业务在「转化调料」弹窗把黑胡椒碎规格填成 1.5g，保存报「输入校验失败: packageSpec: Invalid input: expected int, received number」。
+- **根因**：`package_spec`（标准包装克数）三层都假定整数——前端输入 `step=1`、zod `z.number().int()`、MySQL 列 `INT`；浏览器 step 不拦截手输小数，故客户端校验放过、服务端 400。价格链路本身支持小数（标准规格价 = 出库价 × 克数 ÷ 500）。
+- **修复（按类一次收口，不只调料）**：所有「包装/封装规格（g）」列统一改 `DECIMAL(10,2)`——`standard_seasonings`（迁移 20261210120000）、`net_ingredients` / `sauce_ingredients` / `cutting_orders` / `prepped_stock_batches` / `outbound_order_items`（迁移 20261210130000），存量整数无损；zod 放开整数限制并限制最多两位小数（净料、酱料、调料、菜品份数转化四处契约）；前端输入框改 `min=0.01 step=0.01` 并同步提示；服务端序列化统一输出 number（Decimal → number），所有读取点显式 `Number()`，避免 Decimal 参与运算静默出错。
+- **验证**：真实 POST 落库 1.5g 通过（裸列值 1.5，标准规格价 0.12 元/份）；zod 对 1.555 / 0 正确拦截；`tsc` 0 错误、ESLint 0 告警、定向 Jest 26 用例通过、`prisma migrate diff` 零差异。
+- **验证补记**：净料侧同类问题已一并修掉（见上）；新增 `lib/server/__tests__/package-spec-decimal.test.ts` 覆盖四条契约的小数放行与两位小数拦截。
+
 ## 2026-12-08 — 采购模块详情与前端标准收口
 
 - **作废闭环**：新增撤销作废与软删除接口，仅已作废单可删除；状态流转、乐观锁、修订快照和操作日志同事务写入，撤销作废/删除限管理员与业务运营。

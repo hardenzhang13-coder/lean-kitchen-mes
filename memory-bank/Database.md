@@ -297,7 +297,7 @@
 | unit_price | decimal(10,2) | 净料单价（元/斤）= 原料每斤单价 ÷ 出成率 |
 | processing_fee_per_jin | decimal(10,2) | 封装加工费（元/斤），空 = 0 |
 | gross_margin_rate | decimal(5,2) | 毛利率（%），空 = 0；真毛利率口径（2026-11-04 新增，迁移 20261104151627） |
-| package_spec | int | 封装规格（g），标准封装单位克数 |
+| package_spec | decimal(10,2) 可空 | 封装规格（g），标准封装单位克数；支持小数克数（如 1.5g，2026-12-10 迁移 20261210130000，INT → DECIMAL(10,2)） |
 | package_material | varchar(100) | 包装名称快照，如 密封袋 |
 | package_size | varchar(100) | 包装尺寸快照，如 50cm×40cm |
 | portion | varchar(50) | 份量（小碗菜 / 社区口径），与菜品份量共用同一套枚举；新建必填、存量留空（2026-11-15 新增，迁移 20261115100000） |
@@ -382,7 +382,7 @@
 | product_type | varchar(20) | 旧二级名称快照，仅保留一个发布周期用于回滚 |
 | source_ingredient_id | int FK→ingredients.id 可空 | **来源档案**（kind=seasoning/spice，业务必填） |
 | yield_rate | decimal(5,2) 可空 | 出成率 %：转化单价 = 来源每斤单价 ÷ (出成率/100) |
-| package_spec | int | **封装规格（g）**：统一以 g 计；新建默认 500g |
+| package_spec | decimal(10,2) | **封装规格（g）**：统一以 g 计；新建默认 500g；支持小数克数（如 1.5g 单品调料，2026-12-10 迁移 20261210120000，INT → DECIMAL(10,2)） |
 | unit_price | decimal(10,2) | 单价（元/斤）= 来源每斤单价 ÷ (出成率/100)；**服务端派生，忽略客户端传入** |
 | processing_fee_per_jin | decimal(10,2) | 封装加工费（元/斤），空 = 0 |
 | gross_margin_rate | decimal(5,2) | 毛利率 %，空 = 0；出库价 = 成本价 ÷ (1 - 毛利率/100) |
@@ -418,7 +418,7 @@
 | price_per_jin | decimal(10,4) 可空 | 每斤单价（元/斤）：服务端按规格自动换算，可手填；外购成本价口径 |
 | gross_margin_rate | decimal(5,2) 可空 | 毛利率（%），空 = 0，真毛利率口径 |
 | processing_fee_per_jin | decimal(10,2) 可空 | 加工费（元/斤），自制酱料加工环节每斤成本，计入成本价；迁移 20261105150052 |
-| package_spec | int 可空 | 封装规格（g）：标准规格价 = 出库价 × 封装规格 ÷ 500；迁移 20261105 add_package_spec_to_sauce |
+| package_spec | decimal(10,2) 可空 | 封装规格（g）：标准规格价 = 出库价 × 封装规格 ÷ 500；支持小数克数（2026-12-10 迁移 20261210130000）；迁移 20261105 add_package_spec_to_sauce |
 | storage | varchar(10) | 储存方式，默认常温 |
 | remark | text 可空 | 备注（延伸用途，如「还可烹制虾仁、鱼类」） |
 | deleted_at | datetime 可空 | 软删除 |

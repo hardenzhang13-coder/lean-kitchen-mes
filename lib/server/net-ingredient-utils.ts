@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/server/prisma";
 import { calcNetUnitPrice } from "@/lib/shared/spec-parser";
+import { toNumber } from "@/lib/shared/net-price";
 import {
   calcCostPricePerJin,
   calcOutPricePerJin,
@@ -101,9 +102,11 @@ export function serializeNetIngredient<T extends {
   } | null;
 }>(
   row: T
-): Omit<T, "unitPrice" | "grossMarginRate"> & {
+): Omit<T, "unitPrice" | "grossMarginRate" | "packageSpec"> & {
   unitPrice: number | null;
   grossMarginRate: number;
+  /** 包装规格（g）：Decimal → number，支持 1.5 这类小数克数 */
+  packageSpec: number | null;
   costPricePerJin: number | null;
   outPricePerJin: number | null;
   standardPackagePrice: number | null;
@@ -111,6 +114,7 @@ export function serializeNetIngredient<T extends {
   const prices = deriveNetIngredientPrices(row);
   return {
     ...row,
+    packageSpec: toNumber(row.packageSpec),
     ...prices,
   };
 }

@@ -95,12 +95,10 @@ function validateNetIngredientForm(
   }
 
   const packageSpec = Number(form.packageSpec);
-  if (
-    !form.packageSpec ||
-    !Number.isInteger(packageSpec) ||
-    packageSpec < 1
-  ) {
+  if (!form.packageSpec || !Number.isFinite(packageSpec) || packageSpec <= 0) {
     next.packageSpec = "请填写有效的包装规格（g）";
+  } else if (Math.abs(packageSpec * 100 - Math.round(packageSpec * 100)) > 1e-8) {
+    next.packageSpec = "规格最多保留两位小数";
   }
 
   if (!form.packageMaterial.trim()) {

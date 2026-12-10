@@ -79,7 +79,8 @@ function isEditValid(edit: EditSpec | undefined): boolean {
   if (!edit) return false;
   if (!edit.name.trim()) return false;
   const packageSpec = Number(edit.packageSpec);
-  if (!Number.isInteger(packageSpec) || packageSpec < 1) return false;
+  if (!Number.isFinite(packageSpec) || packageSpec <= 0) return false;
+  if (Math.abs(packageSpec * 100 - Math.round(packageSpec * 100)) > 1e-8) return false;
   const yieldRate = Number(edit.yieldRate);
   if (!(yieldRate > 0) || yieldRate > 500) return false;
   const fee = edit.processingFeePerJin.trim();
@@ -480,7 +481,8 @@ function SpecRow({
             <EditField label="封装规格 (g)">
               <Input
                 type="number"
-                min={1}
+                min={0.01}
+                step="0.01"
                 value={edit?.packageSpec ?? ""}
                 onChange={(e) => {
                   const raw = e.target.value;
@@ -488,8 +490,8 @@ function SpecRow({
                   const patch: Partial<EditSpec> = { packageSpec: raw };
                   if (
                     edit &&
-                    Number.isInteger(numeric) &&
-                    numeric >= 1
+                    Number.isFinite(numeric) &&
+                    numeric > 0
                   ) {
                     patch.name = syncNamePackageSpec(edit.name, numeric);
                   }

@@ -38,7 +38,7 @@ export default async function NetIngredientLabelPage({
   });
   if (!ingredient) notFound();
 
-  if (ingredient.packageSpec == null || ingredient.packageSpec <= 0) {
+  if (ingredient.packageSpec == null || Number(ingredient.packageSpec) <= 0) {
     return (
       <div className="flex flex-col gap-4 p-8">
         <h1 className="text-xl font-bold">无法生成净菜标签</h1>

@@ -58,7 +58,13 @@ export const scaleSpecSchema = z.object({
   kind: z.enum(["net", "minor"]),
   sourceNetIngId: z.number().int().positive(),
   name: z.string().trim().min(1).max(100),
-  packageSpec: z.number().int().min(1).max(1000000),
+  packageSpec: z
+    .number()
+    .positive()
+    .max(1000000)
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-8, {
+      message: "规格最多保留两位小数",
+    }),
   yieldRate: z.number().min(0.01).max(500),
   processingFeePerJin: z.number().min(0).max(10000).nullish(),
   grossMarginRate: z.number().min(0).max(95).nullish(),

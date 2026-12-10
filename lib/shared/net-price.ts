@@ -11,8 +11,9 @@
 
 /**
  * 将 Prisma Decimal / number / string 统一转换为 number，null/undefined/非法值返回 null。
+ * 规格（g）等字段在库中为 Decimal，序列化给前端前统一走这里转数字。
  */
-function toNumber(v: unknown): number | null {
+export function toNumber(v: unknown): number | null {
   if (v == null) return null;
   const n = Number(v as number | string);
   return Number.isNaN(n) ? null : n;

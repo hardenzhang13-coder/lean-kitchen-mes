@@ -45,7 +45,7 @@ export default async function ProductionPlanLabelsPage({
     ingredients.map((item) => ({
       id: item.id,
       name: item.name,
-      packageSpec: item.packageSpec,
+      packageSpec: item.packageSpec != null ? Number(item.packageSpec) : null,
       packageMaterial: item.packageMaterial,
       packageSize: item.packageSize,
     }))

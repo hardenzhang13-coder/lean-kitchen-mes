@@ -85,6 +85,8 @@ function validateSeasoningProductForm(
   const spec = Number(values.packageSpec);
   if (!Number.isFinite(spec) || spec <= 0) {
     next.packageSpec = "请填写规格（g）";
+  } else if (Math.abs(spec * 100 - Math.round(spec * 100)) > 1e-8) {
+    next.packageSpec = "规格最多保留两位小数";
   }
   const yieldRate = Number(values.yieldRate);
   if (!Number.isFinite(yieldRate) || yieldRate <= 0) {

@@ -214,7 +214,7 @@ model NetIngredient {
   // 出成率（%）：净料/小料必填（原料转化口径）
   yieldRate           Decimal?        @map("yield_rate") @db.Decimal(5, 2)
   // 封装规格（g），净料/小料必填
-  packageSpec         Int?            @map("package_spec")
+  packageSpec         Decimal?        @map("package_spec") @db.Decimal(10, 2)
   // 包装物料，如 密封袋
   packageMaterial     String          @default("密封袋") @map("package_material")
   // 包装尺寸，如 35cm×30cm
@@ -283,7 +283,7 @@ model SauceIngredient {
   // 加工费（元/斤）：自制酱料加工环节每斤成本，计入成本价；空 = 0
   processingFeePerJin Decimal?            @map("processing_fee_per_jin") @db.Decimal(10, 2)
   // 封装规格（g）：标准封装单位克数；标准规格价（元/份）= 出库价 × 封装规格 ÷ 500，计算字段不落库
-  packageSpec         Int?                @map("package_spec")
+  packageSpec         Decimal?            @map("package_spec") @db.Decimal(10, 2)
   storage             String              @default("常温") @map("storage")
   // 备注（延伸用途，如「还可烹制虾仁、鱼类」）
   remark              String?
@@ -391,7 +391,7 @@ model SeasoningProduct {
   // 出成率（%）：必填；转化单价 = 来源每斤单价 ÷ (出成率/100)
   yieldRate            Decimal?              @map("yield_rate") @db.Decimal(5, 2)
   // 封装规格（g）：标准封装单位克数；标准规格价（元/份）= 出库价 × 封装规格 ÷ 500
-  packageSpec          Int                   @map("package_spec")
+  packageSpec          Decimal               @map("package_spec") @db.Decimal(10, 2)
   // 单价（元/斤）= 来源每斤单价 ÷ (出成率/100)；服务端派生
   unitPrice            Decimal               @map("unit_price") @db.Decimal(10, 2)
   // 封装加工费（元/斤），空 = 0
@@ -530,7 +530,7 @@ model CuttingOrder {
   sourceType  String   @map("source_type") // net（minor 为历史值，2026-11-28 迁移归一为 net）
   sourceId    Int      @map("source_id")
   sourceCode  String?  @map("source_code") // 净料档案编码（基础数据，非拼接）
-  packageSpec Int?     @map("package_spec") // 封装规格（g，净料档案）：切配份数 = 切配量 ÷ 封装规格
+  packageSpec Decimal? @map("package_spec") @db.Decimal(10, 2) // 封装规格（g，净料档案）：切配份数 = 切配量 ÷ 封装规格
   itemName    String   @map("item_name")
   l1Code      String?  @map("l1_code")
   l2Code      String?  @map("l2_code")
@@ -886,7 +886,7 @@ model PreppedStockBatch {
   productionPlanId Int            @map("production_plan_id")
   sourceType       String         @map("source_type") // net（minor 为历史值，2026-11-28 迁移归一为 net）
   sourceId         Int            @map("source_id")
-  packageSpec      Int?           @map("package_spec")
+  packageSpec      Decimal?       @map("package_spec") @db.Decimal(10, 2)
   plannedPortions  Decimal        @default(0) @map("planned_portions") @db.Decimal(12, 2)
   producedPortions Decimal        @default(0) @map("produced_portions") @db.Decimal(12, 2)
   currentPortions  Decimal        @default(0) @map("current_portions") @db.Decimal(12, 2)
@@ -946,7 +946,7 @@ model OutboundOrderItem {
   itemName          String        @map("item_name")
   l1Name            String?       @map("l1_name")
   l2Name            String?       @map("l2_name")
-  packageSpec       Int?          @map("package_spec")
+  packageSpec       Decimal?      @map("package_spec") @db.Decimal(10, 2)
   requiredPortions  Decimal       @map("required_portions") @db.Decimal(12, 2)
   requiredQty       Decimal       @map("required_qty") @db.Decimal(14, 2)
   availablePortions Decimal       @map("available_portions") @db.Decimal(12, 2)

@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/server/prisma";
 import { calcNetUnitPrice } from "@/lib/shared/spec-parser";
 import { deriveSeasoningProductPrices } from "@/lib/shared/seasoning-spec";
+import { toNumber } from "@/lib/shared/net-price";
 
 // 调料产物的服务端工具：单价派生 + 行序列化。
 // 与 net-ingredient-utils.ts 同构，来源档案是调味品原料（纯转化口径）。
@@ -52,9 +53,11 @@ export interface SeasoningProductSerializeInput {
  */
 export function serializeSeasoningProduct<T extends SeasoningProductSerializeInput>(
   row: T
-): Omit<T, "unitPrice" | "grossMarginRate"> & {
+): Omit<T, "unitPrice" | "grossMarginRate" | "packageSpec"> & {
   unitPrice: number | null;
   grossMarginRate: number;
+  /** 封装规格（g）：Decimal → number，支持 1.5 这类小数克数 */
+  packageSpec: number | null;
   costPricePerJin: number | null;
   outPricePerJin: number | null;
   standardPackagePrice: number | null;
@@ -62,6 +65,7 @@ export function serializeSeasoningProduct<T extends SeasoningProductSerializeInp
   const prices = deriveSeasoningProductPrices(row);
   return {
     ...row,
+    packageSpec: toNumber(row.packageSpec),
     ...prices,
   };
 }

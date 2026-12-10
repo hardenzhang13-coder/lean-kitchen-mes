@@ -96,7 +96,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         const finalYieldRate = Number(yieldRate ?? existing.yieldRate);
         if (!finalYieldRate || finalYieldRate <= 0) throw new Error("必须填写出成率");
 
-        const finalPackageSpec = packageSpec ?? existing.packageSpec;
+        const finalPackageSpec = packageSpec ?? Number(existing.packageSpec);
         if (!finalPackageSpec || finalPackageSpec <= 0) {
           throw new Error("必须填写封装规格（g）");
         }

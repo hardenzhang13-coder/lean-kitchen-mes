@@ -42,7 +42,7 @@ export async function getOutboundOrderDetail(id: number) {
       name: item.itemName,
       l1Name: item.l1Name ?? "—",
       l2Name: item.l2Name ?? "—",
-      packageSpec: item.packageSpec,
+      packageSpec: item.packageSpec != null ? Number(item.packageSpec) : null,
       requiredPortions: round2(Number(item.requiredPortions)),
       requiredQty: round2(Number(item.requiredQty)),
       availablePortions: round2(Number(item.availablePortions)),

@@ -10,8 +10,14 @@ export const createSeasoningProductSchema = z.object({
   // 转化时在来源档案的一级分类下选择二级分类。
   typeL2Id: z.number().int().positive(),
   yieldRate: z.number().min(0.01).max(500),
-  // 封装规格（g），必填：标准规格价的计算基础
-  packageSpec: z.number().int().min(1).max(1000000),
+  // 封装规格（g），必填：标准规格价的计算基础；允许小数克数（如 1.5g 单品调料，最多两位小数）
+  packageSpec: z
+    .number()
+    .positive()
+    .max(1000000)
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-8, {
+      message: "规格最多保留两位小数",
+    }),
   // 封装加工费（元/斤），空 = 0
   processingFeePerJin: z.number().min(0).max(10000).nullish(),
   // 毛利率（%）：空 = 0；出库价 = 成本价 ÷ (1 - 毛利率/100)，上限 95

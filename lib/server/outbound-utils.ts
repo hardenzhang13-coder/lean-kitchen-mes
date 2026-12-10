@@ -84,7 +84,12 @@ async function buildOutboundLines(
     const key = `${raw.sourceType}:${raw.sourceId}`;
     const net = netMap.get(raw.sourceId);
     const itemName = raw.itemName ?? net?.name ?? `净料 #${raw.sourceId}`;
-    const pkg = raw.packageSpec ?? (net?.packageSpec != null ? Number(net.packageSpec) : null);
+    const pkg =
+      raw.packageSpec != null
+        ? Number(raw.packageSpec)
+        : net?.packageSpec != null
+          ? Number(net.packageSpec)
+          : null;
     if (!pkg || pkg <= 0) throw new Error(`${itemName} 缺少封装规格，无法按份出库`);
 
     const requiredPortions =
@@ -190,7 +195,7 @@ export async function getProductionBatchOutboundLines(
       itemCode: null,
       itemName: null,
       l2Code: null,
-      packageSpec: b.packageSpec,
+      packageSpec: b.packageSpec != null ? Number(b.packageSpec) : null,
       requiredQty: null,
       requiredPortions: 0,
       prepared: true,

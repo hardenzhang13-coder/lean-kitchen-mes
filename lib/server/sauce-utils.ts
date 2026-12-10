@@ -2,6 +2,7 @@ import { prisma } from "@/lib/server/prisma";
 import {
   calcOutPricePerJin,
   calcStandardPackagePrice,
+  toNumber,
 } from "@/lib/shared/net-price";
 import {
   applyProcessingFee,
@@ -110,7 +111,9 @@ export function serializeSauce<
 >(
   row: T,
   costPricePerJin: number | null
-): T & {
+): Omit<T, "packageSpec"> & {
+  /** 封装规格（g）：Decimal → number，支持 1.5 这类小数克数 */
+  packageSpec: number | null;
   costPricePerJin: number | null;
   outPricePerJin: number | null;
   standardPackagePrice: number | null;
@@ -122,6 +125,7 @@ export function serializeSauce<
   const outPrice = calcOutPricePerJin(costPricePerJin, grossMarginRate);
   return {
     ...row,
+    packageSpec: toNumber(row.packageSpec),
     grossMarginRate: Number.isFinite(grossMarginRate) ? grossMarginRate : 0,
     costPricePerJin,
     outPricePerJin: outPrice,

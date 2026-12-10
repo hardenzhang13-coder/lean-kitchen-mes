@@ -210,6 +210,48 @@ describe("调料产物表单弹窗（纯转化口径）", () => {
     expect(numberInputs()[1].value).toBe("100");
   });
 
+  it("小数克规格（如 1.5g）可提交", async () => {
+    render(
+      <SeasoningProductFormDialog
+        open
+        onOpenChange={() => {}}
+        source={source}
+      />
+    );
+
+    const inputs = numberInputs();
+    fireEvent.change(inputs[0], { target: { value: "1.5" } });
+    fireEvent.click(await screen.findByText("选择二级分类"));
+    fireEvent.click(await screen.findByText("酱汁类"));
+    fireEvent.click(screen.getByText("保存"));
+
+    await waitFor(() => {
+      expect(saveCall(fetchMock)).toBeDefined();
+    });
+    const [, init] = saveCall(fetchMock)!;
+    const payload = JSON.parse(String(init.body));
+    expect(payload.packageSpec).toBe(1.5);
+  });
+
+  it("规格超过两位小数时给出可读提示且不提交", async () => {
+    render(
+      <SeasoningProductFormDialog
+        open
+        onOpenChange={() => {}}
+        source={source}
+      />
+    );
+
+    const inputs = numberInputs();
+    fireEvent.change(inputs[0], { target: { value: "1.555" } });
+    fireEvent.click(screen.getByText("保存"));
+
+    await waitFor(() => {
+      expect(screen.getByText("规格最多保留两位小数")).toBeTruthy();
+    });
+    expect(saveCall(fetchMock)).toBeUndefined();
+  });
+
   it("缺包装规格时给出可读校验提示且不提交", async () => {
     render(
       <SeasoningProductFormDialog

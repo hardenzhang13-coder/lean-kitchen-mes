@@ -86,7 +86,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
         if (!sourceIngredientId) throw new Error("必须选择来源原料");
 
-        const finalPackageSpec = packageSpec ?? existing.packageSpec;
+        const existingPackageSpec =
+          existing.packageSpec != null ? Number(existing.packageSpec) : null;
+        const finalPackageSpec = packageSpec ?? existingPackageSpec;
         if (!finalPackageSpec || finalPackageSpec <= 0) {
           throw new Error("必须填写包装规格（g）");
         }
@@ -103,7 +105,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
             ? Number(existing.grossMarginRate ?? 0)
             : grossMarginRate ?? 0;
 
-        const specChanged = finalPackageSpec !== existing.packageSpec;
+        const specChanged = finalPackageSpec !== existingPackageSpec;
         const yieldChanged = yieldRateNum !== Number(existing.yieldRate);
         const sourceChanged = finalSourceIngredientId !== existing.sourceIngredientId;
         const costChanged =
@@ -167,7 +169,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
         return {
           row,
-          oldPackageSpec: existing.packageSpec,
+          oldPackageSpec: existingPackageSpec,
           sync,
           recalc,
         };

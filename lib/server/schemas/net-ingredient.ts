@@ -5,8 +5,14 @@ export const createNetIngredientSchema = z.object({
   name: z.string().min(1).max(100),
   // 来源原料：必填
   sourceIngredientId: z.number().int().positive(),
-  // 净料包装规格（g），必填：标准规格价格的计算基础
-  packageSpec: z.number().int().min(1).max(1000000),
+  // 净料包装规格（g），必填：标准规格价格的计算基础；允许小数克数（如 1.5g，最多两位小数）
+  packageSpec: z
+    .number()
+    .positive()
+    .max(1000000)
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-8, {
+      message: "规格最多保留两位小数",
+    }),
   // 包装物料，如 密封袋
   packageMaterial: z.string().trim().max(100).nullish(),
   // 包装尺寸，如 35cm×30cm

@@ -23,8 +23,15 @@ export const createSauceIngredientSchema = z.object({
   grossMarginRate: z.number().min(0).max(95).nullish(),
   // 加工费（元/斤）：自制酱料加工环节每斤成本，计入成本价；空 = 0
   processingFeePerJin: z.number().min(0).max(10000).nullish(),
-  // 封装规格（g）：标准规格价 = 出库价 × 封装规格 ÷ 500；空 = 不启用
-  packageSpec: z.number().int().min(1).max(1000000).nullish(),
+  // 封装规格（g）：标准规格价 = 出库价 × 封装规格 ÷ 500；空 = 不启用；允许小数克数（最多两位小数）
+  packageSpec: z
+    .number()
+    .positive()
+    .max(1000000)
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-8, {
+      message: "规格最多保留两位小数",
+    })
+    .nullish(),
   storage: z.string().max(10).nullish(),
   // 默认供应商：采购计划按供应商拆单用，可空
   defaultSupplierId: z.number().int().positive().nullish(),
