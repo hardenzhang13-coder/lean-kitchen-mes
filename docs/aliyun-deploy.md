@@ -109,7 +109,7 @@ docker compose up -d --build
 ## 六、登录后必做
 
 1. `admin`、`zhang`、`yang` 分别修改为三个不同的强密码
-2. 确认采购入口显示“试运行暂未开放”，采购页面和接口均不可用
+2. 确认采购入口可用，采购页面和接口均正常
 3. 到「设置」里补充基础数据
 
 ## 七、常用运维命令
@@ -134,10 +134,19 @@ ls backups/
 
 GitHub 仓库 → **Actions → deploy → Run workflow**。
 
-- 没有配置 `ACR_REGISTRY` / `ACR_NAMESPACE` 时：自动在服务器上执行 `docker compose up -d --build`；
+- 部署工作流先复用 `CI` 工作流，TypeScript、ESLint、Jest、Prisma 零差异和构建全部通过后才会进入部署。
+- 没有配置 `ACR_REGISTRY` / `ACR_NAMESPACE` 时：自动在服务器上构建镜像；
 - 配置了这两个 ACR 变量时：自动切换为 CI 预构建镜像模式。
 
-迁移和种子仍由 compose 的 `migrate` 服务自动完成。
+生产切换顺序固定为：
+
+1. 拉取或构建 `web`、`migrate` 镜像；
+2. 单独执行 `migrate`，完成迁移和 seed；
+3. 灌入字典基线；
+4. 前三步全部成功后，才启动或切换 `web`；
+5. 等待健康检查通过并核对实际 Git SHA 与镜像标签。
+
+迁移或字典基线失败时，旧 web 容器不会被切换。
 
 ### 方式 B：本地一键脚本
 
@@ -148,6 +157,7 @@ DEPLOY_HOST=<公网IP> ./deploy.sh
 ```
 
 脚本会 SSH 到服务器拉代码、重建容器，并轮询 `http://<公网IP>/login` 做健康检查。
+本地脚本使用与 GitHub Actions 相同的安全顺序：先迁移和基线，再切换 web。
 
 ### 可选：配置 ACR 加速（以后再做）
 
@@ -234,18 +244,23 @@ DEPLOY_NO_BUILD=1 DEPLOY_HOST=<公网IP> ./deploy.sh
 ```bash
 # 本地开发机
 git push origin main
-# → 人工到 GitHub Actions 触发 deploy
+# → main 的 CI 必需检查通过后，人工到 GitHub Actions 触发 deploy
 ```
+
+部署工作流会再次复用 CI，确保部署使用的 SHA 与通过检查的 SHA 一致。
 
 镜像 tag 使用 Git 提交 SHA，回滚时可以指定旧提交：
 
 ```bash
+git checkout <旧提交SHA>
 DEPLOY_PREBUILT=1 \
 ACR_REGISTRY=registry.cn-hangzhou.aliyuncs.com \
 ACR_NAMESPACE=lean-kitchen \
-DEPLOY_IMAGE_TAG=<旧提交SHA> \
+DEPLOY_IMAGE_TAG=$(git rev-parse HEAD) \
 DEPLOY_HOST=<公网IP> ./deploy.sh
 ```
+
+不要用新代码搭配旧镜像回滚，迁移和基线必须与 web 镜像来自同一个提交。
 
 ## 注意事项
 

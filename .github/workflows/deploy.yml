@@ -23,7 +23,12 @@ env:
   MIGRATE_IMAGE: ${{ vars.ACR_REGISTRY }}/${{ vars.ACR_NAMESPACE }}/lean-kms-migrate:${{ github.sha }}
 
 jobs:
+  ci:
+    name: ci
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: ci
     if: ${{ vars.ACR_REGISTRY != '' && vars.ACR_NAMESPACE != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -74,7 +79,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=lean-kms-migrate
 
   deploy-prebuilt:
-    needs: build
+    needs: [ci, build]
     if: ${{ always() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -98,6 +103,7 @@ jobs:
             set -eu
             cd /opt/lean-kms-v3
             git pull --ff-only
+            test "$(git rev-parse HEAD)" = "${{ github.sha }}"
 
             printf '%s' "$ACR_PASSWORD" | docker login "$ACR_REGISTRY" -u "$ACR_USERNAME" --password-stdin
             export WEB_IMAGE
@@ -110,11 +116,14 @@ jobs:
             fi
 
             $COMPOSE pull web migrate
-            $COMPOSE up -d --no-build
+            $COMPOSE run --rm --no-deps migrate
             # 字典基线初始化（INSERT IGNORE，只增不覆盖）：仅补缺失字典，不碰生产已有数据
             $COMPOSE exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" lean_kms' < scripts/dictionary-baseline.sql
+            $COMPOSE up -d --no-build --no-deps --wait --wait-timeout 180 web
+            docker compose ps web
 
   deploy-server:
+    needs: ci
     if: ${{ vars.ACR_REGISTRY == '' || vars.ACR_NAMESPACE == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -131,6 +140,7 @@ jobs:
             set -eu
             cd /opt/lean-kms-v3
             git pull --ff-only
+            test "$(git rev-parse HEAD)" = "${{ github.sha }}"
 
             if [ "${{ vars.DEPLOY_DOMAIN_MODE }}" = "1" ]; then
               COMPOSE="docker compose -f docker-compose.yml -f docker-compose.domain.yml"
@@ -138,9 +148,12 @@ jobs:
               COMPOSE="docker compose"
             fi
 
-            $COMPOSE up -d --build
+            $COMPOSE build migrate web
+            $COMPOSE run --rm --no-deps migrate
             # 字典基线初始化（INSERT IGNORE，只增不覆盖）：仅补缺失字典，不碰生产已有数据
             $COMPOSE exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" lean_kms' < scripts/dictionary-baseline.sql
+            $COMPOSE up -d --no-build --no-deps --wait --wait-timeout 180 web
+            docker compose ps web
 
   health:
     needs: [deploy-prebuilt, deploy-server]

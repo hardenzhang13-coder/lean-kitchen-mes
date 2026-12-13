@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 一键部署：SSH 到阿里云服务器拉取最新代码并更新容器（含健康检查）。
-# 注：部署末尾会灌入 scripts/dictionary-baseline.sql 做字典基线初始化（INSERT IGNORE 只增不覆盖）。
+# 注：部署先执行迁移与字典基线，全部成功后才切换 web。
 #
 # 用法（在 Git Bash / WSL / macOS / Linux 下均可）：
 #   DEPLOY_HOST=<公网IP> ./deploy.sh
@@ -33,6 +33,7 @@ DEPLOY_DOMAIN_MODE="${DEPLOY_DOMAIN_MODE:-0}"
 DEPLOY_NO_BUILD="${DEPLOY_NO_BUILD:-0}"
 DEPLOY_PREBUILT="${DEPLOY_PREBUILT:-0}"
 DEPLOY_IMAGE_TAG="${DEPLOY_IMAGE_TAG:-$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)}"
+DEPLOY_SHA="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
 ACR_REGISTRY="${ACR_REGISTRY:-}"
 ACR_NAMESPACE="${ACR_NAMESPACE:-}"
 WEB_IMAGE="${WEB_IMAGE:-}"
@@ -51,6 +52,10 @@ if [ -z "$DEPLOY_HOST" ]; then
 fi
 
 if [ "$DEPLOY_PREBUILT" = "1" ]; then
+  if [ -n "$DEPLOY_IMAGE_TAG" ] && [ -n "$DEPLOY_SHA" ] && [ "$DEPLOY_IMAGE_TAG" != "$DEPLOY_SHA" ]; then
+    echo "预构建镜像 tag 必须与当前 Git SHA 一致；回滚请先切换到旧提交再运行脚本。" >&2
+    exit 1
+  fi
   if [ -z "$WEB_IMAGE" ] || [ -z "$MIGRATE_IMAGE" ]; then
     : "${ACR_REGISTRY:?DEPLOY_PREBUILT=1 时必须设置 ACR_REGISTRY，或直接提供 WEB_IMAGE / MIGRATE_IMAGE}"
     : "${ACR_NAMESPACE:?DEPLOY_PREBUILT=1 时必须设置 ACR_NAMESPACE，或直接提供 WEB_IMAGE / MIGRATE_IMAGE}"
@@ -59,15 +64,14 @@ if [ "$DEPLOY_PREBUILT" = "1" ]; then
 
   WEB_IMAGE="${WEB_IMAGE:-${ACR_REGISTRY}/${ACR_NAMESPACE}/lean-kms-web:${DEPLOY_IMAGE_TAG}}"
   MIGRATE_IMAGE="${MIGRATE_IMAGE:-${ACR_REGISTRY}/${ACR_NAMESPACE}/lean-kms-migrate:${DEPLOY_IMAGE_TAG}}"
-  UP_ARGS="-d --no-build"
-  REMOTE_CMD="cd '${DEPLOY_PATH}' && git pull --ff-only && export WEB_IMAGE='${WEB_IMAGE}' MIGRATE_IMAGE='${MIGRATE_IMAGE}' && ${COMPOSE_COMMAND} pull web migrate && ${COMPOSE_COMMAND} up ${UP_ARGS} && ${COMPOSE_COMMAND} exec -T db ${BASELINE_CMD} < scripts/dictionary-baseline.sql"
+  REMOTE_CMD="cd '${DEPLOY_PATH}' && git pull --ff-only && test \"\$(git rev-parse HEAD)\" = '${DEPLOY_SHA}' && export WEB_IMAGE='${WEB_IMAGE}' MIGRATE_IMAGE='${MIGRATE_IMAGE}' && ${COMPOSE_COMMAND} pull web migrate && ${COMPOSE_COMMAND} run --rm --no-deps migrate && ${COMPOSE_COMMAND} exec -T db ${BASELINE_CMD} < scripts/dictionary-baseline.sql && ${COMPOSE_COMMAND} up -d --no-build --no-deps --wait --wait-timeout 180 web"
   echo "==> 使用预构建镜像部署（tag: ${DEPLOY_IMAGE_TAG}）"
 else
-  UP_ARGS="-d --build"
+  BUILD_STEP="${COMPOSE_COMMAND} build migrate web && "
   if [ "$DEPLOY_NO_BUILD" = "1" ]; then
-    UP_ARGS="-d --no-build"
+    BUILD_STEP=""
   fi
-  REMOTE_CMD="cd '${DEPLOY_PATH}' && git pull --ff-only && ${COMPOSE_COMMAND} up ${UP_ARGS} && ${COMPOSE_COMMAND} exec -T db ${BASELINE_CMD} < scripts/dictionary-baseline.sql"
+  REMOTE_CMD="cd '${DEPLOY_PATH}' && git pull --ff-only && test \"\$(git rev-parse HEAD)\" = '${DEPLOY_SHA}' && ${BUILD_STEP}${COMPOSE_COMMAND} run --rm --no-deps migrate && ${COMPOSE_COMMAND} exec -T db ${BASELINE_CMD} < scripts/dictionary-baseline.sql && ${COMPOSE_COMMAND} up -d --no-build --no-deps --wait --wait-timeout 180 web"
   echo "==> 使用服务器现场构建部署"
 fi
 

@@ -1,0 +1,198 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATABASE_URL: mysql://ci:ci@localhost:3306/ci
+  SESSION_SECRET: ci-only-placeholder-secret-at-least-32-chars
+  QWEN_API_KEY: ci-placeholder
+  QWEN_BASE_URL: https://dashscope.aliyuncs.com/compatible-mode/v1
+  QWEN_MODEL: qwen-vl-max
+  CLOUDINARY_CLOUD_NAME: ci-placeholder
+  CLOUDINARY_UPLOAD_PRESET: ci-placeholder
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  static:
+    name: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 生成 Prisma Client
+        run: npx prisma generate
+
+      - name: TypeScript 检查
+        run: npx tsc --noEmit
+
+      - name: ESLint 检查
+        run: npm run lint
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 配置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 生成 Prisma Client
+        run: npx prisma generate
+
+      - name: 按改动范围执行测试
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            base="${{ github.event.before }}"
+          else
+            base=""
+          fi
+
+          if [ -n "$base" ]; then
+            git diff --name-only "$base" "${{ github.sha }}" > /tmp/ci-changed.txt
+          elif [ "${{ github.event_name }}" = "workflow_call" ]; then
+            git diff --name-only HEAD~1 HEAD > /tmp/ci-changed.txt || true
+          else
+            git diff --name-only HEAD~1 HEAD > /tmp/ci-changed.txt || true
+          fi
+
+          if [ "${{ github.event_name }}" = "workflow_call" ] || \
+             { [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; }; then
+            echo "执行全量 Jest。"
+            npm test -- --runInBand
+            exit 0
+          fi
+
+          if ! grep -Eq '\.(ts|tsx|prisma|sql)$|^(package(-lock)?\.json|jest\.config\..*|tsconfig\.json)$' /tmp/ci-changed.txt; then
+            echo "纯文档改动，跳过 Jest。"
+            exit 0
+          fi
+
+          if grep -Eq '^(prisma/|lib/server/|package(-lock)?\.json$|jest\.config\.|tsconfig\.json$)' /tmp/ci-changed.txt; then
+            echo "执行全量 Jest。"
+            npm test -- --runInBand
+            exit 0
+          fi
+
+          mapfile -t changed_code < <(grep -E '\.(ts|tsx)$' /tmp/ci-changed.txt || true)
+          if [ "${#changed_code[@]}" -eq 0 ]; then
+            echo "没有可关联的 TypeScript 文件，跳过 Jest。"
+            exit 0
+          fi
+
+          echo "执行相关 Jest：${changed_code[*]}"
+          npx jest --findRelatedTests "${changed_code[@]}" --runInBand --passWithNoTests
+
+  prisma:
+    name: prisma
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 配置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: Prisma 零差异校验
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            base="${{ github.event.before }}"
+          else
+            base=""
+          fi
+
+          if [ -n "$base" ]; then
+            changed=$(git diff --name-only "$base" "${{ github.sha }}")
+          elif [ "${{ github.event_name }}" = "workflow_call" ]; then
+            changed=$(git diff --name-only HEAD~1 HEAD || true)
+          else
+            changed=$(git diff --name-only HEAD~1 HEAD || true)
+          fi
+
+          if [ "${{ github.event_name }}" != "workflow_call" ] && ! printf '%s\n' "$changed" | grep -Eq '^prisma/'; then
+            echo "Prisma 无改动，跳过零差异校验。"
+            exit 0
+          fi
+
+          npx prisma generate
+          npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --script > /tmp/prisma-diff.sql
+          if grep -vE '^\s*(--.*)?\s*$' /tmp/prisma-diff.sql | grep -q .; then
+            echo "Prisma 迁移历史与 Schema 存在差异："
+            cat /tmp/prisma-diff.sql
+            exit 1
+          fi
+          echo "Prisma 零差异校验通过。"
+
+  build:
+    name: build
+    if: ${{ github.event_name == 'workflow_call' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 生成 Prisma Client
+        run: npx prisma generate
+
+      - name: 生产构建
+        run: npm run build
