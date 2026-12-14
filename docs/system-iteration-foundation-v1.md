@@ -180,7 +180,7 @@
 ### 3.1 位置约定
 
 ```
-app/components/ui/     通用业务封装层（33 个组件 + 1 个 hook）—— 跨业务域复用的放这里
+app/components/ui/     通用业务封装层 —— 跨业务域复用的放这里；具体清单以目录和 /ui-kit 为准
 app/components/<域>/   业务域组件 —— 只服务本域
 lib/shared/            前后端共用纯函数 —— 口径字典、格式化、单位换算
 lib/client/            仅客户端 hooks —— 分页、复制编排
@@ -216,8 +216,7 @@ lib/server/            服务端 —— 与数据库交互
 | 分类语义 | `CategoryTag` | 不复用状态色 |
 | 空态 / 加载 | `EmptyState` / `LoadingState` / `SkeletonTable` | |
 | 份量标签 | `PortionTag` | 份量枚举唯一渲染入口 |
-| 份量标签 | `PortionTag` | 份量枚举唯一渲染入口 |
-| 调料产物价格链路 | `lib/shared/seasoning-spec.ts` 的 `deriveSeasoningProductPrices` | 与净料同构：转化口径单价 = 来源调味品每斤单价 ÷ 出成率，外购口径单价 = 手填每斤单价；成本价 = 单价 + 加工费；出库价 = 成本价 ÷ (1−毛利率/100)；标准规格价 = 出库价 × 封装规格 ÷ 500。**不另写一套价格公式**（2026-11-25 调味品升级后复活为唯一真源） |
+| 调料产物价格链路 | `lib/shared/seasoning-spec.ts` 的 `deriveSeasoningProductPrices` | 纯转化口径：单价 = 来源调味品/香料每斤单价 ÷ 出成率；成本价 = 单价 + 加工费；出库价 = 成本价 ÷ (1−毛利率/100)；标准规格价 = 出库价 × 封装规格 ÷ 500。**不另写一套价格公式** |
 | 标准规格用量口径 | `lib/shared/bom-amount.ts` 的 `resolvePackageSpecAmountG` | BOM 用量唯一真源 = 档案 `packageSpec`；净料/小料共用。菜品 BOM 调料选产物按克手填，不走本函数 |
 | 产物类型语义 | `lib/shared/seasoning-product.ts` 五件套（枚举值 + 选项元数据 + 取值解析 + 合法性判断）+ `SeasoningTypeTag` 渲染 | 单品调料 / 复合调料 / 成品酱料同构，只是产物叫法；`SeasoningTypeTag` 为三类型唯一渲染入口 |
 
@@ -272,7 +271,7 @@ lib/server/schemas/<域>.ts              zod：创建、更新、查询参数
 | 批次 | 模块 | 范围 | 依赖 | 验收 |
 |---|---|---|---|---|
 | **B0（本次）** | 基础 | 文档契约 + 通用件提升 + Skill 固化 | — | tsc / lint / jest / build 全绿；食材 5 清单与菜品 BOM 回归通过 |
-| **B1（下一批）** | 设置 | `app/settings/` 7 页（units / stores / suppliers / users / classes / categories / net-packagings） | B0 | 12 条 lint 告警清零；7 页统一到 C2 + C3 + C4；`/ui-kit` 补样张 |
+| **B1（已完成）** | 设置 | `app/settings/` 分类、类别、包装、份量、单位、门店、供应商、用户与个人资料 | B0 | 统一到 C2 + C3 + C4；`/ui-kit` 补样张 |
 | B2 | 库存 | `app/components/inventory/` 3 Tab + 出库单详情 | B1（分页与弹窗尺寸模式已定型） | 台账与出库单双单位口径不回归 |
 | **B3（进行中）** | 排程 + 生产计划 | `app/schedules/`、`app/production-plans/` | B1、B2 | 四条核心链路（排程 → 生产计划 → 完成生产 → 出库）端到端 |
 | B4 | 菜品 | `app/dishes/`、`app/components/dish-form/` | B1 | 份量口径、BOM、转化倍率不回归 |
@@ -280,7 +279,7 @@ lib/server/schemas/<域>.ts              zod：创建、更新、查询参数
 
 **批次原则**（沿用基线 §10）：不进行一次性全站重写；每批独立可交付、可验证、可回退。
 
-B3 已因试运行反馈提前启动，B1（设置模块）已于 2026-11-15 完成（`436ec4d` 收口 7 页列表 + `086eb80` 三态弹窗，12 条 lint 告警清零），B2（库存双单位回归）仍欠账。提前启动不改变各批验收口径，B3 内部再按「契约与底座 → 列表 → 详情与表单 → 完成生产与打印 → 业务加固」拆成可独立回退的子批。
+B1 设置模块已完成，B2 净菜库存与三种来源出库已进入试运行，B3 排程与生产计划主链路已跑通。后续每批继续按「契约与底座 → 列表 → 详情与表单 → 业务加固」拆成可独立回退的子批。
 
 **食材库支线 · 调料标准化（2026-11-20 完成，2026-11-21 暂时下线，2026-11-25 以新口径复活）**：~~调料纳入与净料/小料同构的标准化体系——调料采购档案 →「转标准规格」→ `standard_seasonings` 档案（标准规格以 g 计、份量复用 `PORTION_VALUES`、价格链复用净料纯函数）→ 菜品 BOM 调料 Tab 只列已标准化规格、用量强制等于标准规格。存量 `dish_seasoning_details` 行（`spec_id` 为空）保持旧口径不迁移。本支线沉淀的可复用点已登记在 §3.2，供后续模块直接取用。~~ 该形态已被 2026-11-25 调味品模块整体升级取代（见下条），不再恢复。
 

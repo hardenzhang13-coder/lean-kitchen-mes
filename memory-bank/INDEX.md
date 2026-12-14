@@ -7,7 +7,7 @@
 | 文件 | 内容 | 维护频率 |
 |------|------|----------|
 | `Product.md` | 产品定义、核心功能边界、目标用户 | 需求变更时 |
-| `Database.md` | 数据模型详细设计、字段说明、关系图 | Schema 变更时 |
+| `Database.md` | 当前数据模型、业务口径与迁移纪律；字段真相在 Prisma Schema | Schema 变更时 |
 | `Router.md` | 页面路由树与交互设计 | 新增/调整页面时 |
 | `Design.md` | UI 设计规范、组件样式约定 | 设计规范变更时 |
 | `progress.md` | 项目推进日志、技术决策、已知问题与 TODO（仅近期，旧段见 `archive/`） | 每日/每次迭代 |
@@ -21,6 +21,9 @@
 | `AGENTS.md` | 工作区安全红线与代码检查流程 | 规则变更时 |
 | `docs/协作错误清单.md` | **重大协作错误清单**（记录事实 + 改正动作，避免重犯） | 出现重大协作错误即追加 |
 | `docs/system-iteration-foundation-v1.md` | **全系统迭代升级基础**：通用契约、通用件清单、模块骨架、批次路线 | 契约变更时 |
+| `docs/current-state-v1.md` | **当前事实正本**：模块状态、验证基线、债务优先级 | 每次阶段收口 |
+| `docs/development-workflow-v1.md` | **开发流程正本**：Ready/Done、开发通道、WIP 与文档规则 | 流程变更时 |
+| `docs/templates/requirement-card-v1.md` | 需求进入开发的统一模板 | 模板变更时 |
 
 ## 使用方式
 
@@ -37,5 +40,8 @@
 - 子系统局部指南：`../app/components/dish-form/CLAUDE.md`、`../app/lib/CLAUDE.md`、`../prisma/CLAUDE.md`、`../app/api/*/CLAUDE.md`
 - 交互视觉基线：`../docs/interaction-visual-baseline-v1.md`
 - 全系统迭代基础：`../docs/system-iteration-foundation-v1.md`
+- 当前状态：`../docs/current-state-v1.md`
+- 开发工作流：`../docs/development-workflow-v1.md`
+- 需求卡模板：`../docs/templates/requirement-card-v1.md`
 - 食材库迭代总结：`../docs/ingredient-library-iteration-review-2026-11.md`
 

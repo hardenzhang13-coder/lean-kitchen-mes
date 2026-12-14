@@ -13,6 +13,7 @@
 | `npm run dev` | 启动开发服务器，http://localhost:3000 |
 | `npm run build` | 生产构建 |
 | `npm run verify` | **提交档一键校验**（tsc + ESLint + 全量 Jest）；已配 pre-push 钩子，push 时自动执行 |
+| `npm run test:coverage` | 全量覆盖率（耗时较长，仅定期执行） |
 | `npm run start` | 启动生产服务器（需先构建） |
 | `npm run lint` | 运行 ESLint |
 | `npm test` | 运行 Jest 测试 |
@@ -75,9 +76,9 @@ memory-bank/          # 项目长期记忆（产品 / 数据 / 路由 / 进度�
 
 - **原料（Ingredient）**：从供应商处采购的原始货物（如整只鸡）。`kind` 三分：食材（food）/ 调味品（seasoning）/ **香料（spice，2026-11-29 新增，完整镜像调味品模块）**——调味品与香料均为独立原材料层，**不挂分类树**（服务端对 `kind !== "food"` 强制 l2/l3 置 null），归类走各自的类型字典；`seasoningType` 建档时必选，值来自 `ingredient_type_dicts` 对应域（域与 kind 同名），是产物归档的唯一类型来源。编号前缀：食材 ING / 调味品 SEA / 香料 SPI
 - **净料（NetIngredient）**：经过初加工/预处理的食材，带有 `yieldRate`（如去骨鸡肉出成率 65%）。**小料已并入净料**（2026-11-28，无独立实体/清单；MIN 一级分类已删除），同样由原料转化而来
-- **分类体系**：食材 = 三级分类（`IngredientCategoryL1/L2/L3`，一二级必填、三级可选），设置页「食材分类」管理；**「类型就是分类」（2026-11-29）**：调味品分类与香料分类 = 单层类型字典 `IngredientTypeDict`（`domain` 与 kind 同名、`name` 全表唯一即落库值），设置页「原料分类」三页签统一管理，改名事务级联档案与产物，被引用禁止删除；归属校验唯一真源 `lib/server/category-validate.ts`（仅食材域使用），类型写校验 `lib/server/ingredient-type-utils.ts`
+- **分类体系**：食材 = 三级分类（`IngredientCategoryL1/L2/L3`，一二级必填、三级可选），设置页「食材分类」管理；调味品与香料 = 独立两级分类 `IngredientTypeL1/L2`，`domain` 与 kind 同名，原材料归属一级、转化产物归属正式二级；设置页「原料分类」三页签统一管理，改名事务级联档案与产物，被引用禁止删除；归属校验唯一真源 `lib/server/category-validate.ts`（仅食材域使用），类型写校验 `lib/server/ingredient-type-utils.ts`
 - **净料价格体系**（唯一真源 `lib/server/net-ingredient-utils.ts` 的 `deriveNetIngredientPrices()`）：净料单价 = 原料每斤单价 ÷ (出成率/100) → 成本价 = 净料单价 + 封装加工费 → 出库价 = 成本价 ÷ (1 − 毛利率/100) → 标准规格价（元/份）= 出库价 × 封装规格 ÷ 500。净料单价**强制由来源原料实时价格派生**，服务端忽略客户端传入的 `unitPrice`
-- **`package_spec`（封装规格，单位 g）** 是「按份」换算的物理基准（一个标准包装装多少克）。缺失会导致：完成生产抛错整单回滚、出库金额算成 0、标签张数为 0、标准规格价显示「—」。补齐方案见 `docs/production-data-package-spec-plan.md`
+- **`package_spec`（封装规格，单位 g）** 是「按份」换算的物理基准（一个标准包装装多少克）。缺失会导致：完成生产抛错整单回滚、出库金额算成 0、标签张数为 0、标准规格价显示「—」。存量已回填，当前状态见 `docs/current-state-v1.md`
 - **净料 BOM 用量 = 档案封装规格**：`DishNetDetail.amountG` 只是缓存，唯一真源是 `NetIngredient.packageSpec`。修改净料规格时，服务端在同一事务内同步 BOM 用量、重算菜品成本，并自动重建待生效/进行中的排程切配、采购计划与生产计划快照；已完成单据、出库单、库存流水保持历史快照。
 - **调料产物（SeasoningProduct，物理表 `standard_seasonings`；UI 文案统一「调料」，不用「产物」）**（2026-11-25 升级，2026-11-29 并入香料产物）：**同构产物**（只是叫法，无配方）——调味品域（单品调料 / 复合调料 / 成品酱料）与香料域（东方香料 / 西方香料，均为字典初始值）同表同链路，**只能由调味品/香料「转化」生成**（出成率 + 封装规格），产物类型继承来源档案的 `seasoningType`（快照，改来源类型会级联；来源类型须命中启用字典行）。价格链路唯一真源 `lib/shared/seasoning-spec.ts` 的 `deriveSeasoningProductPrices()`：单价 = 来源每斤单价 ÷ (出成率/100)，其后与净料完全同构（成本价 → 出库价 → 标准规格价）。**菜品 BOM 选产物、按克计价**（行成本 = 产物出库价 × g ÷ 500，选料不按域过滤，香料产物自动进调料组）；存量直引原料的 `sourceId` 旧口径行只读保留。酱料配方机制（SauceIngredient 自制 + SauceRecipeDetail）业务剥离：写 API 冻结、页面下线，模型与历史数据只读
 - **菜品（Dish）**：由净料（主料/辅料/小料，`DishNetDetail.role` 区分 main/support/minor——小料仅是 BOM 角色标签，无独立实体）、调料产物（DishSeasoningDetail，specId 指向 SeasoningProduct）、酱料（SauceIngredients，存量只读）及 `DishProcess` 工序组成
@@ -161,7 +162,7 @@ export async function POST(req: NextRequest) { /* ... */ }
 详见 [`app/components/dish-form/CLAUDE.md`](app/components/dish-form/CLAUDE.md)。
 
 ### 排程工具
-`lib/server/schedule-utils.ts` 包含 BOM 拆解的核心业务逻辑。在排程创建时，于 Prisma `$transaction` 事务内调用。**请勿轻易修改**——它处理出成率计算、库存扣除逻辑及单位换算。
+`lib/server/schedule-utils.ts` 包含 BOM 拆解的核心业务逻辑。在排程创建时，于 Prisma `$transaction` 事务内调用。**请勿轻易修改**——它处理出成率折算、净料汇总、采购毛需求与单位换算；当前采购计划不做库存抵扣。
 
 ### CSV 处理
 `lib/client/csv.ts` 提供自定义 CSV 解析/构建/下载工具。用于批量导入原料（`/api/ingredients/import`）。
@@ -198,6 +199,9 @@ export async function POST(req: NextRequest) { /* ... */ }
 | `memory-bank/Design.md` | UI 设计规范 |
 | `docs/interaction-visual-baseline-v1.md` | **当前交互视觉唯一基线** |
 | `docs/system-iteration-foundation-v1.md` | **全系统迭代升级基础**：六条通用契约、通用件清单、模块骨架、批次路线 |
+| `docs/current-state-v1.md` | **当前事实正本**：模块状态、验证基线、债务优先级 |
+| `docs/development-workflow-v1.md` | **开发流程正本**：Ready/Done、开发通道、WIP 与文档规则 |
+| `docs/templates/requirement-card-v1.md` | 需求卡模板 |
 | `docs/ingredient-library-iteration-review-2026-11.md` | 食材库最近一轮迭代总结（通用化的经验来源） |
 | `docs/interaction-visual-baseline-v1-rollout-plan.md` | 交互基线落地批次计划 + 62 条 lint 清理专项 |
 | `docs/production-data-package-spec-plan.md` | 生产数据「封装规格」补齐方案（分阶段、含回滚） |
@@ -236,6 +240,8 @@ export async function POST(req: NextRequest) { /* ... */ }
 
 ### 提交前强制检查
 
+GitHub Actions `CI` 是最终质量来源：PR 必须通过 `static`、`test`、`prisma`，`main` 推送额外执行全量 Jest 与生产构建。部署工作流会复用同一份 CI，禁止绕过。
+
 分三档执行（与 `verify-change` Skill 口径一致，**不再要求每次提交前全量 build**）：
 
 - **快速档（每次修改后）**：`npx tsc --noEmit`（约 13 秒）
@@ -272,7 +278,7 @@ export async function POST(req: NextRequest) { /* ... */ }
 - **交互基线落地**：lint 告警已清零（0 error / 0 warning，含设置模块）；剩余工作是逐页目视回归，批次计划见 `docs/interaction-visual-baseline-v1-rollout-plan.md`
 - **生产数据待办（已复核关闭）**：存量净料/小料 `package_spec` 已全部回填 —— 2026-11-15 生产库只读复核 70 条全部有效（5g~2000g，0 NULL / 0 负值），原方案文档 `docs/production-data-package-spec-plan.md` 保留为备查
 - **旧库存表并存**：`inventory` / `inventory_ledger` 已停用但未清理，待定下线时点
-- **采购模块回归**：实际采购单主路径已打通，仍需补浏览器三档宽度目视、生产迁移演练与全链路业务验收
+- **采购模块回归**：实际采购单已上线，仍需补浏览器三档宽度目视与一线现场验收
 - **测试覆盖**：测试集中在纯函数、工具层与通用组件（当前规模以 `npm test` 输出为准）；API 路由与业务组件覆盖仍薄，建议从 `lib/server/schedule-utils.ts`、`lib/server/production-plan-utils.ts` 和净菜库存链路补起
 - **客户端组件化**：大量 `"use client"` + `fetch()`，服务端组件化可逐步推进
 

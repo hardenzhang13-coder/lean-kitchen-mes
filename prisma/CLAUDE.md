@@ -6,7 +6,7 @@
 
 | 文件 | 用途 |
 |------|------|
-| `schema.prisma` | 全量数据模型定义（当前 46 个 Model；字段级唯一真相） |
+| `schema.prisma` | 全量数据模型定义（字段级唯一真相；数量见 `docs/current-state-v1.md`） |
 | `seed.ts` | 初始化种子数据（分类、单位、默认用户等） |
 | `migrations/` | Prisma 迁移文件 |
 | `scripts/migrate-soy-sauce-to-seasoning.js` | 一次性历史数据迁移脚本 |
@@ -92,7 +92,7 @@ SauceIngredient / SauceRecipeDetail / DishSauceDetail（酱料配方机制，业
 |------|------|
 | `PortionProfile` | 份量档案（设置模块「份量」，迁移 20261123083624）。每行 = 一个具体份量选项；`portion` 标签全表唯一；`scenario` 同场景允许多行；`multiplier` 为正整数倍率（份量 = 单人份 × 倍率）；`isBase` = 单人份基本单元锁定，API 拒绝编辑/停用/删除（zod 不接受 isBase 字段）；无业务表引用，物理删除 |
 
-- **打通状态（2026-11-24，迁移 20261124100000）**：`Dish` / `NetIngredient` / `StandardSeasoning` 的 `portion` 字段统一落本表标签（存量「小碗菜」已迁为「单人份」）；写校验 `lib/server/portion-profile-utils.ts`，客户端选项 `lib/client/use-portion-profiles.ts`；转化倍率 = 目标 multiplier ÷ 源 multiplier
+- **打通状态（2026-11-24，迁移 20261124100000）**：`Dish` / `NetIngredient` 的 `portion` 字段统一落本表标签（存量「小碗菜」已迁为「单人份」）；`SeasoningProduct` 自 2026-11-25 起无份量字段。写校验 `lib/server/portion-profile-utils.ts`，客户端选项 `lib/client/use-portion-profiles.ts`；转化倍率 = 目标 multiplier ÷ 源 multiplier
 - **菜品库表头分组（2026-11-24）**：菜品库份量分组 Tab 按本表 `scenario` 动态生成（`app/dishes/page.tsx` + `GET /api/dishes?portionGroup=<scenario>`，服务端按场景档案行做 IN 过滤）；原硬编码 single/community/canteen 三档已下线
 
 ### 建档时间（createdAt）
@@ -193,23 +193,26 @@ DSH-{categoryCode}-{0001}
 ## 常用命令
 
 ```bash
-# 推送 schema 变更到数据库
-npx prisma db push
-
-# 生成迁移文件
+# 生成本地迁移文件（禁止对生产使用 db push）
 npx prisma migrate dev
 
+# 应用已有迁移（生产部署使用）
+npx prisma migrate deploy
+
 # 重新生成 Prisma Client
-npx prisma generate
+npm run db:generate
 
 # 运行种子脚本
 npx prisma db seed
+
+# 提交前零差异校验：输出必须为空迁移
+npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --script
 ```
 
 ## 变更注意事项
 
-1. Schema 变更优先使用 `prisma migrate dev` 生成迁移文件，避免直接 `db push` 到生产环境。
+1. Schema 变更必须使用 `prisma migrate dev` 生成迁移文件，禁止对生产使用 `db push`。
 2. 新增实体时同步更新 `lib/schemas/` 下的 zod schema 与对应 API 路由。
 3. 涉及库存、采购单、排程的字段变更，必须同步检查 `schedule-utils.ts`、`lib/spec-parser.ts`、采购单 API 中的事务逻辑。
 4.  Decimal 字段在 TypeScript 中返回为 `Decimal` 对象，计算前通常需要 `Number()` 转换。
-5. **改完 schema 必须重启 dev server**：Next 不监听 `node_modules`，运行中的进程不会换掉 Prisma Client，新增字段在旧实例上查不出来（表现为列表/详情接口少字段）。`npm run dev` 已内置 `prisma generate`，用它启动就不会漏。
+5. **改完 schema 必须手动执行 `npm run db:generate` 并重启 dev server**：`dev` / `build` 不再自动前置 Prisma Client 生成，运行中的进程不会自动换掉 Client。

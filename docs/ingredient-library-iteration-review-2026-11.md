@@ -3,6 +3,7 @@
 > 来源提交：`c49d17a` feat(ingredients): 份量体系、档案复制与食材清单交互迭代
 > 背景：试运行第一周现场反馈，先在食材库落地
 > 定位：本文是「全系统迭代升级基础」的经验来源；通用契约见 [`docs/system-iteration-foundation-v1.md`](./system-iteration-foundation-v1.md)
+> 状态：历史复盘，仅记录 2026-11 的决策过程，不作为当前功能或待办依据；当前状态见 `docs/current-state-v1.md`。
 
 ---
 

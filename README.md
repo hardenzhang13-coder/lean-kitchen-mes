@@ -8,7 +8,7 @@
 
 | 模块 | 状态 |
 |------|------|
-| 数据库设计 | ✅ 完成（34 张表 / 29 个迁移） |
+| 数据库设计 | ✅ 当前 Schema 与迁移以 `prisma/schema.prisma` 和 `prisma/migrations/` 为准 |
 | 基础字典 | ✅ 完成（分类、类别、单位、门店、供应商、**净菜包装**） |
 | 食材库 | ✅ 完成（5 类食材 + 批量导入 + 转化流程图） |
 | 菜品库 | ✅ 完成（BOM + 工艺 + 成本实时重算） |
@@ -19,9 +19,9 @@
 | 采购管理 | ✅ 完成（实际采购流水、一供应商多食材、食材补全、规格换算、采购汇总、范围导出） |
 | 用户权限 | ✅ 基础完成（4 角色 + 集中权限表） |
 | 系统设置 | ✅ 完成 |
-| 交互视觉基线 | 🔄 分批落地中（组件层已完成，批次计划见 `docs/interaction-visual-baseline-v1-rollout-plan.md`） |
+| 交互视觉基线 | 🔄 组件契约已建立，页面级目视与截图回归仍在推进 |
 
-> ⚠️ **生产数据待办**：存量净料/小料的「封装规格」未回填，会阻断完成生产并导致出库金额算成 0。处理方案见 `docs/production-data-package-spec-plan.md`。
+> 当前项目事实、模块状态和债务优先级见 [`docs/current-state-v1.md`](docs/current-state-v1.md)。
 
 ## 技术栈
 
@@ -80,9 +80,9 @@ npm run build
 | 命令 | 用途 |
 |------|------|
 | `npm run dev` | 开发服务器 |
-| `npm run build` | 生产构建（含 prisma generate） |
+| `npm run build` | 生产构建（Schema 变更后需先手动执行 `npm run db:generate`） |
 | `npm run lint` | ESLint 检查 |
-| `npm test` | Jest 测试（49 套件 / 253 用例） |
+| `npm test` | Jest 测试（规模以命令输出为准） |
 | `npx prisma migrate dev` | 本地生成迁移文件（**禁止对生产使用**） |
 | `npx prisma migrate deploy` | 应用已有迁移 |
 | `npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --script` | 提交前零差异校验，必须输出空迁移 |
@@ -99,13 +99,16 @@ npm run build
 |------|------|------|
 | `memory-bank/Product.md` | 产品定义、目标用户、功能边界 | ✅ |
 | `memory-bank/Design.md` | UI 设计规范、布局、颜色 | ✅ |
-| `memory-bank/Database.md` | 数据库设计、25 张表、字段说明 | ✅ |
+| `memory-bank/Database.md` | 数据模型、表关系与业务口径 | ✅ |
 | `memory-bank/Router.md` | 页面路由、交互设计 | ✅ |
 | `memory-bank/progress.md` | 项目推进日志、技术决策 | ✅ |
 | `docs/interaction-visual-baseline-v1.md` | **当前交互视觉唯一基线** | ✅ |
 | `docs/interaction-visual-baseline-v1-rollout-plan.md` | 交互基线落地批次计划 + lint 清理专项 | ✅ |
 | `docs/production-data-package-spec-plan.md` | 生产数据「封装规格」补齐方案 | ✅ |
 | `docs/trial-security.md` | 试运行账号、备份、HTTPS 与回滚流程 | ✅ |
+| `docs/current-state-v1.md` | 当前事实、模块状态、正本分工与债务优先级 | ✅ |
+| `docs/development-workflow-v1.md` | 需求 Ready/Done、开发通道、WIP 与文档规则 | ✅ |
+| `docs/templates/requirement-card-v1.md` | 需求进入开发的统一模板 | ✅ |
 | `CLAUDE.md` | Claude Code 项目指南 | ✅ |
 | `AGENTS.md` | AI Agent 工作区指令 | ✅ |
 
