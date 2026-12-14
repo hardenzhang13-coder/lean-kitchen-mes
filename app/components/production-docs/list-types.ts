@@ -1,9 +1,9 @@
 import type {
   CuttingOrderRow,
   ScheduleDocMeta,
-} from "@/app/components/schedule/schedule-cutting-table";
-import type { PurchasePlanRow } from "@/app/components/schedule/schedule-purchase-table";
-import type { ScheduleMenuItem } from "@/app/components/schedule/schedule-menu-table";
+} from "@/app/components/production-docs/schedule-cutting-table";
+import type { PurchasePlanRow } from "@/app/components/production-docs/schedule-purchase-table";
+import type { ScheduleMenuItem } from "@/app/components/production-docs/schedule-menu-table";
 import type { ProductionPlanSourceSnapshot } from "@/lib/shared/production-plan";
 
 export type { CuttingOrderRow, PurchasePlanRow, ScheduleDocMeta, ScheduleMenuItem };

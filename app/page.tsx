@@ -15,8 +15,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { statusToVariant } from "@/app/components/ui/status-badge";
 import type { StatusVariant } from "@/app/components/ui/status-badge";
 import { UserMenu } from "@/app/components/ui/user-menu";
-import { SchedulePreviewDialog } from "@/app/components/ui/schedule-preview-dialog";
-import { ProductionPlanPreviewDialog } from "@/app/components/ui/production-plan-preview-dialog";
+import { SchedulePreviewDialog } from "@/app/components/schedule/schedule-preview-dialog";
+import { ProductionPlanPreviewDialog } from "@/app/components/production-plan/production-plan-preview-dialog";
 import { ScheduleCreateDialog } from "@/app/components/schedule/schedule-create-dialog";
 import { parseObject } from "@/lib/client/api";
 import { canAccessApi } from "@/lib/shared/access-control";

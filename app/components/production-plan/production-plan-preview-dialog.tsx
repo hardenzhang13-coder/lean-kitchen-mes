@@ -16,13 +16,13 @@ import { ScheduleStatusTag } from "@/app/components/ui/schedule-status-tag";
 import { PageTabs } from "@/app/components/ui/page-tabs";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { ProductionPlanStoreSchedules } from "@/app/components/production-plan/store-schedules-tab";
-import { ScheduleCuttingTable } from "@/app/components/schedule/schedule-cutting-table";
-import { SchedulePurchaseTable } from "@/app/components/schedule/schedule-purchase-table";
+import { ScheduleCuttingTable } from "@/app/components/production-docs/schedule-cutting-table";
+import { SchedulePurchaseTable } from "@/app/components/production-docs/schedule-purchase-table";
 import type {
   PlanPreviewTab,
   ProductionPlanPreview,
   ScheduleDocMeta,
-} from "@/app/components/schedule/list-types";
+} from "@/app/components/production-docs/list-types";
 import { formatDate, getWeekDay } from "@/lib/shared/date-format";
 import { canAccessApi } from "@/lib/shared/access-control";
 import { useCurrentRole } from "@/lib/client/use-current-role";

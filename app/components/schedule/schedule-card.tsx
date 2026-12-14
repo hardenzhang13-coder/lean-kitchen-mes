@@ -5,7 +5,7 @@ import { getWeekDayShort } from "@/lib/shared/date-format";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { SkeuActionButton } from "@/app/components/ui/skeu-row-action";
 import { IndexCardListDialog } from "@/app/components/schedule/index-card-list-dialog";
-import type { ScheduleListItem } from "@/app/components/schedule/list-types";
+import type { ScheduleListItem } from "@/app/components/production-docs/list-types";
 
 interface ScheduleCardProps {
   item: ScheduleListItem;

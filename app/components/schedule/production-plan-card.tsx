@@ -6,7 +6,7 @@ import { SkeuActionButton } from "@/app/components/ui/skeu-row-action";
 import { IndexCardListDialog } from "@/app/components/schedule/index-card-list-dialog";
 import { getWeekDayShort } from "@/lib/shared/date-format";
 import { formatPortionsValue } from "@/lib/shared/prepped-stock";
-import type { ProductionPlanListItem } from "@/app/components/schedule/list-types";
+import type { ProductionPlanListItem } from "@/app/components/production-docs/list-types";
 
 const PREVIEW_ROWS = 3;
 

@@ -6,7 +6,7 @@ import type {
   ProductionPlanListItem,
   ScheduleListItem,
   SelfProductionOrderListItem,
-} from "@/app/components/schedule/list-types";
+} from "@/app/components/production-docs/list-types";
 
 /** 看板每列的取数上限（与 API pageSize 上限一致）。 */
 const COLUMN_LIMIT = 100;

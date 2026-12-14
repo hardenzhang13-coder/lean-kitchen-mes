@@ -41,12 +41,12 @@ import {
   ScheduleCuttingTable,
   type CuttingOrderRow,
   type ScheduleDocMeta,
-} from "@/app/components/schedule/schedule-cutting-table";
+} from "@/app/components/production-docs/schedule-cutting-table";
 import {
   SchedulePurchaseTable,
   type PurchasePlanRow,
-} from "@/app/components/schedule/schedule-purchase-table";
-import { ScheduleMenuTable } from "@/app/components/schedule/schedule-menu-table";
+} from "@/app/components/production-docs/schedule-purchase-table";
+import { ScheduleMenuTable } from "@/app/components/production-docs/schedule-menu-table";
 import { SalesRecordPanel } from "@/app/components/schedule/sales-record-panel";
 import {
   SalesRecordDialog,

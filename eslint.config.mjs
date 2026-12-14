@@ -60,6 +60,31 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    files: ["app/components/ui/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "@/app/components/schedule/**",
+                "@/app/components/production-plan/**",
+                "@/app/components/production-docs/**",
+                "@/app/components/inventory/**",
+                "@/app/components/dishes/**",
+                "@/app/components/ingredients/**",
+                "@/app/components/purchase/**",
+                "@/app/components/dish-form/**",
+              ],
+              message: "通用 UI 层禁止反向依赖业务域组件；请把业务编排移到对应业务域或中立业务目录。",
+            },
+          ],
+        },
+      ],
+    },
+  },
   globalIgnores([
     ".next/**",
     ".claude/**",

@@ -11,7 +11,7 @@ import { PageHeader } from "@/app/components/ui/page-header";
 import { PageShell } from "@/app/components/ui/page-shell";
 import { SkeuListSelect } from "@/app/components/ui/skeu-list-select";
 import { SkeuDotSelect } from "@/app/components/ui/skeu-dot-select";
-import { SchedulePreviewDialog } from "@/app/components/ui/schedule-preview-dialog";
+import { SchedulePreviewDialog } from "@/app/components/schedule/schedule-preview-dialog";
 import { ScheduleCard } from "@/app/components/schedule/schedule-card";
 import { KanbanBoard } from "@/app/components/schedule/kanban-board";
 import { StatusColumnMenu } from "@/app/components/schedule/status-column-menu";
