@@ -224,7 +224,12 @@ export async function POST(req: NextRequest) { /* ... */ }
 | `ui-baseline` | 任何页面 / 组件 / 弹窗 / 表格改动 |
 | `module-iteration` | 新建或改造一个业务模块（主数据 CRUD 清单 / 详情 / 表单 / API） |
 | `domain-pricing` | 价格、成本、出成率、单位、份量、库存份数 |
-| `commit-hygiene` | `git add` / `git commit` |
+| `commit-hygiene` | `git add` / 提交 / 推送 / PR / 合并 |
+| `requirement-intake` | 新需求、模糊改动、跨模块任务进入开发前 |
+| `browser-test` | 新增、修改或排查关键用户路径的浏览器测试 |
+| `release-deploy` | 推送、发布、生产部署与健康检查收口 |
+| `cross-module-refactor` | 状态、请求入口、共享类型等横向治理 |
+| `docs-curator` | 文档冲突、膨胀、过期方案或原型污染 |
 
 维护规则见 [`.agents/skills/README.md`](.agents/skills/README.md)：只写仓库真实约定、引用而不复制、约定变更与 Skill 同提交。新增 Skill 时同时创建 `.claude/skills` 下的目录链接。
 
@@ -240,7 +245,7 @@ export async function POST(req: NextRequest) { /* ... */ }
 
 ### 提交前强制检查
 
-GitHub Actions `CI` 是最终质量来源：PR 必须通过 `static`、`test`、`prisma`，`main` 推送额外执行全量 Jest 与生产构建。部署工作流会复用同一份 CI，禁止绕过。
+GitHub Actions `CI` 是最终质量来源：PR 必须通过 `static`、`test`、`prisma`、`browser`，`main` 推送额外执行全量 Jest 与生产构建。部署工作流会复用同一份 CI，禁止绕过。
 
 分三档执行（与 `verify-change` Skill 口径一致，**不再要求每次提交前全量 build**）：
 

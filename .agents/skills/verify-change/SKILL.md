@@ -1,6 +1,6 @@
 ---
 name: verify-change
-description: 代码改动完成后的分层验证门禁。用户问「改好了吗 / 通过了吗」、准备 git commit、或改动涉及 schema/构建配置时使用。按快速/提交/发布三档执行 tsc、ESLint、定向 Jest、build 与 Prisma 零差异校验，并区分本次改动失败与并行会话造成的无关失败。
+description: 代码改动完成后的分层验证门禁。用户问「改好了吗 / 通过了吗」、准备 git commit、或改动涉及 schema/构建配置时使用。按快速/提交/发布三档执行 tsc、ESLint、定向 Jest、浏览器测试、build 与 Prisma 零差异校验，并区分本次改动失败与并行会话造成的无关失败。
 ---
 
 # 分层验证门禁
@@ -44,6 +44,12 @@ npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/s
 
 `migrate diff` 的 stdout 必须为空（退出码 0 且无 SQL）。有内容说明迁移历史与 schema 脱节，先补齐迁移，不要提交。
 
+### 4. 浏览器档 —— 关键用户路径变化时追加
+
+- 登录、权限、CRUD、状态流转或跨页操作变化时，执行 `npm run test:e2e` 并确认 CI `browser` 成功。
+- 浏览器测试必须满足 `browser-test` Skill；Jest 通过不代表浏览器路径通过。
+- 截图只能作为失败诊断，不能作为功能验收证据。
+
 ## 并行会话判定规则
 
 本仓库经常有多个 Agent 同时改同一工作区。全局检查失败时：
@@ -66,6 +72,7 @@ npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/s
 
 ```
 tsc 0 错误 · lint 0 error / N warning · jest X/Y 通过
+browser X/Y 通过（关键路径改动时）
 未覆盖：生产环境行为、build（本次未涉及构建配置）
 ```
 
