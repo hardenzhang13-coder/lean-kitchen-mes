@@ -5,6 +5,7 @@
 // 不再被关联切配计划的批次余量限制（批次口径仅保留给「切配单」来源出库）。
 
 import type { Prisma } from "@prisma/client";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 import { round2 } from "@/lib/shared/prepped-stock";
 import { calcStandardPackagePrice } from "@/lib/shared/net-price";
 import { deriveNetIngredientPrices } from "@/lib/server/net-ingredient-utils";
@@ -355,7 +356,7 @@ export async function getSelfOrderOutboundLines(
   if (!order.items.length) throw new Error("该内部生产单没有明细，无法出库");
 
   // 与门店口径一致：只有完成生产后才算已备货；进行中的行默认不出库
-  const prepared = order.status === "已完成";
+  const prepared = order.status === SCHEDULE_STATUS.COMPLETED;
 
   return buildOutboundLines(
     tx,

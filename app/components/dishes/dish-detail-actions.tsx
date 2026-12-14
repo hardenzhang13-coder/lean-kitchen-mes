@@ -20,6 +20,7 @@ import { isBasePortion } from "@/lib/shared/portion-scale";
 import { DishScaleDialog } from "./dish-scale-dialog";
 import { DishUnpublishEditDialog } from "./dish-unpublish-edit-dialog";
 import { toast } from "sonner";
+import { DISH_STATUS } from "@/lib/shared/dish-status";
 
 type StatusAction = "publish" | "unpublish" | "deactivate" | "restore";
 
@@ -67,9 +68,9 @@ const STATUS_ACTION_META: Record<
 };
 
 function statusActionOf(status: string): StatusAction | null {
-  if (status === "draft") return "publish";
-  if (status === "published") return "deactivate";
-  if (status === "inactive") return "restore";
+  if (status === DISH_STATUS.DRAFT) return "publish";
+  if (status === DISH_STATUS.PUBLISHED) return "deactivate";
+  if (status === DISH_STATUS.INACTIVE) return "restore";
   return null;
 }
 
@@ -95,7 +96,7 @@ export function DishDetailActions({
   const { profiles } = usePortionProfiles();
   // 转化仅开放给已发布的基本单元（单人份）菜品：场景规格互相转化会破坏倍率口径，未定版菜品不可投产
   const canScale =
-    isBasePortion(dish.portion, profiles) && dish.status === "published";
+    isBasePortion(dish.portion, profiles) && dish.status === DISH_STATUS.PUBLISHED;
   const [pendingAction, setPendingAction] = useState<StatusAction | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<DeleteErrorInfo | null>(null);
@@ -199,14 +200,14 @@ export function DishDetailActions({
       <SkeuButton
         variant="outline"
         onClick={() => {
-          if (dish.status === "draft") router.push(`/dishes/${dish.id}/edit`);
+          if (dish.status === DISH_STATUS.DRAFT) router.push(`/dishes/${dish.id}/edit`);
           else setUnpublishEditOpen(true);
         }}
       >
         <Pencil className="h-4 w-4" />
         编辑
       </SkeuButton>
-      {dish.status !== "draft" && (
+      {dish.status !== DISH_STATUS.DRAFT && (
         <SkeuButton variant="outline" onClick={() => setPendingAction("unpublish")}>
           <ArrowDownToLine className="h-4 w-4" />
           下架

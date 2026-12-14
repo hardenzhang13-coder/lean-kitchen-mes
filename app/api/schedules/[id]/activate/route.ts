@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/server/prisma";
 import { logOperation } from "@/lib/server/api-auth";
 import { success } from "@/lib/server/api-response";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -18,12 +19,12 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         select: { status: true, title: true },
       });
       if (!row) throw new Error("排程不存在");
-      if (row.status !== "待生效") {
+      if (row.status !== SCHEDULE_STATUS.PENDING) {
         throw new Error("只有待生效的排程可以确认");
       }
       const result = await tx.schedule.update({
         where: { id: scheduleId },
-        data: { status: "进行中" },
+        data: { status: SCHEDULE_STATUS.ACTIVE },
       });
       return { existing: row, updated: result };
     });

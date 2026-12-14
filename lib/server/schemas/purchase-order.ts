@@ -4,6 +4,7 @@ import {
   PURCHASE_EXPORT_FIELD_VALUES,
   PURCHASE_EXPORT_TYPE_VALUES,
   PURCHASE_ORDER_STATUS_VALUES,
+  PURCHASE_ORDER_STATUS,
 } from "@/lib/shared/purchase";
 
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
@@ -90,7 +91,7 @@ export const purchaseOrderQuerySchema = purchaseOrderFilterSchema.extend({
 export const purchaseOrderSummaryQuerySchema = purchaseOrderFilterSchema.extend({
   startDate: dateString,
   endDate: dateString,
-  status: z.enum(PURCHASE_ORDER_STATUS_VALUES).default("正常"),
+  status: z.enum(PURCHASE_ORDER_STATUS_VALUES).default(PURCHASE_ORDER_STATUS.NORMAL),
 }).superRefine(validateDateRange);
 
 export const purchaseOrderExportQuerySchema = z.object({

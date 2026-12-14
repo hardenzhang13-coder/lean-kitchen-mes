@@ -7,7 +7,8 @@ import { buildCuttingOrders, buildPurchasePlans } from "@/lib/server/schedule-ut
 import { getScheduleDetail } from "@/lib/server/schedule-detail";
 import { updateScheduleSchema } from "@/lib/server/schemas/schedule";
 import { validateBody } from "@/lib/server/validate";
-import { getDishStatusOption } from "@/lib/shared/dish-status";
+import { DISH_STATUS, getDishStatusOption } from "@/lib/shared/dish-status";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 import { buildScheduleTitle } from "@/lib/shared/schedule-title";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -40,7 +41,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         select: { status: true, storeId: true, scheduleDate: true },
       });
       if (!existing) throw new Error("排程不存在");
-      if (existing.status !== "待生效") throw new Error("只有待生效的排程可以修改");
+      if (existing.status !== SCHEDULE_STATUS.PENDING) throw new Error("只有待生效的排程可以修改");
 
       // 标题是派生字段：门店或售卖日期变更后按固定格式重算
       const targetStoreId = storeId ?? existing.storeId;
@@ -83,7 +84,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           throw new Error(`菜品不存在：${missingIds.join("、")}`);
         }
         const unavailable = newDishes.filter(
-          (dish) => dish.status !== "published" && !oldDishIds.has(dish.id)
+          (dish) => dish.status !== DISH_STATUS.PUBLISHED && !oldDishIds.has(dish.id)
         );
         if (unavailable.length > 0) {
           const names = unavailable
@@ -153,7 +154,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
         select: { status: true, title: true },
       });
       if (!row) throw new Error("排程不存在");
-      if (row.status !== "待生效" && row.status !== "已完成") {
+      if (row.status !== SCHEDULE_STATUS.PENDING && row.status !== SCHEDULE_STATUS.COMPLETED) {
         throw new Error("只有待生效或已完成的排程可以删除");
       }
       // 作废回退的排程仍被已软删的切配计划单经关联表引用（该外键无级联），先解除引用再物理删除

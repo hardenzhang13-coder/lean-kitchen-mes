@@ -20,6 +20,7 @@ import {
 import { round2, calcPortionAmount, CUTTING_CENTER_NAME } from "@/lib/shared/prepped-stock";
 import { z } from "zod";
 import { logger } from "@/lib/server/logger";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 type CreateOutboundItem = {
   sourceType: "net";
@@ -272,7 +273,7 @@ export async function POST(req: NextRequest) {
           },
         });
         if (!plan) throw new Error("生产批次不存在或已删除");
-        if (plan.status !== "已完成") {
+        if (plan.status !== SCHEDULE_STATUS.COMPLETED) {
           throw new Error("只有已完成的切配计划单可以按批次出库");
         }
 
@@ -305,7 +306,7 @@ export async function POST(req: NextRequest) {
         });
         if (!schedule) throw new Error("排程不存在");
         // 2026-12-01 口径：切配完成生产入库后排程即「已完成」，此时仍需能按排程出库
-        if (schedule.status !== "进行中" && schedule.status !== "已完成") {
+        if (schedule.status !== SCHEDULE_STATUS.ACTIVE && schedule.status !== SCHEDULE_STATUS.COMPLETED) {
           throw new Error("只有进行中或已完成的排程可以出库");
         }
         if (schedule.storeId !== storeId) {

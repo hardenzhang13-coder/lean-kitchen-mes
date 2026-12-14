@@ -13,6 +13,7 @@ import { scaleDishSchema } from "@/lib/server/schemas/dish";
 import { validateBody } from "@/lib/server/validate";
 import { calcNetUnitPrice } from "@/lib/shared/spec-parser";
 import { syncNamePackageSpec } from "@/lib/shared/name-utils";
+import { DISH_STATUS } from "@/lib/shared/dish-status";
 import { getCurrentDishCostMap } from "@/lib/server/dish-costing";
 import { createDishVariant } from "@/lib/server/dish-variant";
 import {
@@ -60,7 +61,7 @@ export async function POST(
   });
   if (!source) return notFound("菜品不存在");
   // 转化仅开放给已发布菜品：草稿尚未定版、已停用不再投产，转化产物会失真
-  if (source.status !== "published") {
+  if (source.status !== DISH_STATUS.PUBLISHED) {
     return badRequest("仅已发布菜品可转化，请先发布该菜品");
   }
   if (portion === source.portion) {

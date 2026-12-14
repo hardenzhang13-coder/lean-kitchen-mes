@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useState } from "react";
-import { SCHEDULE_STATUS_VALUES } from "@/lib/shared/schedule-status";
+import { SCHEDULE_STATUS, SCHEDULE_STATUS_VALUES } from "@/lib/shared/schedule-status";
 
 /**
  * 列表看板的状态列可见性。
@@ -51,5 +51,5 @@ export function useStatusVisibility(storageKey: string) {
 }
 
 function defaultVisible(): string[] {
-  return SCHEDULE_STATUS_VALUES.filter((status) => status !== "已完成");
+  return SCHEDULE_STATUS_VALUES.filter((status) => status !== SCHEDULE_STATUS.COMPLETED);
 }

@@ -14,6 +14,7 @@ import {
 import { resolveUsernamesToNames } from "@/lib/server/user-resolve";
 import { buildProductionPlanTitle } from "@/lib/shared/production-plan-title";
 import { logger } from "@/lib/server/logger";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 export async function GET(req: NextRequest) {
   try {
@@ -124,7 +125,7 @@ export async function POST(req: NextRequest) {
               code,
               title: generatedTitle,
               planDate: planDateObj,
-              status: "待生效",
+              status: SCHEDULE_STATUS.PENDING,
               operator,
               remark: remark ?? null,
               cuttingJson: JSON.parse(JSON.stringify(data.cutting)),

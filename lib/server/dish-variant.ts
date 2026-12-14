@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 import { nextCode } from "@/lib/shared/code-gen";
+import { DISH_STATUS } from "@/lib/shared/dish-status";
 import { resolveNetBomAmountG } from "@/lib/shared/bom-amount";
 import { getCurrentDishCostBreakdownMap } from "@/lib/server/dish-costing";
 
@@ -100,7 +101,7 @@ export async function createDishVariant(
       meatType: source.meatType,
       cost: scaleValue(options.cost, factor),
       price: scaleValue(source.price, factor),
-      status: "draft",
+      status: DISH_STATUS.DRAFT,
       operator: options.operator,
       netDetails: {
         create: source.netDetails.map((detail) => {

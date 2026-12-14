@@ -4,6 +4,7 @@ import { prisma } from "@/lib/server/prisma";
 import { success, badRequest, notFound, internalError } from "@/lib/server/api-response";
 import { scalePreviewSchema } from "@/lib/server/schemas/dish";
 import { validateBody } from "@/lib/server/validate";
+import { DISH_STATUS } from "@/lib/shared/dish-status";
 import {
   DishScaleValidationError,
   buildDishScalePlan,
@@ -41,7 +42,7 @@ export async function POST(
     });
     if (!source) return notFound("菜品不存在");
     // 与执行路由同口径：仅已发布菜品可转化
-    if (source.status !== "published") {
+    if (source.status !== DISH_STATUS.PUBLISHED) {
       return badRequest("仅已发布菜品可转化，请先发布该菜品");
     }
     if (portion === source.portion) {

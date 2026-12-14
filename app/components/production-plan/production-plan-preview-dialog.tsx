@@ -28,6 +28,7 @@ import { canAccessApi } from "@/lib/shared/access-control";
 import { useCurrentRole } from "@/lib/client/use-current-role";
 import { parseObject } from "@/lib/client/api";
 import { toast } from "sonner";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 interface ProductionPlanPreviewDialogProps {
   /** 传入单据 id 打开预览；null 表示关闭 */
@@ -65,7 +66,7 @@ export function ProductionPlanPreviewDialog({
       }
       toast.success("切配计划单已作废，回退到待生效");
       setVoidOpen(false);
-      setPreview({ ...preview, status: "待生效" });
+      setPreview({ ...preview, status: SCHEDULE_STATUS.PENDING });
     } catch {
       toast.error("操作出错");
     } finally {
@@ -200,7 +201,7 @@ export function ProductionPlanPreviewDialog({
         <DialogFooter className="border-t bg-[linear-gradient(180deg,#fff,#fdfcfb)] px-5 py-3.5">
           <div className="flex w-full items-center justify-between">
             <div>
-              {preview?.status === "进行中" && canWrite && (
+              {preview?.status === SCHEDULE_STATUS.ACTIVE && canWrite && (
                 <SkeuButton
                   variant="ghost"
                   className="text-[#b42318] hover:bg-[#fdecea] hover:text-[#b42318]"

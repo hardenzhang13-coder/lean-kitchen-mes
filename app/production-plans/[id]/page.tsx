@@ -33,6 +33,7 @@ import { PageHeader } from "@/app/components/ui/page-header";
 import { PageShell } from "@/app/components/ui/page-shell";
 import { PageTabs } from "@/app/components/ui/page-tabs";
 import { ScheduleStatusTag } from "@/app/components/ui/schedule-status-tag";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import {
   ScheduleCuttingTable, type CuttingOrderRow, type ScheduleDocMeta,
@@ -235,7 +236,7 @@ export default function ProductionPlanDetailPage() {
               <Tags className="mr-2 h-4 w-4" />
               打印净菜标签
             </SkeuButton>
-            {data.status === "待生效" && (
+            {data.status === SCHEDULE_STATUS.PENDING && (
               <>
                 <SkeuButton
                   variant="outline"
@@ -259,7 +260,7 @@ export default function ProductionPlanDetailPage() {
                 </SkeuButton>
               </>
             )}
-            {data.status === "已完成" && (
+            {data.status === SCHEDULE_STATUS.COMPLETED && (
               <SkeuButton
                 variant="danger"
                 onClick={() => setDeleteOpen(true)}
@@ -269,7 +270,7 @@ export default function ProductionPlanDetailPage() {
                 删除
               </SkeuButton>
             )}
-            {data.status === "进行中" && (
+            {data.status === SCHEDULE_STATUS.ACTIVE && (
               <>
                 <SkeuButton onClick={() => setCompleteOpen(true)} disabled={actionLoading}>
                   <CheckCircle2 className="mr-2 h-4 w-4" />
@@ -386,7 +387,7 @@ export default function ProductionPlanDetailPage() {
             <DialogTitle className="text-lg">确认删除</DialogTitle>
           </DialogHeader>
           <p className="text-muted-foreground text-base">
-            {data.status === "已完成"
+            {data.status === SCHEDULE_STATUS.COMPLETED
               ? "确定要删除这条已完成的切配计划单吗？删除不影响已入库的净菜库存、批次与库存流水，此操作不可撤销。"
               : "确定要删除这条切配计划单吗？删除后来源排程单可重新纳入其他切配计划单，此操作不可撤销。"}
           </p>

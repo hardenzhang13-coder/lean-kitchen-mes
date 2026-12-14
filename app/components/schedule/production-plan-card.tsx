@@ -7,6 +7,7 @@ import { IndexCardListDialog } from "@/app/components/schedule/index-card-list-d
 import { getWeekDayShort } from "@/lib/shared/date-format";
 import { formatPortionsValue } from "@/lib/shared/prepped-stock";
 import type { ProductionPlanListItem } from "@/app/components/production-docs/list-types";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 const PREVIEW_ROWS = 3;
 
@@ -147,7 +148,7 @@ export function ProductionPlanCard({
               查看详情
             </SkeuButton>
           )}
-          {canWrite && item.status === "待生效" && (
+          {canWrite && item.status === SCHEDULE_STATUS.PENDING && (
             <>
               <SkeuButton variant="outline" size="sm" onClick={onEdit}>
                 编辑
@@ -160,7 +161,7 @@ export function ProductionPlanCard({
               />
             </>
           )}
-          {canWrite && item.status === "进行中" && (
+          {canWrite && item.status === SCHEDULE_STATUS.ACTIVE && (
             <SkeuActionButton
               label={busy ? "加载中..." : "完成切配"}
               tone="primary"
@@ -168,7 +169,7 @@ export function ProductionPlanCard({
               disabled={busy}
             />
           )}
-          {canWrite && item.status === "已完成" && (
+          {canWrite && item.status === SCHEDULE_STATUS.COMPLETED && (
             <SkeuButton variant="outline" size="sm" onClick={onViewDetail} disabled={busy}>
               查看详情
             </SkeuButton>

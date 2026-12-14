@@ -16,6 +16,7 @@ import { EmptyState } from "@/app/components/ui/empty-state";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { SkeuSearch } from "@/app/components/ui/skeu-search";
 import { SkeuSegmented } from "@/app/components/ui/skeu-segmented";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 type RowStatus = "completed" | "unfinished" | "hold";
 
@@ -131,7 +132,7 @@ export function CompleteProductionDialog({ open, onOpenChange, planId, rows, onC
       }
       toast.success(
         `已入库 ${formatPortionsCount(json.data.inPortions)}` +
-          (json.data.status === "已完成" ? "，本计划单全部确认完成" : "，尚有切配行待确认")
+          (json.data.status === SCHEDULE_STATUS.COMPLETED ? "，本计划单全部确认完成" : "，尚有切配行待确认")
       );
       onOpenChange(false);
       onCompleted();

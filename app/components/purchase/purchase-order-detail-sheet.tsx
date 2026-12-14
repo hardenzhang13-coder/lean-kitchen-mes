@@ -19,7 +19,7 @@ import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { FormField } from "@/app/components/ui/form-field";
 import { Textarea } from "@/app/components/ui/form-controls";
 import { apiDelete, apiGetPaginated, apiPost } from "@/lib/client/api";
-import { PURCHASE_REVISION_ACTION_LABELS } from "@/lib/shared/purchase";
+import { PURCHASE_ORDER_STATUS, PURCHASE_REVISION_ACTION_LABELS } from "@/lib/shared/purchase";
 import { formatDateTime, formatMoney } from "@/lib/shared/display-format";
 import { canAccessApi } from "@/lib/shared/access-control";
 import { useCurrentRole } from "@/lib/client/use-current-role";
@@ -133,7 +133,7 @@ export function PurchaseOrderDetailSheet({
   };
 
   const actionCopy = action ? ACTION_COPY[action] : null;
-  const isVoided = order?.status === "已作废";
+  const isVoided = order?.status === PURCHASE_ORDER_STATUS.VOIDED;
 
   return (
     <>

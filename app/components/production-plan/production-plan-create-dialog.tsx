@@ -22,6 +22,7 @@ import { formatPortionsValue } from "@/lib/shared/prepped-stock";
 import { parseObject } from "@/lib/client/api";
 import { cn } from "@/lib/shared/utils";
 import { toast } from "sonner";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 interface ScheduleOption {
   id: number;
@@ -228,7 +229,7 @@ export function ProductionPlanCreateDialog({
             onClose();
             return;
           }
-          if (detail.status !== "待生效") {
+          if (detail.status !== SCHEDULE_STATUS.PENDING) {
             toast.error("只有待生效的切配计划单可以修改");
             onClose();
             return;
@@ -322,7 +323,7 @@ export function ProductionPlanCreateDialog({
       setOptionsLoading(true);
       try {
         const params = new URLSearchParams({
-          status: "进行中",
+          status: SCHEDULE_STATUS.ACTIVE,
           availableForPlan: "1",
           page: String(page),
           pageSize: String(OPTION_PAGE_SIZE),

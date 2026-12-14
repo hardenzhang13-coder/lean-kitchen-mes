@@ -1,5 +1,6 @@
 import {
   SCHEDULE_STATUS_OPTIONS,
+  SCHEDULE_STATUS,
   SCHEDULE_STATUS_VALUES,
   getScheduleStatusOption,
   isValidScheduleStatus,
@@ -7,6 +8,15 @@ import {
 } from "../schedule-status";
 
 describe("schedule status enum", () => {
+  it("命名常量与落库值保持一致", () => {
+    expect(SCHEDULE_STATUS).toEqual({ PENDING: "待生效", ACTIVE: "进行中", COMPLETED: "已完成" });
+    expect(SCHEDULE_STATUS_VALUES).toEqual([
+      SCHEDULE_STATUS.PENDING,
+      SCHEDULE_STATUS.ACTIVE,
+      SCHEDULE_STATUS.COMPLETED,
+    ]);
+  });
+
   it("枚举值与选项元数据一一对应", () => {
     expect(SCHEDULE_STATUS_OPTIONS).toHaveLength(SCHEDULE_STATUS_VALUES.length);
     expect(SCHEDULE_STATUS_OPTIONS.map((option) => option.value)).toEqual([

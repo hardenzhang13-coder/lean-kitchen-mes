@@ -18,6 +18,7 @@ import { apiGet, apiGetPaginated } from "@/lib/client/api";
 import { toast } from "sonner";
 import type { PurchaseExportFilters, PurchaseLedgerRow, PurchaseSummary } from "./purchase-types";
 import { PURCHASE_DATE_RANGE_PRESETS } from "./purchase-date-range";
+import { PURCHASE_ORDER_STATUS } from "@/lib/shared/purchase";
 
 export function PurchaseLedgerTab({
   stores,
@@ -34,7 +35,7 @@ export function PurchaseLedgerTab({
   const [dateRange, setDateRange] = useState<DateRangeValue>({ startDate: today, endDate: today });
   const [storeId, setStoreId] = useState("");
   const [supplierId, setSupplierId] = useState("");
-  const [status, setStatus] = useState("正常");
+  const [status, setStatus] = useState<string>(PURCHASE_ORDER_STATUS.NORMAL);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -81,7 +82,7 @@ export function PurchaseLedgerTab({
       storeId: storeId ? Number(storeId) : undefined,
       supplierId: supplierId ? Number(supplierId) : undefined,
       q: search.trim() || undefined,
-      status: status === "正常" ? "normal" : status === "已作废" ? "void" : "all",
+      status: status === PURCHASE_ORDER_STATUS.NORMAL ? "normal" : status === PURCHASE_ORDER_STATUS.VOIDED ? "void" : "all",
     });
   }, [activeRange.startDate, activeRange.endDate, storeId, supplierId, status, search, onFiltersChange]);
 
@@ -100,13 +101,13 @@ export function PurchaseLedgerTab({
             searchValue={search}
             onSearchChange={(value) => { setSearch(value); setPage(1); }}
             searchPlaceholder="搜索原料、供应商、采购人"
-            onReset={() => { setDateRange({ startDate: today, endDate: today }); setStoreId(""); setSupplierId(""); setStatus("正常"); setSearch(""); setPage(1); }}
-            hasFilters={dateRange.startDate !== today || dateRange.endDate !== today || !!storeId || !!supplierId || status !== "正常" || !!search}
+            onReset={() => { setDateRange({ startDate: today, endDate: today }); setStoreId(""); setSupplierId(""); setStatus(PURCHASE_ORDER_STATUS.NORMAL); setSearch(""); setPage(1); }}
+            hasFilters={dateRange.startDate !== today || dateRange.endDate !== today || !!storeId || !!supplierId || status !== PURCHASE_ORDER_STATUS.NORMAL || !!search}
           >
             <DateRangePicker value={dateRange} onChange={(value) => { setDateRange(value); setPage(1); }} referenceDate={today} presets={PURCHASE_DATE_RANGE_PRESETS} className="w-[300px] shrink-0" />
             <SelectField value={storeId} onChange={(value) => { setStoreId(value); setPage(1); }} options={[{ value: "", label: "全部门店" }, ...stores.map((store) => ({ value: String(store.id), label: store.name }))]} placeholder="全部门店" className="w-[150px] shrink-0" />
             <SelectField value={supplierId} onChange={(value) => { setSupplierId(value); setPage(1); }} options={[{ value: "", label: "全部供应商" }, ...suppliers.map((supplier) => ({ value: String(supplier.id), label: supplier.name }))]} placeholder="全部供应商" className="w-[160px] shrink-0" />
-            <SelectField value={status} onChange={(value) => { setStatus(value); setPage(1); }} options={[{ value: "正常", label: "正常" }, { value: "已作废", label: "已作废" }, { value: "", label: "全部状态" }]} placeholder="全部状态" className="w-[130px] shrink-0" />
+            <SelectField value={status} onChange={(value) => { setStatus(value); setPage(1); }} options={[{ value: PURCHASE_ORDER_STATUS.NORMAL, label: "正常" }, { value: PURCHASE_ORDER_STATUS.VOIDED, label: "已作废" }, { value: "", label: "全部状态" }]} placeholder="全部状态" className="w-[130px] shrink-0" />
           </ListToolbar>
         </CardHeader>
         <CardContent className="skeu-panel-body flex min-h-0 flex-1 flex-col px-0 pb-0">

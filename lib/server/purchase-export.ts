@@ -1,7 +1,7 @@
 import type { purchaseOrderExportQuerySchema } from "@/lib/server/schemas/purchase-order";
 import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
-import { isValidPurchaseCategory } from "@/lib/shared/purchase";
+import { isValidPurchaseCategory, PURCHASE_ORDER_STATUS } from "@/lib/shared/purchase";
 import { toDateInputValue } from "@/lib/shared/date-format";
 import { buildPurchaseOrderItemWhere } from "@/lib/server/purchase-order-utils";
 
@@ -23,11 +23,11 @@ export async function buildPurchaseOrderExport(query: ExportQuery) {
   });
   if (query.status === "normal") {
     const orderFilter = where.order;
-    where.order = { is: { ...(orderFilter && "is" in orderFilter ? orderFilter.is : {}), status: "正常" } };
+    where.order = { is: { ...(orderFilter && "is" in orderFilter ? orderFilter.is : {}), status: PURCHASE_ORDER_STATUS.NORMAL } };
   }
   if (query.status === "void") {
     const orderFilter = where.order;
-    where.order = { is: { ...(orderFilter && "is" in orderFilter ? orderFilter.is : {}), status: "已作废" } };
+    where.order = { is: { ...(orderFilter && "is" in orderFilter ? orderFilter.is : {}), status: PURCHASE_ORDER_STATUS.VOIDED } };
   }
 
   const categories = query.categories
