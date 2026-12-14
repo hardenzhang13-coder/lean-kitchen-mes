@@ -14,7 +14,7 @@
 | 迁移 | 59 个 `migration.sql` |
 | API | 78 个 `route.ts` |
 | 页面 | 42 个 `page.tsx` |
-| 通用 UI | `app/components/ui` 与 `components/ui` 共 87 个非测试组件文件 |
+| 通用 UI | `app/components/ui` 与 `components/ui` 共 85 个非测试组件文件 |
 | 请求层 | 采购、食材、菜品、排程、生产计划与库存统一使用 `lib/client/api`，并由 ESLint 禁止直接 `fetch()` |
 | 状态常量 | 排程、采购单与菜品状态统一使用 `lib/shared` 常量 |
 | 浏览器测试 | Playwright 使用独立数据库和生产构建；以界面、HTTP 和数据库结果断言，截图仅用于失败诊断 |
@@ -50,6 +50,7 @@
 | 需求入口 | `docs/templates/requirement-card-v1.md` | 问题、场景、验收、范围、测试 |
 | 开发流程 | `docs/development-workflow-v1.md` | Ready/Done、小改动通道、WIP 与时间盒 |
 | 浏览器测试 | `docs/browser-testing-v1.md` | 测试边界、执行方式、定位与数据隔离规则 |
+| 契约盘点 | `docs/system-contract-audit-v1.md` | 系统、数据、API、Token、组件与页面契约的审计快照 |
 | 历史记录 | `memory-bank/progress.md` 与归档目录 | 决策过程、事故、历史方案 |
 
 历史方案可以描述过去，但不得覆盖当前正本。发现冲突时先修正正本，再更新引用文档。
@@ -73,11 +74,12 @@
 ### P1
 - 将已建立的浏览器测试骨架扩展到排程到出库、采购、菜品发布、原料转化。
 - 将设置模块与共享客户端 hooks 纳入统一请求入口。
+- 将 UI-Kit 样张升级为可执行契约，收敛 Token 与公共组件唯一入口。
 - 通用 UI 层已禁止反向引用业务域组件；跨域业务展示组件统一放中立业务目录。
 
 ### P2
 - 清理旧库存、旧采购、酱料与内部生产只读模型。
-- 逐步用代码模板和截图回归替代纯文字页面规范。
+- 逐步用页面模板和浏览器契约回归替代纯文字规范与人工截图检查。
 
 ## 6. 维护规则
 

@@ -1,0 +1,52 @@
+# 数据模型盘点 v1
+
+> 快照基线：`874e59f5fa0e11514934234b684095578890bba1`；由代码扫描生成，不作为长期手维护文档。
+
+| Model | 表名 | 字段数 | 软删除 | 初步分类 |
+| --- | --- | --- | --- | --- |
+| DishCategory | dish_categories | 7 | 否 | 活跃或待判定 |
+| PortionProfile | portion_profiles | 7 | 否 | 活跃或待判定 |
+| LegacyIngredientTypeDict | ingredient_type_dicts | 6 | 否 | 候选只读/历史 |
+| IngredientTypeL1 | ingredient_type_l1s | 9 | 否 | 活跃或待判定 |
+| IngredientTypeL2 | ingredient_type_l2s | 10 | 否 | 活跃或待判定 |
+| IngredientCategoryL1 | ingredient_categories_l1 | 8 | 否 | 活跃或待判定 |
+| IngredientCategoryL2 | ingredient_categories_l2 | 10 | 否 | 活跃或待判定 |
+| IngredientCategoryL3 | ingredient_categories_l3 | 9 | 否 | 活跃或待判定 |
+| Unit | units | 5 | 否 | 活跃或待判定 |
+| Supplier | suppliers | 10 | 否 | 活跃或待判定 |
+| Ingredient | ingredients | 29 | 是 | 活跃或待判定 |
+| NetIngredient | net_ingredients | 22 | 是 | 活跃或待判定 |
+| NetPackaging | net_packagings | 8 | 是 | 活跃或待判定 |
+| SauceIngredient | sauce_ingredients | 21 | 是 | 候选只读/历史 |
+| SauceRecipeDetail | sauce_recipe_details | 7 | 否 | 活跃或待判定 |
+| Dish | dishes | 23 | 否 | 活跃或待判定 |
+| DishNetDetail | dish_net_details | 10 | 否 | 活跃或待判定 |
+| DishSeasoningDetail | dish_seasoning_details | 10 | 否 | 活跃或待判定 |
+| SeasoningProduct | standard_seasonings | 18 | 是 | 活跃或待判定 |
+| DishSauceDetail | dish_sauce_details | 8 | 否 | 活跃或待判定 |
+| DishProcess | dish_processes | 10 | 否 | 活跃或待判定 |
+| Store | stores | 15 | 是 | 活跃或待判定 |
+| Schedule | schedules | 14 | 否 | 活跃或待判定 |
+| ScheduleItem | schedule_items | 9 | 否 | 活跃或待判定 |
+| PurchasePlan | purchase_plans | 23 | 否 | 活跃或待判定 |
+| CuttingOrder | cutting_orders | 15 | 否 | 活跃或待判定 |
+| PurchaseOrder | purchase_orders | 30 | 是 | 活跃或待判定 |
+| PurchaseOrderItem | purchase_order_items | 25 | 否 | 活跃或待判定 |
+| PurchaseOrderRevision | purchase_order_revisions | 11 | 否 | 活跃或待判定 |
+| PurchaseReceipt | purchase_receipts | 16 | 否 | 候选只读/历史 |
+| PurchaseReceiptItem | purchase_receipt_items | 19 | 否 | 活跃或待判定 |
+| Inventory | inventory | 6 | 否 | 活跃或待判定 |
+| InventoryLedger | inventory_ledger | 12 | 否 | 活跃或待判定 |
+| PurchaseReimbursement | purchase_reimbursements | 8 | 否 | 活跃或待判定 |
+| User | users | 15 | 是 | 活跃或待判定 |
+| OperationLog | operation_logs | 9 | 否 | 活跃或待判定 |
+| ProductionPlan | production_plans | 17 | 是 | 活跃或待判定 |
+| ProductionPlanSchedule | production_plan_schedules | 5 | 否 | 活跃或待判定 |
+| SelfProductionOrder | self_production_orders | 12 | 否 | 活跃或待判定 |
+| SelfProductionItem | self_production_items | 6 | 否 | 候选只读/历史 |
+| ProductionPlanSelfOrder | production_plan_self_orders | 5 | 否 | 活跃或待判定 |
+| PreppedStock | prepped_stock | 6 | 否 | 活跃或待判定 |
+| PreppedStockLedger | prepped_stock_ledger | 19 | 否 | 活跃或待判定 |
+| PreppedStockBatch | prepped_stock_batches | 12 | 否 | 活跃或待判定 |
+| OutboundOrder | outbound_orders | 24 | 否 | 活跃或待判定 |
+| OutboundOrderItem | outbound_order_items | 19 | 否 | 活跃或待判定 |
