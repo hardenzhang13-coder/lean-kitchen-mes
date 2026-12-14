@@ -17,6 +17,7 @@ import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { SkeuSearch } from "@/app/components/ui/skeu-search";
 import { SkeuSegmented } from "@/app/components/ui/skeu-segmented";
 import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
+import { apiFetch } from "@/lib/client/api";
 
 type RowStatus = "completed" | "unfinished" | "hold";
 
@@ -113,7 +114,7 @@ export function CompleteProductionDialog({ open, onOpenChange, planId, rows, onC
     }
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/production-plans/${planId}/complete`, {
+      const res = await apiFetch(`/api/production-plans/${planId}/complete`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

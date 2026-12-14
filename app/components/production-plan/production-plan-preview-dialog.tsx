@@ -26,7 +26,7 @@ import type {
 import { formatDate, getWeekDay } from "@/lib/shared/date-format";
 import { canAccessApi } from "@/lib/shared/access-control";
 import { useCurrentRole } from "@/lib/client/use-current-role";
-import { parseObject } from "@/lib/client/api";
+import { apiFetch, parseObject } from "@/lib/client/api";
 import { toast } from "sonner";
 import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
@@ -58,7 +58,7 @@ export function ProductionPlanPreviewDialog({
     if (!preview) return;
     setVoiding(true);
     try {
-      const res = await fetch(`/api/production-plans/${preview.id}/void`, { method: "PUT" });
+      const res = await apiFetch(`/api/production-plans/${preview.id}/void`, { method: "PUT" });
       const json = await res.json();
       if (!res.ok) {
         toast.error(json.error || "操作失败");
@@ -84,7 +84,7 @@ export function ProductionPlanPreviewDialog({
     setTab("cutting");
     const load = async () => {
       try {
-        const res = await fetch(`/api/production-plans/${planId}`);
+        const res = await apiFetch(`/api/production-plans/${planId}`);
         const data = await parseObject<ProductionPlanPreview>(res);
         if (!alive) return;
         if (!data) {

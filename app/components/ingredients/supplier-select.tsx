@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { parseList } from "@/lib/client/api";
+import { apiFetch, parseList } from "@/lib/client/api";
 import { SelectTableMode } from "@/app/components/ui/select-table-mode";
 
 type Supplier = {
@@ -31,7 +31,7 @@ export function SupplierSelect({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/suppliers?page=1&pageSize=100")
+    apiFetch("/api/suppliers?page=1&pageSize=100")
       .then((res) => parseList<Supplier>(res))
       .then((list) => setData(list))
       .finally(() => setLoading(false));

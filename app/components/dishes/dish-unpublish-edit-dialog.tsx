@@ -12,6 +12,7 @@ import {
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { getDishStatusOption } from "@/lib/shared/dish-status";
+import { apiFetch } from "@/lib/client/api";
 
 /**
  * 「下架并编辑」确认弹窗：非草稿菜品点击编辑时，先下架为草稿再进入编辑页。
@@ -33,7 +34,7 @@ export function DishUnpublishEditDialog({
   const handleConfirm = async () => {
     setConfirming(true);
     try {
-      const res = await fetch(`/api/dishes/${dish.id}/status`, {
+      const res = await apiFetch(`/api/dishes/${dish.id}/status`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "unpublish" }),

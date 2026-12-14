@@ -28,6 +28,7 @@ import {
 import { useRecordCopy } from "@/lib/client/use-record-copy";
 import { toast } from "sonner";
 import { formatMoney, formatPercent } from "@/lib/shared/display-format";
+import { apiFetch } from "@/lib/client/api";
 
 type NetIngredient = {
   id: number;
@@ -120,7 +121,7 @@ export function NetIngredientListPanel({
       if (l1Filter) params.set("l1Code", l1Filter);
       if (l2Filter) params.set("l2Code", l2Filter);
       if (l3Filter) params.set("l3Code", l3Filter);
-      const netRes = await fetch(`/api/net-ingredients?${params.toString()}`);
+      const netRes = await apiFetch(`/api/net-ingredients?${params.toString()}`);
       const netJson = await netRes.json();
       setData(netJson.data || []);
       setPagination(netJson.pagination || null);
@@ -205,7 +206,7 @@ export function NetIngredientListPanel({
   const handleDelete = async () => {
     if (!deleteRow) return;
     try {
-      const res = await fetch(`/api/net-ingredients/${deleteRow.id}`, {
+      const res = await apiFetch(`/api/net-ingredients/${deleteRow.id}`, {
         method: "DELETE",
       });
       const json = await res.json().catch(() => ({}));

@@ -34,6 +34,7 @@ import type {
   DishScaleSpecPlan,
 } from "@/lib/shared/dish-scale";
 import { toast } from "sonner";
+import { apiFetch } from "@/lib/client/api";
 
 type EditSpec = {
   name: string;
@@ -131,7 +132,7 @@ export function DishScaleDialog({
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(`/api/dishes/${dish.id}/scale/preview`, {
+        const res = await apiFetch(`/api/dishes/${dish.id}/scale/preview`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ portion: targetPortion }),
@@ -226,7 +227,7 @@ export function DishScaleDialog({
         };
       });
 
-      const res = await fetch(`/api/dishes/${dish.id}/scale`, {
+      const res = await apiFetch(`/api/dishes/${dish.id}/scale`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ portion, specs }),

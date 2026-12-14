@@ -21,6 +21,7 @@ import { DishScaleDialog } from "./dish-scale-dialog";
 import { DishUnpublishEditDialog } from "./dish-unpublish-edit-dialog";
 import { toast } from "sonner";
 import { DISH_STATUS } from "@/lib/shared/dish-status";
+import { apiFetch } from "@/lib/client/api";
 
 type StatusAction = "publish" | "unpublish" | "deactivate" | "restore";
 
@@ -113,7 +114,7 @@ export function DishDetailActions({
   const runStatusAction = async (action: StatusAction) => {
     setConfirming(true);
     try {
-      const res = await fetch(`/api/dishes/${dish.id}/status`, {
+      const res = await apiFetch(`/api/dishes/${dish.id}/status`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
@@ -136,7 +137,7 @@ export function DishDetailActions({
   const handleDelete = async () => {
     setConfirming(true);
     try {
-      const res = await fetch(`/api/dishes/${dish.id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/dishes/${dish.id}`, { method: "DELETE" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setDeleteError({ message: data.error || "删除失败" });
@@ -160,7 +161,7 @@ export function DishDetailActions({
     if (!copyName.trim()) return;
     setCopying(true);
     try {
-      const res = await fetch(`/api/dishes/${dish.id}/copy`, {
+      const res = await apiFetch(`/api/dishes/${dish.id}/copy`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: copyName.trim() }),

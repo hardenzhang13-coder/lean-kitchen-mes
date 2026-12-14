@@ -6,6 +6,7 @@ import { DishDetailView } from "@/app/components/dishes/dish-detail-view";
 import { DishDetail } from "@/app/components/dish-form/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
+import { apiFetch } from "@/lib/client/api";
 
 export default function DishDetailPage() {
   const params = useParams();
@@ -16,7 +17,7 @@ export default function DishDetailPage() {
   const [loading, setLoading] = useState(true);
 
   const fetchDish = useCallback(async () => {
-    const res = await fetch(`/api/dishes/${dishId}`);
+    const res = await apiFetch(`/api/dishes/${dishId}`);
     const json = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(json.error || `获取菜品详情失败 (${res.status})`);

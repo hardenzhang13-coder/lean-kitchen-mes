@@ -12,6 +12,7 @@ import {
 import { DEFAULT_PAGE_SIZE } from "@/lib/client/use-pagination";
 import { formatPortionsCount } from "@/lib/shared/prepped-stock";
 import { formatWeight } from "@/lib/shared/weight-format";
+import { apiFetch } from "@/lib/client/api";
 
 interface LedgerRow {
   id: number;
@@ -69,7 +70,7 @@ export function LedgerTab() {
         pageSize: String(pageSize),
       });
       if (type) params.set("type", type);
-      const res = await fetch("/api/prepped-stock/ledger?" + params.toString());
+      const res = await apiFetch("/api/prepped-stock/ledger?" + params.toString());
       if (!res.ok) {
         const json = await res.json().catch(() => ({}));
         throw new Error(json.error || "加载流水失败");

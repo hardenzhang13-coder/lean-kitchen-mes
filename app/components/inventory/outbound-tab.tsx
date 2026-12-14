@@ -11,6 +11,7 @@ import { WorkbenchDialog } from "@/app/components/ui/workbench-dialog";
 import { DEFAULT_PAGE_SIZE } from "@/lib/client/use-pagination";
 import { formatPortionsCount } from "@/lib/shared/prepped-stock";
 import OutboundDetailPage from "@/app/inventory/outbound/[id]/page";
+import { apiFetch } from "@/lib/client/api";
 
 interface OutboundRow {
   id: number;
@@ -64,7 +65,7 @@ export function OutboundTab() {
         pageSize: String(pageSize),
       });
       if (status) params.set("status", status);
-      const res = await fetch("/api/outbound-orders?" + params.toString());
+      const res = await apiFetch("/api/outbound-orders?" + params.toString());
       if (!res.ok) {
         const json = await res.json().catch(() => ({}));
         throw new Error(json.error || "加载出库单失败");

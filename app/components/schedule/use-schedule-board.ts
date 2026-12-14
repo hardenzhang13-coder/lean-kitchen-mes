@@ -7,6 +7,7 @@ import type {
   ScheduleListItem,
   SelfProductionOrderListItem,
 } from "@/app/components/production-docs/list-types";
+import { apiFetch } from "@/lib/client/api";
 
 /** 看板每列的取数上限（与 API pageSize 上限一致）。 */
 const COLUMN_LIMIT = 100;
@@ -45,7 +46,7 @@ async function fetchColumn<T>(
   query.set("status", status);
   query.set("page", "1");
   query.set("pageSize", String(COLUMN_LIMIT));
-  const res = await fetch(`${base}?${query.toString()}`);
+  const res = await apiFetch(`${base}?${query.toString()}`);
   const data = await res.json();
   const items: T[] = data.data ?? [];
   return {

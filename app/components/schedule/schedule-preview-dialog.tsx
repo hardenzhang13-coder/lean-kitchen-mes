@@ -26,7 +26,7 @@ import type {
 import { formatDate, getWeekDay } from "@/lib/shared/date-format";
 import { canAccessApi } from "@/lib/shared/access-control";
 import { useCurrentRole } from "@/lib/client/use-current-role";
-import { parseObject } from "@/lib/client/api";
+import { apiFetch, parseObject } from "@/lib/client/api";
 import { toast } from "sonner";
 import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
@@ -58,7 +58,7 @@ export function SchedulePreviewDialog({
     if (!detail) return;
     setVoiding(true);
     try {
-      const res = await fetch(`/api/schedules/${detail.id}/void`, { method: "PUT" });
+      const res = await apiFetch(`/api/schedules/${detail.id}/void`, { method: "PUT" });
       const json = await res.json();
       if (!res.ok) {
         toast.error(json.error || "操作失败");
@@ -84,7 +84,7 @@ export function SchedulePreviewDialog({
     setTab("menu");
     const load = async () => {
       try {
-        const res = await fetch(`/api/schedules/${scheduleId}`);
+        const res = await apiFetch(`/api/schedules/${scheduleId}`);
         const data = await parseObject<ScheduleQuickDetail>(res);
         if (!alive) return;
         if (!data) {

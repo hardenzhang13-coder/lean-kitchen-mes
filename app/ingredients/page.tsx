@@ -13,6 +13,7 @@ import {
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
 import { PageHeader } from "@/app/components/ui/page-header";
 import { cn } from "@/lib/shared/utils";
+import { apiFetch } from "@/lib/client/api";
 
 type BoardId = "raw" | "seasoning" | "spice" | "dish";
 
@@ -372,7 +373,7 @@ export default function IngredientsPage() {
 
   const fetchCounts = useCallback(async () => {
     try {
-      const res = await fetch("/api/ingredients/summary");
+      const res = await apiFetch("/api/ingredients/summary");
       if (!res.ok) return;
       const json = await res.json();
       if (json?.data) setCounts((prev) => ({ ...prev, ...json.data }));

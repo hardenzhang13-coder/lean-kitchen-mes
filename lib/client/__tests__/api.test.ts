@@ -2,6 +2,7 @@ import {
   ApiError,
   apiDelete,
   apiDownload,
+  apiFetch,
   apiGet,
   apiGetPaginated,
   apiPatch,
@@ -39,6 +40,51 @@ describe("API 客户端契约", () => {
     expect(init.method).toBe("POST");
     expect(init.body).toBe(JSON.stringify({ storeId: 1 }));
     expect(new Headers(init.headers).get("Content-Type")).toBe("application/json");
+  });
+
+  it("apiFetch 保留已序列化的 JSON 字符串请求体", async () => {
+    global.fetch = jest.fn(async () => new Response(null, { status: 204 }));
+    const body = JSON.stringify({ storeId: 1 });
+
+    await apiFetch("/api/example", { method: "POST", body });
+
+    const init = (global.fetch as jest.Mock).mock.calls[0][1] as RequestInit;
+    expect(init.body).toBe(body);
+    expect(new Headers(init.headers).get("Content-Type")).toBe("application/json");
+  });
+
+  it("apiFetch 不为无请求体的调用注入额外参数", async () => {
+    global.fetch = jest.fn(async () => new Response(null, { status: 204 }));
+
+    await apiFetch("/api/example");
+
+    expect(global.fetch).toHaveBeenCalledWith("/api/example");
+  });
+
+  it("apiFetch 序列化对象且不覆盖调用方声明的 Content-Type", async () => {
+    global.fetch = jest.fn(async () => new Response(null, { status: 204 }));
+
+    await apiFetch("/api/example", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/merge-patch+json" },
+      body: { name: "土豆" },
+    });
+
+    const init = (global.fetch as jest.Mock).mock.calls[0][1] as RequestInit;
+    expect(init.body).toBe(JSON.stringify({ name: "土豆" }));
+    expect(new Headers(init.headers).get("Content-Type")).toBe("application/merge-patch+json");
+  });
+
+  it("apiFetch 原样传递 FormData 且不设置 JSON Content-Type", async () => {
+    global.fetch = jest.fn(async () => new Response(null, { status: 204 }));
+    const body = new FormData();
+    body.append("name", "采购清单");
+
+    await apiFetch("/api/example", { method: "POST", body });
+
+    const init = (global.fetch as jest.Mock).mock.calls[0][1] as RequestInit;
+    expect(init.body).toBe(body);
+    expect(new Headers(init.headers).has("Content-Type")).toBe(false);
   });
 
   it("PATCH 与 DELETE 使用对应方法并保留业务载荷", async () => {

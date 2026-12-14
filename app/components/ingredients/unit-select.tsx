@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SelectField } from "@/app/components/ui/select-field";
+import { apiFetch } from "@/lib/client/api";
 
 type Unit = {
   id: number;
@@ -33,7 +34,7 @@ export function UnitSelect({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetch("/api/units?page=1&pageSize=100")
+    apiFetch("/api/units?page=1&pageSize=100")
       .then((res) => res.json())
       .then((res) => {
         setUnits(res.data?.items || res.data || []);

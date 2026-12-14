@@ -13,6 +13,7 @@ import { NetIngredientFormDialog } from "@/app/components/ingredients/net-ingred
 import { RAW_IMPORT_FIELDS, RawIngredientListPanel } from "@/app/components/ingredients/raw-ingredient-list-panel";
 import { NetIngredientListPanel } from "@/app/components/ingredients/net-ingredient-list-panel";
 import { toast } from "sonner";
+import { apiFetch } from "@/lib/client/api";
 
 type IngredientFoodTab = "raw" | "net";
 
@@ -77,9 +78,9 @@ function IngredientFoodListContent() {
   const fetchMeta = useCallback(async () => {
     try {
       const [categoryRes, unitRes, rawRes] = await Promise.all([
-        fetch("/api/ingredient-categories?page=1&pageSize=100"),
-        fetch("/api/units?page=1&pageSize=100"),
-        fetch("/api/ingredients?kind=raw&page=1&pageSize=100"),
+        apiFetch("/api/ingredient-categories?page=1&pageSize=100"),
+        apiFetch("/api/units?page=1&pageSize=100"),
+        apiFetch("/api/ingredients?kind=raw&page=1&pageSize=100"),
       ]);
       const categoryJson = await categoryRes.json();
       const unitJson = await unitRes.json();
@@ -124,7 +125,7 @@ function IngredientFoodListContent() {
   };
 
   const handleImport = async (rows: Record<string, string>[]) => {
-    const response = await fetch("/api/ingredients/import", {
+    const response = await apiFetch("/api/ingredients/import", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

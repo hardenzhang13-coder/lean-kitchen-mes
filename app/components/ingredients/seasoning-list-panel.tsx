@@ -28,6 +28,7 @@ import {
   INGREDIENT_KIND_LABELS,
   type IngredientTypeL1Like,
 } from "@/lib/shared/ingredient-type";
+import { apiFetch } from "@/lib/client/api";
 
 type Ingredient = {
   id: number;
@@ -108,7 +109,7 @@ export function SeasoningListPanel({
       });
       if (search.trim()) params.set("q", search.trim());
       if (l1Filter) params.set("typeL1Id", l1Filter);
-      const ingRes = await fetch(`/api/ingredients?${params.toString()}`);
+      const ingRes = await apiFetch(`/api/ingredients?${params.toString()}`);
       const json = await ingRes.json();
       setData(json.data || []);
       setPagination(json.pagination || null);
@@ -196,7 +197,7 @@ export function SeasoningListPanel({
   const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
-      const res = await fetch(`/api/ingredients/${deleteTarget.id}`, {
+      const res = await apiFetch(`/api/ingredients/${deleteTarget.id}`, {
         method: "DELETE",
       });
       const json: unknown = await res.json().catch(() => ({}));

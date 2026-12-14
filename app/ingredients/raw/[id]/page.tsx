@@ -19,6 +19,7 @@ import {
 } from "@/app/components/ingredients/net-ingredient-edit-dialog";
 import { toast } from "sonner";
 import { formatMoney } from "@/lib/shared/display-format";
+import { apiFetch } from "@/lib/client/api";
 
 type IngredientDetail = {
   id: number;
@@ -72,9 +73,9 @@ export default function RawIngredientDetailPage() {
     setLoading(true);
     try {
       const [ingRes, catRes, rawRes] = await Promise.all([
-        fetch(`/api/ingredients/${id}?includeNetIngredients=true`),
-        fetch("/api/ingredient-categories?page=1&pageSize=100"),
-        fetch("/api/ingredients"),
+        apiFetch(`/api/ingredients/${id}?includeNetIngredients=true`),
+        apiFetch("/api/ingredient-categories?page=1&pageSize=100"),
+        apiFetch("/api/ingredients"),
       ]);
 
       if (!ingRes.ok) {

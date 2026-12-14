@@ -31,6 +31,7 @@ import {
   isDefaultNetIngredientName,
 } from "@/lib/shared/net-name";
 import { usePortionProfiles } from "@/lib/client/use-portion-profiles";
+import { apiFetch } from "@/lib/client/api";
 
 export type NetIngredientItem = {
   id: number;
@@ -290,7 +291,7 @@ export function NetIngredientFormDialog({
       setListPagination(null);
       try {
         const url = `/api/net-ingredients?sourceIngredientId=${encodeURIComponent(sourceId)}&page=${listPage}&pageSize=${RIGHT_LIST_PAGE_SIZE}`;
-        const response = await fetch(url);
+        const response = await apiFetch(url);
         if (!response.ok) throw new Error("加载右侧列表失败");
 
         const json: unknown = await response.json();
@@ -472,7 +473,7 @@ export function NetIngredientFormDialog({
         ? `/api/net-ingredients/${initialData.id}`
         : "/api/net-ingredients";
       const method = initialData?.id ? "PUT" : "POST";
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

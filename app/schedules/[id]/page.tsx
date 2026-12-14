@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { parseObject } from "@/lib/client/api";
+import { apiFetch, parseObject } from "@/lib/client/api";
 import { toast } from "sonner";
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
 import { EmptyState } from "@/app/components/ui/empty-state";
@@ -125,7 +125,7 @@ export default function ScheduleDetailPage() {
     let alive = true;
     const fetchData = async () => {
       try {
-        const res = await fetch(`/api/schedules/${id}`);
+        const res = await apiFetch(`/api/schedules/${id}`);
         const result = await parseObject<ScheduleData>(res);
         if (!result) {
           if (alive) toast.error("排程不存在");
@@ -148,7 +148,7 @@ export default function ScheduleDetailPage() {
   const handleActivate = async () => {
     setActionLoading(true);
     try {
-      const res = await fetch(`/api/schedules/${id}/activate`, { method: "PUT" });
+      const res = await apiFetch(`/api/schedules/${id}/activate`, { method: "PUT" });
       if (!res.ok) {
         const result = await res.json();
         toast.error(result.error || "操作失败");
@@ -167,7 +167,7 @@ export default function ScheduleDetailPage() {
   const handleVoid = async () => {
     setActionLoading(true);
     try {
-      const res = await fetch(`/api/schedules/${id}/void`, { method: "PUT" });
+      const res = await apiFetch(`/api/schedules/${id}/void`, { method: "PUT" });
       if (!res.ok) {
         const result = await res.json();
         toast.error(result.error || "操作失败");
@@ -186,7 +186,7 @@ export default function ScheduleDetailPage() {
   const handleDelete = async () => {
     setActionLoading(true);
     try {
-      const res = await fetch(`/api/schedules/${id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/schedules/${id}`, { method: "DELETE" });
       if (!res.ok) {
         const result = await res.json();
         toast.error(result.error || "删除失败");

@@ -5,6 +5,7 @@ import { DishForm } from "@/app/components/dish-form";
 import { DishFormRefs } from "@/app/components/dish-form/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
+import { apiFetch } from "@/lib/client/api";
 
 export default function NewDishPage() {
   const [refs, setRefs] = useState<DishFormRefs | null>(null);
@@ -14,8 +15,8 @@ export default function NewDishPage() {
     const fetchRefs = async () => {
       try {
         const [cRes, catRes] = await Promise.all([
-          fetch("/api/dish-categories?page=1&pageSize=100"),
-          fetch("/api/ingredient-categories?page=1&pageSize=100"),
+          apiFetch("/api/dish-categories?page=1&pageSize=100"),
+          apiFetch("/api/ingredient-categories?page=1&pageSize=100"),
         ]);
 
         const checkJson = async (res: Response, label: string) => {
