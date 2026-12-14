@@ -13,7 +13,7 @@ import { EmptyValue } from "@/app/components/ui/empty-value";
 import { SkeuSearch } from "@/app/components/ui/skeu-search";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { SkeuSegmented } from "@/app/components/ui/skeu-segmented";
-import { parsePaginated } from "@/lib/client/api";
+import { apiGetPaginated } from "@/lib/client/api";
 import { formatMoney } from "@/lib/shared/display-format";
 import { toast } from "sonner";
 
@@ -100,9 +100,10 @@ export function IngredientPickerDialog({
         if (source === "supplier" && supplierId) params.set("supplierId", String(supplierId));
         if (kind === "food" && l1Code) params.set("l1Code", l1Code);
         if (kind === "food" && l2Code) params.set("l2Code", l2Code);
-        const res = await fetch(`/api/ingredients?${params.toString()}`, { signal: controller.signal });
-        if (!res.ok) throw new Error("load failed");
-        const result = await parsePaginated<PurchaseIngredientOption>(res);
+        const result = await apiGetPaginated<PurchaseIngredientOption>(
+          `/api/ingredients?${params.toString()}`,
+          { signal: controller.signal }
+        );
         setItems(result.items);
         setTotalItems(result.totalItems);
         setTotalPages(result.totalPages);

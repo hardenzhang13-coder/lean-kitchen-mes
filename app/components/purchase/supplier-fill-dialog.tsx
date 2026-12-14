@@ -9,7 +9,7 @@ import { EmptyValue } from "@/app/components/ui/empty-value";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { SkeuSearch } from "@/app/components/ui/skeu-search";
 import { SkeuSegmented } from "@/app/components/ui/skeu-segmented";
-import { parsePaginated } from "@/lib/client/api";
+import { apiGetPaginated } from "@/lib/client/api";
 import { formatMoney } from "@/lib/shared/display-format";
 import { toast } from "sonner";
 import type { PurchaseIngredientKind, PurchaseIngredientOption } from "./ingredient-picker-dialog";
@@ -64,9 +64,10 @@ export function SupplierFillDialog({
           kind: kind === "food" ? "raw" : kind,
         });
         if (search.trim()) params.set("q", search.trim());
-        const res = await fetch(`/api/ingredients?${params.toString()}`, { signal: controller.signal });
-        if (!res.ok) throw new Error("load failed");
-        const result = await parsePaginated<PurchaseIngredientOption>(res);
+        const result = await apiGetPaginated<PurchaseIngredientOption>(
+          `/api/ingredients?${params.toString()}`,
+          { signal: controller.signal }
+        );
         setItems(result.items);
         setTotalItems(result.totalItems);
         setTotalPages(result.totalPages);

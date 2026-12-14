@@ -20,7 +20,7 @@ import { useRecordGuard } from "@/app/components/ui/use-record-guard";
 import { SupplierSelect } from "@/app/components/ingredients/supplier-select";
 import { IngredientFormDialog, type CreatedIngredient } from "@/app/components/ingredients/ingredient-form-dialog";
 import type { CategoryL1, IngredientFormMode, Unit } from "@/app/components/ingredients/ingredient-form-fields";
-import { parseResponse } from "@/lib/client/api";
+import { apiGet, apiPost } from "@/lib/client/api";
 import { formatMoney } from "@/lib/shared/display-format";
 import { PurchaseOrderItemsTable } from "./purchase-order-items-table";
 import { IngredientPickerDialog, type PurchaseIngredientKind, type PurchaseIngredientOption } from "./ingredient-picker-dialog";
@@ -53,13 +53,13 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
 
   useEffect(() => {
     Promise.all([
-      fetch("/api/stores?page=1&pageSize=100&activeOnly=1").then((res) => res.json()),
-      fetch("/api/ingredient-categories?page=1&pageSize=100").then((res) => res.json()),
-      fetch("/api/units?page=1&pageSize=100").then((res) => res.json()),
-    ]).then(([storeJson, categoryJson, unitJson]) => {
-      setStores(storeJson.data ?? []);
-      setCategories(categoryJson.data ?? []);
-      setUnits(unitJson.data ?? []);
+      apiGet<StoreOption[]>("/api/stores?page=1&pageSize=100&activeOnly=1"),
+      apiGet<CategoryL1[]>("/api/ingredient-categories?page=1&pageSize=100"),
+      apiGet<Unit[]>("/api/units?page=1&pageSize=100"),
+    ]).then(([storeList, categoryList, unitList]) => {
+      setStores(storeList);
+      setCategories(categoryList);
+      setUnits(unitList);
     }).catch(() => toast.error("加载基础数据失败"));
   }, []);
 
@@ -112,13 +112,8 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
     if (!supplierDraft.name.trim()) { toast.error("请填写供应商名称"); return; }
     setSupplierSubmitting(true);
     try {
-      const result = await parseResponse<{ id: number; name: string }>(await fetch("/api/suppliers", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(supplierDraft),
-      }));
-      if (!result.success) { toast.error(result.error); return; }
-      setField("supplierId", String(result.data.id));
+      const supplier = await apiPost<{ id: number; name: string }>("/api/suppliers", supplierDraft);
+      setField("supplierId", String(supplier.id));
       setSupplierCreateOpen(false);
       setSupplierDraft({ name: "", contact: "", phone: "", remark: "" });
       toast.success("供应商已创建");

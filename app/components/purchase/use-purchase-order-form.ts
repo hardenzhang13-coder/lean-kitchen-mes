@@ -4,7 +4,7 @@ import { useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { useRecordForm } from "@/app/components/ui/use-record-form";
-import { parseResponse } from "@/lib/client/api";
+import { apiPatch, apiPost } from "@/lib/client/api";
 import { buildGramFactors } from "@/lib/shared/unit-conversion";
 import { resolvePurchaseSpec } from "@/lib/shared/spec-parser";
 import { toDateInputValue } from "@/lib/shared/date-format";
@@ -129,15 +129,9 @@ export function usePurchaseOrderForm(order: PurchaseOrder | undefined, units: Un
       ...(order ? { version: order.version } : {}),
     };
     try {
-      const result = await parseResponse<PurchaseOrder>(await fetch(order ? `/api/purchase-orders/${order.id}` : "/api/purchase-orders", {
-        method: order ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      }));
-      if (!result.success) {
-        toast.error(result.error);
-        return false;
-      }
+      await (order
+        ? apiPatch<PurchaseOrder>(`/api/purchase-orders/${order.id}`, payload)
+        : apiPost<PurchaseOrder>("/api/purchase-orders", payload));
       toast.success(order ? "采购单已更新" : "采购单已保存");
       return true;
     } catch {

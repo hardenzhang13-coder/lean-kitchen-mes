@@ -210,6 +210,7 @@ lib/server/            服务端 —— 与数据库交互
 | 表单字段 | `FormField` / `FormSection` | 标签、必填、帮助、错误 |
 | 可清空数字/金额输入 | `BusinessNumberInputWithSuffix` | 0 与空值均显示为空；支持“元”等单位后缀，聚焦时不被父组件回写 0 打断 |
 | 表单状态 | `useRecordForm` | 初始化、dirty、错误、提交中、重置、连续录入 |
+| API 请求 | `lib/client/api` | 统一 401、HTTP/业务错误、JSON、分页与下载；业务组件禁止直接 `fetch()` |
 | 档案复制编排 | `useRecordCopy` | 复制状态与弹窗关系 |
 | 状态语义 | `StatusBadge` / `statusToVariant` | 不手写颜色映射 |
 | 菜品状态 | `DishStatusTag` | 菜品三态的唯一渲染入口，取值来自 `lib/shared/dish-status.ts` |

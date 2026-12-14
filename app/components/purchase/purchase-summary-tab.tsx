@@ -9,7 +9,7 @@ import { SelectField } from "@/app/components/ui/select-field";
 import { DataTable } from "@/app/components/ui/data-table";
 import { EmptyValue } from "@/app/components/ui/empty-value";
 import { PurchaseCategoryTag } from "@/app/components/ui/purchase-category-tag";
-import { parseObject } from "@/lib/client/api";
+import { apiGet } from "@/lib/client/api";
 import { formatMoney } from "@/lib/shared/display-format";
 import { toDateInputValue } from "@/lib/shared/date-format";
 import { toast } from "sonner";
@@ -29,9 +29,8 @@ export function PurchaseSummaryTab({ stores, onFiltersChange }: { stores: Array<
     try {
       const params = new URLSearchParams({ startDate, endDate });
       if (storeId) params.set("storeId", storeId);
-      const res = await fetch(`/api/purchase-orders/summary?${params.toString()}`);
-      const json = await parseObject<PurchaseSummary>(res);
-      setData(json);
+      const result = await apiGet<PurchaseSummary>(`/api/purchase-orders/summary?${params.toString()}`);
+      setData(result);
     } catch {
       toast.error("获取采购汇总失败");
     } finally {

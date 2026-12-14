@@ -13,7 +13,7 @@ import { PurchaseSummaryTab } from "./purchase-summary-tab";
 import { PurchaseOrderDetailSheet } from "./purchase-order-detail-sheet";
 import { PurchaseLedgerDetailDialog } from "./purchase-ledger-detail-dialog";
 import { PurchaseExportDialog } from "./purchase-export-dialog";
-import { parseList, parseResponse } from "@/lib/client/api";
+import { apiGet } from "@/lib/client/api";
 import { toast } from "sonner";
 import type { PurchaseExportFilters, PurchaseLedgerRow, PurchaseOrder } from "./purchase-types";
 
@@ -42,8 +42,8 @@ export function PurchasePageClient() {
 
   useEffect(() => {
     Promise.all([
-      fetch("/api/stores?page=1&pageSize=100&activeOnly=1").then((res) => parseList<{ id: number; name: string }>(res)),
-      fetch("/api/suppliers?page=1&pageSize=100").then((res) => parseList<{ id: number; name: string }>(res)),
+      apiGet<Array<{ id: number; name: string }>>("/api/stores?page=1&pageSize=100&activeOnly=1"),
+      apiGet<Array<{ id: number; name: string }>>("/api/suppliers?page=1&pageSize=100"),
     ]).then(([storeList, supplierList]) => {
       setStores(storeList);
       setSuppliers(supplierList);
@@ -53,13 +53,8 @@ export function PurchasePageClient() {
   const loadOrder = useCallback(async (id: number) => {
     setDetailLoading(true);
     try {
-      const result = await parseResponse<PurchaseOrder>(await fetch(`/api/purchase-orders/${id}`));
-      if (result.success) {
-        setSelectedOrder(result.data);
-      } else {
-        setSelectedOrder(null);
-        toast.error(result.error);
-      }
+      const detail = await apiGet<PurchaseOrder>(`/api/purchase-orders/${id}`);
+      setSelectedOrder(detail);
     } catch {
       setSelectedOrder(null);
       toast.error("获取采购单详情失败");

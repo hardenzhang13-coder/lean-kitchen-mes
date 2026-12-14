@@ -17,7 +17,7 @@ import {
   PURCHASE_EXPORT_TYPE_VALUES,
   type PurchaseExportType,
 } from "@/lib/shared/purchase";
-import { parseObject } from "@/lib/client/api";
+import { apiDownload, apiGet } from "@/lib/client/api";
 import { toast } from "sonner";
 import { toDateInputValue } from "@/lib/shared/date-format";
 import { formatMoney } from "@/lib/shared/display-format";
@@ -107,12 +107,10 @@ export function PurchaseExportDialog({
         const search = new URLSearchParams(params);
         search.set("preview", "1");
         search.set("limit", "6");
-        const res = await fetch(`/api/purchase-orders/export?${search.toString()}`, { signal: controller.signal });
-        const data = await parseObject<PreviewData>(res);
-        if (!data) {
-          toast.error("生成导出预览失败");
-          return;
-        }
+        const data = await apiGet<PreviewData>(
+          `/api/purchase-orders/export?${search.toString()}`,
+          { signal: controller.signal }
+        );
         setPreview(data);
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
@@ -145,13 +143,11 @@ export function PurchaseExportDialog({
   const exportCsv = async () => {
     setExporting(true);
     try {
-      const res = await fetch(`/api/purchase-orders/export?${params.toString()}`);
-      if (!res.ok) { toast.error("导出失败"); return; }
-      const disposition = res.headers.get("Content-Disposition") ?? "";
-      const match = disposition.match(/filename\*=UTF-8''([^;]+)/);
-      const filename = match ? decodeURIComponent(match[1]) : preview?.filename ?? `${TYPE_LABEL[type]}.csv`;
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
+      const downloaded = await apiDownload(`/api/purchase-orders/export?${params.toString()}`);
+      const filename = downloaded.filename === "export.csv"
+        ? preview?.filename ?? `${TYPE_LABEL[type]}.csv`
+        : downloaded.filename;
+      const url = URL.createObjectURL(downloaded.blob);
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = filename;

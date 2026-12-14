@@ -47,6 +47,19 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    files: ["app/components/purchase/**/*.{ts,tsx}"],
+    ignores: ["**/__tests__/**"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        {
+          name: "fetch",
+          message: "采购模块请使用 lib/client/api 的统一请求入口，避免重复处理 401、业务错误和响应解析。",
+        },
+      ],
+    },
+  },
   globalIgnores([
     ".next/**",
     ".claude/**",
