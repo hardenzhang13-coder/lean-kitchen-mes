@@ -15,6 +15,7 @@ import {
   DEFAULT_PAGE_SIZE,
   formatPageSummary,
 } from "@/lib/client/use-pagination";
+import { apiFetch, apiGetPaginated } from "@/lib/client/api";
 import { toast } from "sonner";
 
 /** 行数据的 isActive 约定：启用状态筛选的实体必须带；模板内部安全读取 */
@@ -127,9 +128,8 @@ export function SimpleListPage<T extends object>({
         if (loader) {
           rows = await loader();
         } else if (listUrl) {
-          const res = await fetch(listUrl);
-          const json = await res.json();
-          rows = json.data || [];
+          const result = await apiGetPaginated<T>(listUrl);
+          rows = result.items;
         }
         if (alive) setData(rows);
       } catch {
@@ -200,10 +200,9 @@ export function SimpleListPage<T extends object>({
     [ids[gi], ids[gj]] = [ids[gj], ids[gi]];
     setReordering(true);
     try {
-      const res = await fetch(sortable.endpoint, {
+      const res = await apiFetch(sortable.endpoint, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids }),
+        body: { ids },
       });
       const json = await res.json();
       if (!res.ok) {

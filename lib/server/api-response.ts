@@ -19,6 +19,7 @@ export interface ApiResponse<T = unknown> {
   message?: string;
   code?: string;
   retryAfterSeconds?: number;
+  references?: Record<string, number>;
   pagination?: PaginationMeta;
 }
 
@@ -43,10 +44,11 @@ export function created<T>(data: T): NextResponse {
 export function error(
   message: string,
   status: number = HTTP_STATUS.BAD_REQUEST,
-  code?: string
+  code?: string,
+  references?: Record<string, number>
 ): NextResponse {
   return NextResponse.json(
-    { success: false, error: message, code } satisfies ApiResponse,
+    { success: false, error: message, code, references } satisfies ApiResponse,
     { status }
   );
 }

@@ -11,6 +11,8 @@
 | 维度 | 正本 | 管什么 |
 |---|---|---|
 | 视觉与交互 | [`docs/interaction-visual-baseline-v1.md`](./interaction-visual-baseline-v1.md) | 页面骨架、弹窗尺寸、字号、状态展示、颜色语义 |
+| 设计 Token | [`docs/design-tokens-v1.md`](./design-tokens-v1.md) | 语义 Token 家族、硬编码禁区与推广顺序 |
+| 公共组件 | [`docs/ui-component-contract-v1.md`](./ui-component-contract-v1.md) | 原语、业务封装、业务域分层与唯一入口 |
 | 工程与架构 | **本文档** | 口径字典、模块形态、能力复用、批次路线、验收门禁 |
 | 数据模型 | [`memory-bank/Database.md`](../memory-bank/Database.md) | 表结构、字段含义、关系 |
 | 推进记录 | [`memory-bank/progress.md`](../memory-bank/progress.md) | 每轮迭代的事实与结论 |

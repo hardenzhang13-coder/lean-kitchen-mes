@@ -1,12 +1,12 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/server/prisma";
 import { logOperation } from "@/lib/server/api-auth";
-import { paginated, internalError } from "@/lib/server/api-response";
+import { badRequest, created, internalError, paginated } from "@/lib/server/api-response";
+import { logger } from "@/lib/server/logger";
 import { paginationQuerySchema } from "@/lib/server/schemas/common";
 import { createUnitSchema } from "@/lib/server/schemas/unit";
 import { validateBody, validateQuery } from "@/lib/server/validate";
-import { getErrorMessage } from "@/lib/shared/error-utils";
 
 export async function GET(req: NextRequest) {
   try {
@@ -32,7 +32,8 @@ export async function GET(req: NextRequest) {
 
     const totalPages = Math.ceil(totalItems / pageSize);
     return paginated(rows, { page, pageSize, totalItems, totalPages });
-  } catch {
+  } catch (err) {
+    logger.error({ err }, "获取单位失败");
     return internalError("获取单位失败");
   }
 }
@@ -45,10 +46,7 @@ export async function POST(req: NextRequest) {
 
     const { name, category, gramsPerUnit, isActive } = validation.data;
     if (category === "weight" && (gramsPerUnit == null || gramsPerUnit <= 0)) {
-      return NextResponse.json(
-        { error: "重量类单位必须填写换算克数（1 单位合多少克）" },
-        { status: 400 }
-      );
+      return badRequest("重量类单位必须填写换算克数（1 单位合多少克）");
     }
     const row = await prisma.unit.create({
       data: {
@@ -59,11 +57,12 @@ export async function POST(req: NextRequest) {
       },
     });
     await logOperation(req, { action: "CREATE", entity: "Unit", entityId: row.id, description: `创建: ${row.name}` });
-    return NextResponse.json(row, { status: 201 });
+    return created(row);
   } catch (e: unknown) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      return NextResponse.json({ error: "单位名称已存在" }, { status: 400 });
+      return badRequest("单位名称已存在");
     }
-    return NextResponse.json({ error: getErrorMessage(e) }, { status: 400 });
+    logger.error({ err: e }, "创建单位失败");
+    return internalError("创建单位失败");
   }
 }

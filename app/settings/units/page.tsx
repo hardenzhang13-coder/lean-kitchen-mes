@@ -17,6 +17,7 @@ import {
 } from "@/app/components/ui/record-dialog";
 import { toast } from "sonner";
 import { formatUnitValue } from "@/lib/shared/display-format";
+import { apiFetch } from "@/lib/client/api";
 
 type Unit = {
   id: number;
@@ -105,15 +106,13 @@ export default function UnitsPage() {
           form.category === "weight" && gramsRaw ? Number(gramsRaw) : null,
       };
       const res = selected
-        ? await fetch(`/api/units/${selected.id}`, {
+        ? await apiFetch(`/api/units/${selected.id}`, {
             method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
+            body: payload,
           })
-        : await fetch("/api/units", {
+        : await apiFetch("/api/units", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
+            body: payload,
           });
       const json = await res.json();
       if (!res.ok) {
@@ -132,10 +131,9 @@ export default function UnitsPage() {
 
   const toggleActive = async (row: Unit, refresh: () => void) => {
     try {
-      const res = await fetch(`/api/units/${row.id}`, {
+      const res = await apiFetch(`/api/units/${row.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isActive: !row.isActive }),
+        body: { isActive: !row.isActive },
       });
       const json = await res.json();
       if (!res.ok) {
@@ -156,7 +154,7 @@ export default function UnitsPage() {
   const handleDelete = async (refresh: () => void) => {
     if (!deleteTarget) return;
     try {
-      const res = await fetch(`/api/units/${deleteTarget.id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/units/${deleteTarget.id}`, { method: "DELETE" });
       const json = await res.json();
       if (!res.ok) {
         setDeleteError({ message: json.error || "删除失败", references: json.references });
