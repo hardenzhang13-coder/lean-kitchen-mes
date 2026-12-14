@@ -24,7 +24,7 @@ import type {
 import type { PlanCuttingRow } from "@/lib/shared/prepped-stock";
 import { canAccessApi } from "@/lib/shared/access-control";
 import { useCurrentRole } from "@/lib/client/use-current-role";
-import { parseObject } from "@/lib/client/api";
+import { apiFetch, parseObject } from "@/lib/client/api";
 import { toast } from "sonner";
 
 function toPlanCuttingRows(rows: CuttingOrderRow[]): PlanCuttingRow[] {
@@ -96,7 +96,7 @@ export default function ProductionPlansPage() {
   const activatePlan = async (id: number) => {
     setActionId(id);
     try {
-      const res = await fetch(`/api/production-plans/${id}/activate`, { method: "PUT" });
+      const res = await apiFetch(`/api/production-plans/${id}/activate`, { method: "PUT" });
       if (!res.ok) {
         const data = await res.json();
         toast.error(data.error || "操作失败");
@@ -114,7 +114,7 @@ export default function ProductionPlansPage() {
   const openCompleteDialog = async (planId: number) => {
     setActionId(planId);
     try {
-      const res = await fetch(`/api/production-plans/${planId}`);
+      const res = await apiFetch(`/api/production-plans/${planId}`);
       const data = await parseObject<ProductionPlanPreview>(res);
       if (!data) {
         toast.error("切配计划单不存在");

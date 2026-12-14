@@ -23,7 +23,7 @@ import {
 import {
   Dialog, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
-import { parseObject } from "@/lib/client/api";
+import { apiFetch, parseObject } from "@/lib/client/api";
 import { toast } from "sonner";
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
 import { EmptyState } from "@/app/components/ui/empty-state";
@@ -85,7 +85,7 @@ export default function ProductionPlanDetailPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/production-plans/" + id);
+      const res = await apiFetch("/api/production-plans/" + id);
       const d = await parseObject<PlanDetail>(res);
       if (!d) {
         toast.error("切配计划单不存在");
@@ -109,7 +109,7 @@ export default function ProductionPlanDetailPage() {
   const doAction = async (url: string, successMsg: string): Promise<boolean> => {
     setActionLoading(true);
     try {
-      const res = await fetch(url, { method: "PUT" });
+      const res = await apiFetch(url, { method: "PUT" });
       if (!res.ok) {
         const d = await res.json();
         toast.error(d.error || "操作失败");
@@ -145,7 +145,7 @@ export default function ProductionPlanDetailPage() {
   const handleDelete = async () => {
     setActionLoading(true);
     try {
-      const res = await fetch("/api/production-plans/" + id, { method: "DELETE" });
+      const res = await apiFetch("/api/production-plans/" + id, { method: "DELETE" });
       if (!res.ok) {
         const d = await res.json();
         toast.error(d.error || "删除失败");

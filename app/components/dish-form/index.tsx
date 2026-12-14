@@ -35,6 +35,7 @@ import { toast } from "sonner";
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { DISH_STATUS, isValidDishStatus, type DishStatus } from "@/lib/shared/dish-status";
+import { apiFetch } from "@/lib/client/api";
 
 interface DishFormProps {
   mode: "new" | "edit";
@@ -108,7 +109,7 @@ export function DishForm({ mode, initialDish, refs, onSaved }: DishFormProps) {
       normalizeFn = normalizeNetIngredients;
     }
 
-    const res = await fetch(url);
+    const res = await apiFetch(url);
     if (!res.ok) throw new Error("加载原料失败");
     const json = await res.json();
     const data = Array.isArray(json) ? json : json.data || [];
@@ -128,7 +129,7 @@ export function DishForm({ mode, initialDish, refs, onSaved }: DishFormProps) {
       meatType: form.meatType || undefined,
       price: form.price ? Number(form.price) : null,
     };
-    const res = await fetch(`/api/dishes/${dishId}`, {
+    const res = await apiFetch(`/api/dishes/${dishId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -143,7 +144,7 @@ export function DishForm({ mode, initialDish, refs, onSaved }: DishFormProps) {
     dishId: number,
     action: "publish" | "unpublish" | "deactivate" | "restore"
   ) => {
-    const res = await fetch(`/api/dishes/${dishId}/status`, {
+    const res = await apiFetch(`/api/dishes/${dishId}/status`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action }),
@@ -156,7 +157,7 @@ export function DishForm({ mode, initialDish, refs, onSaved }: DishFormProps) {
 
   const saveBom = async (dishId: number) => {
     const payload = bomToPayload(bom);
-    const res = await fetch(`/api/dishes/${dishId}/bom`, {
+    const res = await apiFetch(`/api/dishes/${dishId}/bom`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
@@ -168,7 +169,7 @@ export function DishForm({ mode, initialDish, refs, onSaved }: DishFormProps) {
   };
 
   const saveProcesses = async (dishId: number) => {
-    const res = await fetch(`/api/dishes/${dishId}/processes`, {
+    const res = await apiFetch(`/api/dishes/${dishId}/processes`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ processes }),
@@ -180,7 +181,7 @@ export function DishForm({ mode, initialDish, refs, onSaved }: DishFormProps) {
   };
 
   const createDish = async (status: DishStatus) => {
-    const res = await fetch("/api/dishes", {
+    const res = await apiFetch("/api/dishes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

@@ -33,6 +33,7 @@ import {
 } from "@/lib/shared/prepped-stock";
 import { formatWeight } from "@/lib/shared/weight-format";
 import { formatMoney } from "@/lib/shared/display-format";
+import { apiFetch } from "@/lib/client/api";
 
 interface StoreItem {
   id: number;
@@ -133,7 +134,7 @@ async function fetchAllPages<T>(baseUrl: string): Promise<T[]> {
 
   do {
     const separator = baseUrl.includes("?") ? "&" : "?";
-    const res = await fetch(`${baseUrl}${separator}page=${page}&pageSize=100`);
+    const res = await apiFetch(`${baseUrl}${separator}page=${page}&pageSize=100`);
     if (!res.ok) {
       const json = await res.json().catch(() => ({}));
       throw new Error(json.error || "请求失败");
@@ -329,7 +330,7 @@ export default function NewOutboundPage({
       setQuoteLoading(true);
       setQuoteError(null);
       try {
-        const res = await fetch(`/api/outbound-orders?${query}`);
+        const res = await apiFetch(`/api/outbound-orders?${query}`);
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "加载出库明细失败");
         if (quoteRequestRef.current !== requestId) return;
@@ -531,7 +532,7 @@ export default function NewOutboundPage({
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/outbound-orders", {
+      const res = await apiFetch("/api/outbound-orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

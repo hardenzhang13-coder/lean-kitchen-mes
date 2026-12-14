@@ -19,6 +19,7 @@ import {
 } from "@/app/components/ingredients/seasoning-product-form-dialog";
 import { toast } from "sonner";
 import type { IngredientTypeL2Like } from "@/lib/shared/ingredient-type";
+import { apiFetch } from "@/lib/client/api";
 
 export type SeasoningProductListRow = {
   id: number;
@@ -103,7 +104,7 @@ export function SeasoningProductListSheet({
     if (!open) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/seasoning-products?${queryString()}`);
+      const res = await apiFetch(`/api/seasoning-products?${queryString()}`);
       const json: unknown = await res.json();
       if (!res.ok) {
         setRows([]);
@@ -144,7 +145,7 @@ export function SeasoningProductListSheet({
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      const res = await fetch(`/api/seasoning-products/${deleteTarget.id}`, {
+      const res = await apiFetch(`/api/seasoning-products/${deleteTarget.id}`, {
         method: "DELETE",
       });
       const json: unknown = await res.json();

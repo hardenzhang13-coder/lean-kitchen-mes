@@ -5,6 +5,7 @@ import { FormField } from "@/app/components/ui/form-field";
 import { SelectField } from "@/app/components/ui/select-field";
 import { SelectTileMode } from "@/app/components/ui/select-tile-mode";
 import { ReadOnlyValue } from "@/app/components/ui/form-controls";
+import { apiFetch } from "@/lib/client/api";
 
 type NetPackagingOption = {
   id: number;
@@ -48,7 +49,7 @@ export function NetPackagingSelect({
       setLoading(true);
       setLoadError(false);
       try {
-        const res = await fetch(
+        const res = await apiFetch(
           "/api/net-packagings?page=1&pageSize=100&includeInactive=1"
         );
         const json = await res.json();

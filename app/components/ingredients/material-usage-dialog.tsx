@@ -6,6 +6,7 @@ import { AppDialogContent } from "@/app/components/ui/app-dialog";
 import { FormDialog } from "@/app/components/ui/form-dialog";
 import { DataTable } from "@/app/components/ui/data-table";
 import { PortionTag } from "@/app/components/ui/portion-tag";
+import { apiFetch } from "@/lib/client/api";
 
 type RelatedDish = {
   id: number;
@@ -53,7 +54,7 @@ export function MaterialUsageDialog({
       setLoading(true);
       try {
         const sep = fetchUrl.includes("?") ? "&" : "?";
-        const res = await fetch(
+        const res = await apiFetch(
           `${fetchUrl}${sep}page=${page}&pageSize=${PAGE_SIZE}`,
           { signal: controller.signal }
         );

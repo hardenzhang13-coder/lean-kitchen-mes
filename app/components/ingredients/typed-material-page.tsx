@@ -17,6 +17,7 @@ import {
   INGREDIENT_KIND_LABELS,
   type IngredientTypeDomain,
 } from "@/lib/shared/ingredient-type";
+import { apiFetch } from "@/lib/client/api";
 
 type MaterialTab = "ingredients" | "products" | "sauces";
 
@@ -100,7 +101,7 @@ function TypedMaterialContent({
     let alive = true;
     const load = async () => {
       try {
-        const res = await fetch("/api/units?page=1&pageSize=100");
+        const res = await apiFetch("/api/units?page=1&pageSize=100");
         const json: unknown = await res.json();
         if (!res.ok || !alive) return;
         const rows =

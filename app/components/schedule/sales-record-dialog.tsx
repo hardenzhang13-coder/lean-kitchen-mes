@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { parseCSV, downloadCSV } from "@/lib/client/csv";
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
 import { EmptyValue } from "@/app/components/ui/empty-value";
+import { apiFetch } from "@/lib/client/api";
 
 /** 排程明细行（含回录字段，与 /api/schedules/[id] items 一致） */
 export interface SalesRecordItem {
@@ -302,7 +303,7 @@ export function SalesRecordDialog({
   ) => {
     setSaving(true);
     try {
-      const res = await fetch(`/api/schedules/${scheduleId}/sold-records`, {
+      const res = await apiFetch(`/api/schedules/${scheduleId}/sold-records`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items: rows, source }),

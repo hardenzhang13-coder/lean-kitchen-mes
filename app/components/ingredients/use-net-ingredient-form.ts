@@ -9,6 +9,7 @@ import type {
 } from "@/app/components/ingredients/net-ingredient-form-fields";
 import { useRecordForm } from "@/app/components/ui/use-record-form";
 import { calcNetUnitPrice } from "@/lib/shared/spec-parser";
+import { apiFetch } from "@/lib/client/api";
 
 export type NetIngredientFormInitialData = {
   id?: number;
@@ -202,7 +203,7 @@ export function useNetIngredientForm({
         portion: form.portion || null,
       };
 
-      const response = await fetch(
+      const response = await apiFetch(
         `/api/net-ingredients/${initialData.id}`,
         {
           method: "PUT",

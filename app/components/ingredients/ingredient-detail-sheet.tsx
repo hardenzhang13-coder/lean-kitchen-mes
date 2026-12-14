@@ -40,6 +40,7 @@ import {
   getIngredientTypeDomainOption,
   type IngredientTypeL1Like,
 } from "@/lib/shared/ingredient-type";
+import { apiFetch } from "@/lib/client/api";
 
 export type IngredientDetailKind = "raw" | "seasoning" | "spice" | "net";
 
@@ -267,7 +268,7 @@ export function IngredientDetailSheet({
         const url = isRawKind(kind)
           ? `/api/ingredients/${ingredientId}`
           : `/api/net-ingredients/${ingredientId}`;
-        const response = await fetch(url, { signal: controller.signal });
+        const response = await apiFetch(url, { signal: controller.signal });
         if (!response.ok) throw new Error("加载详情失败");
         const json: unknown = await response.json();
         const data =

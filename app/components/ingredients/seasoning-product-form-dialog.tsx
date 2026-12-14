@@ -22,6 +22,7 @@ import {
   type RecordFormErrors,
 } from "@/app/components/ui/use-record-form";
 import { toast } from "sonner";
+import { apiFetch } from "@/lib/client/api";
 
 export type SeasoningProductFormItem = {
   id?: number;
@@ -134,7 +135,7 @@ export function SeasoningProductFormDialog({
           values.grossMarginRate === "" ? null : Number(values.grossMarginRate),
       };
 
-      const res = await fetch(
+      const res = await apiFetch(
         isEdit
           ? `/api/seasoning-products/${initialData?.id}`
           : "/api/seasoning-products",
@@ -170,7 +171,7 @@ export function SeasoningProductFormDialog({
   const loadExistingCount = useCallback(async () => {
     if (!open || !source.id) return;
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `/api/seasoning-products?sourceIngredientId=${source.id}&page=1&pageSize=1`
       );
       const json: unknown = await res.json();

@@ -29,6 +29,7 @@ import {
 import { useRecordCopy } from "@/lib/client/use-record-copy";
 import { toast } from "sonner";
 import { formatMoney } from "@/lib/shared/display-format";
+import { apiFetch } from "@/lib/client/api";
 
 type Ingredient = {
   id: number;
@@ -116,7 +117,7 @@ export function RawIngredientListPanel({
       if (search.trim()) params.set("q", search.trim());
       if (l1Filter) params.set("l1Code", l1Filter);
       if (l2Filter) params.set("l2Code", l2Filter);
-      const ingRes = await fetch(`/api/ingredients?${params.toString()}`);
+      const ingRes = await apiFetch(`/api/ingredients?${params.toString()}`);
       const ingData = await ingRes.json();
       setData(ingData.data || []);
       setPagination(ingData.pagination || null);
@@ -192,7 +193,7 @@ export function RawIngredientListPanel({
 
   const handleDelete = async (id: number) => {
     try {
-      const res = await fetch(`/api/ingredients/${id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/ingredients/${id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || "删除失败");

@@ -10,6 +10,7 @@ import { DEFAULT_PAGE_SIZE } from "@/lib/client/use-pagination";
 import { useDebounce } from "@/lib/client/hooks";
 import { formatPortionsCount } from "@/lib/shared/prepped-stock";
 import { formatWeight } from "@/lib/shared/weight-format";
+import { apiFetch } from "@/lib/client/api";
 
 interface StockRow {
   key: string;
@@ -53,7 +54,7 @@ export function StockTab() {
       });
       if (debouncedSearch) params.set("q", debouncedSearch);
       if (l1 !== "全部") params.set("l1", l1);
-      const res = await fetch("/api/prepped-stock?" + params.toString());
+      const res = await apiFetch("/api/prepped-stock?" + params.toString());
       if (!res.ok) {
         const json = await res.json().catch(() => ({}));
         throw new Error(json.error || "加载库存失败");

@@ -37,6 +37,7 @@ import { isBasePortion } from "@/lib/shared/portion-scale";
 import { toast } from "sonner";
 import { formatMoney } from "@/lib/shared/display-format";
 import { DISH_STATUS, type DishStatus } from "@/lib/shared/dish-status";
+import { apiFetch } from "@/lib/client/api";
 
 type StatusFilter = "" | DishStatus;
 type MeatFilter = "" | "荤菜" | "小荤菜" | "素菜";
@@ -126,7 +127,7 @@ export default function DishesPage() {
     setDetailLoading(true);
     if (!preserveCurrent) setFullDish(null);
     try {
-      const res = await fetch(`/api/dishes/${id}`);
+      const res = await apiFetch(`/api/dishes/${id}`);
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         toast.error(data.error || "获取菜品详情失败");
@@ -157,8 +158,8 @@ export default function DishesPage() {
         params.set("pageSize", String(pageSize));
 
         const [dRes, cRes] = await Promise.all([
-          fetch(`/api/dishes?${params.toString()}`, { signal: controller.signal }),
-          fetch("/api/dish-categories?page=1&pageSize=100", { signal: controller.signal }),
+          apiFetch(`/api/dishes?${params.toString()}`, { signal: controller.signal }),
+          apiFetch("/api/dish-categories?page=1&pageSize=100", { signal: controller.signal }),
         ]);
         const dJson = await dRes.json();
         const cJson = await cRes.json();

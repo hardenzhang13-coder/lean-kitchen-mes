@@ -21,6 +21,7 @@ import { useStatusVisibility } from "@/app/components/schedule/use-status-visibi
 import { canAccessApi } from "@/lib/shared/access-control";
 import { useCurrentRole } from "@/lib/client/use-current-role";
 import { toast } from "sonner";
+import { apiFetch } from "@/lib/client/api";
 
 export default function SchedulesPage() {
   const router = useRouter();
@@ -57,7 +58,7 @@ export default function SchedulesPage() {
     let alive = true;
     const fetchStores = async () => {
       try {
-        const res = await fetch("/api/stores?pageSize=100");
+        const res = await apiFetch("/api/stores?pageSize=100");
         const data = await res.json();
         const list = Array.isArray(data) ? data : Array.isArray(data.data) ? data.data : [];
         if (alive) setStores(list);
@@ -74,7 +75,7 @@ export default function SchedulesPage() {
   const activateSchedule = async (id: number) => {
     setActionId(id);
     try {
-      const res = await fetch(`/api/schedules/${id}/activate`, { method: "PUT" });
+      const res = await apiFetch(`/api/schedules/${id}/activate`, { method: "PUT" });
       if (!res.ok) {
         const data = await res.json();
         toast.error(data.error || "操作失败");

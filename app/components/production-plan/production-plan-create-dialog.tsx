@@ -19,7 +19,7 @@ import { LoadingState } from "@/app/components/ui/loading-state";
 import { RecordSheet } from "@/app/components/ui/record-sheet";
 import { dayOffsetInputValue, formatDate, getWeekDay } from "@/lib/shared/date-format";
 import { formatPortionsValue } from "@/lib/shared/prepped-stock";
-import { parseObject } from "@/lib/client/api";
+import { apiFetch, parseObject } from "@/lib/client/api";
 import { cn } from "@/lib/shared/utils";
 import { toast } from "sonner";
 import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
@@ -222,7 +222,7 @@ export function ProductionPlanCreateDialog({
     const load = async () => {
       if (editId) {
         try {
-          const res = await fetch(`/api/production-plans/${editId}`);
+          const res = await apiFetch(`/api/production-plans/${editId}`);
           const detail = await parseObject<PlanDetail>(res);
           if (!detail) {
             toast.error("切配计划单不存在");
@@ -287,7 +287,7 @@ export function ProductionPlanCreateDialog({
         }
       } else if (presetScheduleId) {
         try {
-          const res = await fetch(`/api/schedules/${presetScheduleId}`);
+          const res = await apiFetch(`/api/schedules/${presetScheduleId}`);
           const source = await parseObject<ScheduleDetailSource>(res);
           if (source && alive) {
             const option: ScheduleOption = {
@@ -330,7 +330,7 @@ export function ProductionPlanCreateDialog({
         });
         if (debouncedSearch) params.set("q", debouncedSearch);
         if (editId) params.set("excludePlanId", String(editId));
-        const res = await fetch("/api/schedules?" + params.toString());
+        const res = await apiFetch("/api/schedules?" + params.toString());
         const data = await res.json();
         if (!alive) return;
         const list: ScheduleOption[] = data.data || [];
@@ -358,7 +358,7 @@ export function ProductionPlanCreateDialog({
     let alive = true;
     const load = async () => {
       try {
-        const res = await fetch("/api/ingredient-categories?pageSize=100");
+        const res = await apiFetch("/api/ingredient-categories?pageSize=100");
         const data = await res.json();
         if (!alive) return;
         setCategoriesL2(data?.l2 ?? data?.data?.l2 ?? []);
@@ -396,7 +396,7 @@ export function ProductionPlanCreateDialog({
           pageSize: String(PICKER_PAGE_SIZE),
         });
         if (pickerDebounced) params.set("q", pickerDebounced);
-        const res = await fetch("/api/net-ingredients?" + params.toString());
+        const res = await apiFetch("/api/net-ingredients?" + params.toString());
         const data = await res.json();
         if (!alive) return;
         setPickerOptions(data.data || []);
@@ -448,7 +448,7 @@ export function ProductionPlanCreateDialog({
     setPreviewLoading(true);
     try {
       const ids = [...picked];
-      const res = await fetch("/api/production-plans/preview?scheduleIds=" + ids.join(","));
+      const res = await apiFetch("/api/production-plans/preview?scheduleIds=" + ids.join(","));
       const data = await res.json();
       if (!res.ok) {
         toast.error(data.error || "生成预览失败");
@@ -617,7 +617,7 @@ export function ProductionPlanCreateDialog({
         ...rows.map((row) => ({ sourceId: row.sourceId, portions: parsePortions(row.portionsText) })),
         ...[...removedBaseline.entries()].map(([sourceId, portions]) => ({ sourceId, portions })),
       ];
-      const res = await fetch(
+      const res = await apiFetch(
         editId ? `/api/production-plans/${editId}` : "/api/production-plans",
         {
           method: editId ? "PUT" : "POST",

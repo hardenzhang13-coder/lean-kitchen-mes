@@ -22,6 +22,7 @@ import {
 import { formatWeight } from "@/lib/shared/weight-format";
 import { formatMoney } from "@/lib/shared/display-format";
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
+import { apiFetch } from "@/lib/client/api";
 
 interface OutboundDetail {
   id: number;
@@ -93,7 +94,7 @@ export default function OutboundDetailPage({
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/outbound-orders/" + id);
+      const res = await apiFetch("/api/outbound-orders/" + id);
       const json = await res.json();
       if (!res.ok) {
         toast.error(json.error || "出库单不存在");
@@ -119,7 +120,7 @@ export default function OutboundDetailPage({
     }
     setActionLoading(true);
     try {
-      const res = await fetch("/api/outbound-orders/" + id + "/void", {
+      const res = await apiFetch("/api/outbound-orders/" + id + "/void", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason: voidReason.trim() }),

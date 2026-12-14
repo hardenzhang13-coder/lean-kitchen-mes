@@ -27,7 +27,7 @@ import { dayOffsetInputValue, getWeekDay } from "@/lib/shared/date-format";
 import { formatMoney } from "@/lib/shared/display-format";
 import { getPortionOption, matchesStoreScenario } from "@/lib/shared/portion-scale";
 import { usePortionProfiles } from "@/lib/client/use-portion-profiles";
-import { parseObject } from "@/lib/client/api";
+import { apiFetch, parseObject } from "@/lib/client/api";
 import { toast } from "sonner";
 
 interface DishOption {
@@ -122,7 +122,7 @@ export function ScheduleCreateDialog({
     let alive = true;
     const load = async () => {
       try {
-        const res = await fetch("/api/stores?pageSize=100");
+        const res = await apiFetch("/api/stores?pageSize=100");
         const data = await res.json();
         const list = Array.isArray(data) ? data : Array.isArray(data.data) ? data.data : [];
         if (alive) setStores(list);
@@ -131,7 +131,7 @@ export function ScheduleCreateDialog({
       }
       let dishList: DishOption[] = [];
       try {
-        const res = await fetch("/api/dishes?status=published&pageSize=100");
+        const res = await apiFetch("/api/dishes?status=published&pageSize=100");
         const data = await res.json();
         dishList = data.data || [];
         if (alive) setDishes(dishList);
@@ -141,7 +141,7 @@ export function ScheduleCreateDialog({
       const sourceId = editId ?? copyFromId;
       if (sourceId) {
         try {
-          const res = await fetch(`/api/schedules/${sourceId}`);
+          const res = await apiFetch(`/api/schedules/${sourceId}`);
           const source = await parseObject<SourceSchedule>(res);
           if (source && alive) {
             setStoreId(
@@ -277,7 +277,7 @@ export function ScheduleCreateDialog({
     if (!canSubmit) return;
     setSubmitting(true);
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         editId ? `/api/schedules/${editId}` : "/api/schedules",
         {
           method: editId ? "PUT" : "POST",

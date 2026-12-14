@@ -48,14 +48,27 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["app/components/purchase/**/*.{ts,tsx}"],
+    files: [
+      "app/components/purchase/**/*.{ts,tsx}",
+      "app/components/ingredients/**/*.{ts,tsx}",
+      "app/ingredients/**/*.{ts,tsx}",
+      "app/components/dish-form/**/*.{ts,tsx}",
+      "app/components/dishes/**/*.{ts,tsx}",
+      "app/dishes/**/*.{ts,tsx}",
+      "app/components/schedule/**/*.{ts,tsx}",
+      "app/schedules/**/*.{ts,tsx}",
+      "app/components/production-plan/**/*.{ts,tsx}",
+      "app/production-plans/**/*.{ts,tsx}",
+      "app/components/inventory/**/*.{ts,tsx}",
+      "app/inventory/**/*.{ts,tsx}",
+    ],
     ignores: ["**/__tests__/**"],
     rules: {
       "no-restricted-globals": [
         "error",
         {
           name: "fetch",
-          message: "采购模块请使用 lib/client/api 的统一请求入口，避免重复处理 401、业务错误和响应解析。",
+          message: "业务模块请使用 lib/client/api 的统一请求入口，避免重复处理 401、业务错误和响应解析。",
         },
       ],
     },

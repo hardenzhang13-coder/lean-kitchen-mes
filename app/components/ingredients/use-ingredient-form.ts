@@ -13,6 +13,7 @@ import {
 } from "@/app/components/ui/use-record-form";
 import { calcPricePerJin, getDefaultSpec } from "@/lib/shared/spec-parser";
 import { buildJinFactors } from "@/lib/shared/unit-conversion";
+import { apiFetch } from "@/lib/client/api";
 
 export type IngredientFormInitialData = {
   id?: number;
@@ -251,7 +252,7 @@ export function useIngredientForm({
   ): Promise<boolean> => {
     let nameExists = false;
     try {
-      const duplicateResponse = await fetch(
+      const duplicateResponse = await apiFetch(
         `/api/ingredients/check-name?name=${encodeURIComponent(form.name.trim())}` +
           (initialData?.id ? `&excludeId=${initialData.id}` : "")
       );
@@ -305,7 +306,7 @@ export function useIngredientForm({
           : null,
       };
 
-      const response = await fetch(
+      const response = await apiFetch(
         initialData?.id
           ? `/api/ingredients/${initialData.id}`
           : "/api/ingredients",

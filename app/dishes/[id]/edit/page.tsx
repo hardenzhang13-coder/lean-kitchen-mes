@@ -6,6 +6,7 @@ import { DishForm } from "@/app/components/dish-form";
 import { DishDetail, DishFormRefs } from "@/app/components/dish-form/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
+import { apiFetch } from "@/lib/client/api";
 
 export default function EditDishPage() {
   const params = useParams();
@@ -27,9 +28,9 @@ export default function EditDishPage() {
     const fetchAll = async () => {
       try {
         const [dishRes, cRes, catRes] = await Promise.all([
-          fetch(`/api/dishes/${dishId}`, { signal: controller.signal }),
-          fetch("/api/dish-categories?page=1&pageSize=100", { signal: controller.signal }),
-          fetch("/api/ingredient-categories?page=1&pageSize=100", { signal: controller.signal }),
+          apiFetch(`/api/dishes/${dishId}`, { signal: controller.signal }),
+          apiFetch("/api/dish-categories?page=1&pageSize=100", { signal: controller.signal }),
+          apiFetch("/api/ingredient-categories?page=1&pageSize=100", { signal: controller.signal }),
         ]);
 
         const checkJson = async (res: Response, label: string) => {

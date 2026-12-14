@@ -46,26 +46,36 @@ interface ApiEnvelope<T> {
   [key: string]: unknown;
 }
 
-async function requestEnvelope<T>(url: string, init: ApiRequestInit = {}): Promise<ApiEnvelope<T>> {
+/** 统一网络入口：处理 JSON/FormData、请求头与 401，响应解析仍由调用方按契约处理。 */
+export async function apiFetch(url: string, init: ApiRequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
+  const isSerializedBody = typeof init.body === "string";
   if (init.body !== undefined && !isFormData && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-
-  const res = await fetch(url, {
-    ...init,
-    headers,
-    body: init.body === undefined
-      ? undefined
-      : isFormData
-        ? init.body as FormData
-        : JSON.stringify(init.body),
-  });
-
+  const body = init.body === undefined
+    ? undefined
+    : isFormData || isSerializedBody
+      ? init.body as FormData | string
+      : JSON.stringify(init.body) as BodyInit | undefined;
+  const { body: _body, ...requestOptions } = init;
+  const requestInit: RequestInit = { ...requestOptions };
+  if (body !== undefined) {
+    requestInit.headers = headers;
+    requestInit.body = body;
+  }
+  const res = Object.keys(requestInit).length === 0
+    ? await fetch(url)
+    : await fetch(url, requestInit);
   if (redirectToLoginOnUnauthorized(res)) {
     throw new ApiError("登录已过期，请重新登录", 401, "UNAUTHORIZED");
   }
+  return res;
+}
+
+async function requestEnvelope<T>(url: string, init: ApiRequestInit = {}): Promise<ApiEnvelope<T>> {
+  const res = await apiFetch(url, init);
   if (res.status === 204) return { success: true };
 
   let json: ApiEnvelope<T> | null = null;
@@ -135,10 +145,7 @@ export interface ApiDownloadResult {
 }
 
 export async function apiDownload(url: string, options: RequestInit = {}): Promise<ApiDownloadResult> {
-  const res = await fetch(url, options);
-  if (redirectToLoginOnUnauthorized(res)) {
-    throw new ApiError("登录已过期，请重新登录", 401, "UNAUTHORIZED");
-  }
+  const res = await apiFetch(url, options);
   if (res.ok === false) {
     let message = `导出失败（HTTP ${res.status}）`;
     try {
