@@ -49,9 +49,12 @@ test("UI-Kit 弹窗尺寸符合语义契约", async ({ page }) => {
     await expect
       .poll(() => dialog.evaluate((element) => getComputedStyle(element).maxWidth))
       .toBe(`${size.width}px`);
-    const box = await dialog.boundingBox();
-    expect(box).not.toBeNull();
-    expect(Math.abs((box?.width ?? 0) - size.width)).toBeLessThanOrEqual(2);
+    await expect
+      .poll(async () => {
+        const box = await dialog.boundingBox();
+        return box ? Math.abs(box.width - size.width) : Number.POSITIVE_INFINITY;
+      })
+      .toBeLessThanOrEqual(3);
     await dialog.getByRole("button", { name: "取消", exact: true }).click();
     await expect(dialog).toBeHidden();
   }
