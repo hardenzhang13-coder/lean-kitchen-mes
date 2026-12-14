@@ -189,6 +189,62 @@ jobs:
           fi
           echo "Prisma 零差异校验通过。"
 
+  browser:
+    name: browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci
+          MYSQL_DATABASE: ci_e2e
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci --silent"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: mysql://root:ci@127.0.0.1:3306/ci_e2e
+      E2E_DATABASE_URL: mysql://root:ci@127.0.0.1:3306/ci_e2e
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 生成 Prisma Client
+        run: npx prisma generate
+
+      - name: 安装 Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: 生产构建
+        run: npm run build
+
+      - name: 初始化独立测试数据库
+        run: npm run test:e2e:setup
+
+      - name: 执行浏览器测试
+        run: npx playwright test
+
+      - name: 上传失败诊断材料
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: test-results/
+          retention-days: 7
+
   build:
     name: build
     if: ${{ github.event_name == 'workflow_call' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
