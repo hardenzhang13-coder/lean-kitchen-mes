@@ -11,6 +11,7 @@ import { PageShell } from "@/app/components/ui/page-shell";
 import { PageHeader } from "@/app/components/ui/page-header";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { useRouter } from "next/navigation";
+import { PURCHASE_ORDER_STATUS } from "@/lib/shared/purchase";
 
 export function PurchaseOrderEditClient() {
   const params = useParams<{ id: string }>();
@@ -27,7 +28,7 @@ export function PurchaseOrderEditClient() {
 
   if (loading) return <PageShell variant="panel"><LoadingState type="page" /></PageShell>;
   if (!order) return <PageShell variant="panel"><div className="p-6 text-sm text-muted-foreground">采购单不存在</div></PageShell>;
-  if (order.status !== "正常") {
+  if (order.status !== PURCHASE_ORDER_STATUS.NORMAL) {
     return (
       <PageShell
         variant="panel"

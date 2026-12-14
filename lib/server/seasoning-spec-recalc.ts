@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 import { buildPurchasePlans } from "@/lib/server/schedule-utils";
 import {
   buildProductionPlanData,
@@ -40,7 +41,7 @@ export async function recalcIncompleteDocumentsForSeasoningProduct(
 
   const schedules = await tx.schedule.findMany({
     where: {
-      status: { in: ["待生效", "进行中"] },
+      status: { in: [SCHEDULE_STATUS.PENDING, SCHEDULE_STATUS.ACTIVE] },
       items: { some: { dishId: { in: dishIds } } },
     },
     select: {
@@ -73,7 +74,7 @@ export async function recalcIncompleteDocumentsForSeasoningProduct(
   const plans = await tx.productionPlan.findMany({
     where: {
       deletedAt: null,
-      status: { in: ["待生效", "进行中"] },
+      status: { in: [SCHEDULE_STATUS.PENDING, SCHEDULE_STATUS.ACTIVE] },
       schedules: { some: { scheduleId: { in: recalculatedSchedules } } },
     },
     select: {

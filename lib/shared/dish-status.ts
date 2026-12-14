@@ -9,7 +9,17 @@
  * 落库值使用短值（draft / published / inactive），中文标签只用于展示。
  */
 
-export const DISH_STATUS_VALUES = ["draft", "published", "inactive"] as const;
+export const DISH_STATUS = {
+  DRAFT: "draft",
+  PUBLISHED: "published",
+  INACTIVE: "inactive",
+} as const;
+
+export const DISH_STATUS_VALUES = [
+  DISH_STATUS.DRAFT,
+  DISH_STATUS.PUBLISHED,
+  DISH_STATUS.INACTIVE,
+] as const;
 
 export type DishStatus = (typeof DISH_STATUS_VALUES)[number];
 
@@ -29,19 +39,19 @@ export type DishStatusOption = {
 
 export const DISH_STATUS_OPTIONS: DishStatusOption[] = [
   {
-    value: "draft",
+    value: DISH_STATUS.DRAFT,
     label: "草稿",
     description: "可编辑、可删除，不可用于新建排程",
     variant: "neutral",
   },
   {
-    value: "published",
+    value: DISH_STATUS.PUBLISHED,
     label: "已发布",
     description: "锁定编辑，可用于新建排程",
     variant: "success",
   },
   {
-    value: "inactive",
+    value: DISH_STATUS.INACTIVE,
     label: "已停用",
     description: "不可用于新建排程，历史排程与生产计划保留",
     variant: "warning",
@@ -95,26 +105,26 @@ export const DISH_STATUS_TRANSITIONS: Record<
   publish: {
     action: "publish",
     label: "发布",
-    from: ["draft"],
-    to: "published",
+    from: [DISH_STATUS.DRAFT],
+    to: DISH_STATUS.PUBLISHED,
   },
   unpublish: {
     action: "unpublish",
     label: "下架",
-    from: ["published", "inactive"],
-    to: "draft",
+    from: [DISH_STATUS.PUBLISHED, DISH_STATUS.INACTIVE],
+    to: DISH_STATUS.DRAFT,
   },
   deactivate: {
     action: "deactivate",
     label: "停用",
-    from: ["published"],
-    to: "inactive",
+    from: [DISH_STATUS.PUBLISHED],
+    to: DISH_STATUS.INACTIVE,
   },
   restore: {
     action: "restore",
     label: "恢复发布",
-    from: ["inactive"],
-    to: "published",
+    from: [DISH_STATUS.INACTIVE],
+    to: DISH_STATUS.PUBLISHED,
   },
 };
 

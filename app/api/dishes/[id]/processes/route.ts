@@ -3,6 +3,7 @@ import { prisma } from "@/lib/server/prisma";
 import { logOperation } from "@/lib/server/api-auth";
 import { dishProcessSchema } from "@/lib/server/schemas/dish-process";
 import { validateBody } from "@/lib/server/validate";
+import { DISH_STATUS } from "@/lib/shared/dish-status";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -17,7 +18,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       where: { id: dishId },
       select: { status: true },
     });
-    if (existing && existing.status !== "draft") {
+    if (existing && existing.status !== DISH_STATUS.DRAFT) {
       return NextResponse.json(
         { error: "已发布或已停用菜品不可修改加工工艺，请先下架为草稿" },
         { status: 400 }

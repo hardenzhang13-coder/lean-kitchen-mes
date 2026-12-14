@@ -32,6 +32,7 @@ import { PageHeader } from "@/app/components/ui/page-header";
 import { PageShell } from "@/app/components/ui/page-shell";
 import { PageTabs } from "@/app/components/ui/page-tabs";
 import { ScheduleStatusTag } from "@/app/components/ui/schedule-status-tag";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { ScheduleCreateDialog } from "@/app/components/schedule/schedule-create-dialog";
 import { formatDate, getWeekDay } from "@/lib/shared/date-format";
@@ -232,7 +233,7 @@ export default function ScheduleDetailPage() {
 
   const plan = data.productionPlan;
   const pendingSoldCount = data.items.filter((item) => item.soldQty == null).length;
-  const showSalesTab = data.status !== "待生效";
+  const showSalesTab = data.status !== SCHEDULE_STATUS.PENDING;
   // 缺封装规格的切配行到「完成生产」时会整单回滚，提前在详情里点出来
   const missingPackageSpec = data.cuttingOrders.filter(
     (row) => !row.packageSpec || row.packageSpec <= 0
@@ -276,7 +277,7 @@ export default function ScheduleDetailPage() {
                 复制
               </SkeuButton>
             )}
-            {canWrite && data.status === "待生效" && (
+            {canWrite && data.status === SCHEDULE_STATUS.PENDING && (
               <>
                 <SkeuButton variant="outline" onClick={() => setEditOpen(true)} disabled={actionLoading}>
                   <Pencil className="h-4 w-4" />
@@ -297,7 +298,7 @@ export default function ScheduleDetailPage() {
                 </SkeuButton>
               </>
             )}
-            {canWrite && data.status === "已完成" && (
+            {canWrite && data.status === SCHEDULE_STATUS.COMPLETED && (
               <SkeuButton
                 variant="ghost"
                 className="text-[#b42318] hover:bg-[#fdecea] hover:text-[#b42318]"
@@ -308,19 +309,19 @@ export default function ScheduleDetailPage() {
                 删除
               </SkeuButton>
             )}
-            {canWrite && data.status === "进行中" && !plan && (
+            {canWrite && data.status === SCHEDULE_STATUS.ACTIVE && !plan && (
               <SkeuButton onClick={() => router.push(`/production-plans?scheduleId=${id}`)}>
                 <Plus className="h-4 w-4" />
                 纳入切配计划单
               </SkeuButton>
             )}
-            {data.status === "进行中" && plan && (
+            {data.status === SCHEDULE_STATUS.ACTIVE && plan && (
               <SkeuButton variant="outline" onClick={() => router.push(`/production-plans/${plan.id}`)}>
                 <FileStack className="h-4 w-4" />
                 查看切配计划
               </SkeuButton>
             )}
-            {canWrite && data.status === "进行中" && (
+            {canWrite && data.status === SCHEDULE_STATUS.ACTIVE && (
               <SkeuButton
                 variant="ghost"
                 className="text-[#b42318] hover:bg-[#fdecea] hover:text-[#b42318]"
@@ -375,7 +376,7 @@ export default function ScheduleDetailPage() {
           </SkeuButton>
         </div>
       ) : (
-        data.status === "进行中" && (
+        data.status === SCHEDULE_STATUS.ACTIVE && (
           <div className="flex flex-wrap items-center gap-3 rounded-[var(--sk-radius-md)] border border-skeu-border bg-[linear-gradient(180deg,#fff,#fdfcfb)] px-4 py-3 text-sm shadow-sk-raised">
             <FileStack className="h-4 w-4 text-muted-foreground" />
             <span className="flex-1 text-muted-foreground">
@@ -506,7 +507,7 @@ export default function ScheduleDetailPage() {
             <DialogTitle className="text-lg">确认删除</DialogTitle>
           </DialogHeader>
           <p className="text-base text-muted-foreground">
-            {data.status === "已完成"
+            {data.status === SCHEDULE_STATUS.COMPLETED
               ? "确定要删除这条已完成的排程吗？排程及切配工单、采购计划、销售回录将一并删除；出库单与库存流水保留历史快照不受影响。此操作不可撤销。"
               : "确定要删除这条排程吗？切配工单与采购计划将一并删除，此操作不可撤销。"}
           </p>

@@ -6,7 +6,17 @@
  * `app/components/ui/schedule-status-tag.tsx`。
  */
 
-export const SCHEDULE_STATUS_VALUES = ["待生效", "进行中", "已完成"] as const;
+export const SCHEDULE_STATUS = {
+  PENDING: "待生效",
+  ACTIVE: "进行中",
+  COMPLETED: "已完成",
+} as const;
+
+export const SCHEDULE_STATUS_VALUES = [
+  SCHEDULE_STATUS.PENDING,
+  SCHEDULE_STATUS.ACTIVE,
+  SCHEDULE_STATUS.COMPLETED,
+] as const;
 
 export type ScheduleStatus = (typeof SCHEDULE_STATUS_VALUES)[number];
 
@@ -21,19 +31,19 @@ export interface ScheduleStatusOption {
 
 export const SCHEDULE_STATUS_OPTIONS: readonly ScheduleStatusOption[] = [
   {
-    value: "待生效",
+    value: SCHEDULE_STATUS.PENDING,
     label: "待生效",
     description: "可修改、可删除、可确认生产",
     variant: "warning",
   },
   {
-    value: "进行中",
+    value: SCHEDULE_STATUS.ACTIVE,
     label: "进行中",
     description: "已确认；纳入切配计划并等待生产入库",
     variant: "info",
   },
   {
-    value: "已完成",
+    value: SCHEDULE_STATUS.COMPLETED,
     label: "已完成",
     description: "排程与生产计划均由完成生产入库驱动；出库不回写状态",
     variant: "success",

@@ -13,6 +13,7 @@ import { ingredientKindLabel, typeDomainForKind } from "@/lib/shared/ingredient-
 import { calcPricePerJin } from "@/lib/shared/spec-parser";
 import { getJinFactors } from "@/lib/server/unit-factors";
 import { nextCode } from "@/lib/shared/code-gen";
+import { PURCHASE_ORDER_STATUS } from "@/lib/shared/purchase";
 
 export async function GET(req: NextRequest) {
   try {
@@ -49,7 +50,7 @@ export async function GET(req: NextRequest) {
               some: {
                 order: {
                   supplierId,
-                  status: { not: "已作废" },
+                  status: { not: PURCHASE_ORDER_STATUS.VOIDED },
                   deletedAt: null,
                 },
               },

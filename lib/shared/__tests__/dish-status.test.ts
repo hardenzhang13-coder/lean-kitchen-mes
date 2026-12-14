@@ -1,5 +1,6 @@
 import {
   DISH_STATUS_ACTIONS,
+  DISH_STATUS,
   DISH_STATUS_OPTIONS,
   DISH_STATUS_TRANSITIONS,
   DISH_STATUS_VALUES,
@@ -11,6 +12,15 @@ import {
 } from "../dish-status";
 
 describe("菜品状态枚举与迁移", () => {
+  it("命名常量与落库值保持一致", () => {
+    expect(DISH_STATUS).toEqual({ DRAFT: "draft", PUBLISHED: "published", INACTIVE: "inactive" });
+    expect(DISH_STATUS_VALUES).toEqual([
+      DISH_STATUS.DRAFT,
+      DISH_STATUS.PUBLISHED,
+      DISH_STATUS.INACTIVE,
+    ]);
+  });
+
   it("枚举取值与选项一一对应", () => {
     expect(DISH_STATUS_VALUES).toEqual(["draft", "published", "inactive"]);
     expect(DISH_STATUS_OPTIONS).toHaveLength(DISH_STATUS_VALUES.length);

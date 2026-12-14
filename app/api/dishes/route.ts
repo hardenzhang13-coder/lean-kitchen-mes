@@ -9,6 +9,7 @@ import { validatePortionForCreate } from "@/lib/server/portion-profile-utils";
 import { validateBody, validateQuery } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
 import { nextCode } from "@/lib/shared/code-gen";
+import { DISH_STATUS } from "@/lib/shared/dish-status";
 import { getCurrentDishCostMap } from "@/lib/server/dish-costing";
 
 export async function GET(req: NextRequest) {
@@ -155,7 +156,7 @@ export async function POST(req: NextRequest) {
                 season,
                 meatType: meatType ?? null,
                 price: price ?? null,
-                status: "draft",
+                status: DISH_STATUS.DRAFT,
                 operator,
               },
             });

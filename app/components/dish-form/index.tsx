@@ -34,6 +34,7 @@ import {
 import { toast } from "sonner";
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
+import { DISH_STATUS, isValidDishStatus, type DishStatus } from "@/lib/shared/dish-status";
 
 interface DishFormProps {
   mode: "new" | "edit";
@@ -44,11 +45,15 @@ interface DishFormProps {
 
 export function DishForm({ mode, initialDish, refs, onSaved }: DishFormProps) {
   const router = useRouter();
-  const [localStatus, setLocalStatus] = useState(initialDish?.status || "draft");
+  const [localStatus, setLocalStatus] = useState<DishStatus>(() =>
+    initialDish?.status && isValidDishStatus(initialDish.status)
+      ? initialDish.status
+      : DISH_STATUS.DRAFT
+  );
   const [lastDishId, setLastDishId] = useState<number | null>(initialDish?.id ?? null);
   const [confirmPublishOpen, setConfirmPublishOpen] = useState(false);
   const [confirmUnpublishOpen, setConfirmUnpublishOpen] = useState(false);
-  const isReadOnly = localStatus !== "draft";
+  const isReadOnly = localStatus !== DISH_STATUS.DRAFT;
 
   const [form, setForm] = useState<DishFormData>(() =>
     initialDish ? dishToFormData(initialDish) : defaultFormData()
@@ -174,7 +179,7 @@ export function DishForm({ mode, initialDish, refs, onSaved }: DishFormProps) {
     }
   };
 
-  const createDish = async (status: "draft" | "published") => {
+  const createDish = async (status: DishStatus) => {
     const res = await fetch("/api/dishes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -200,19 +205,19 @@ export function DishForm({ mode, initialDish, refs, onSaved }: DishFormProps) {
     if (!dishId) throw new Error("创建菜品后未返回 ID");
     await saveBom(dishId);
     await saveProcesses(dishId);
-    if (status === "published") {
+    if (status === DISH_STATUS.PUBLISHED) {
       await changeStatus(dishId, "publish");
     }
     return dishId;
   };
 
-  const updateDish = async (status: "draft" | "published") => {
+  const updateDish = async (status: DishStatus) => {
     if (!initialDish) throw new Error("编辑模式缺少菜品 ID");
     const dishId = initialDish.id;
     await saveBom(dishId);
     await saveProcesses(dishId);
     await saveBasicInfo(dishId);
-    if (status === "published") {
+    if (status === DISH_STATUS.PUBLISHED) {
       await changeStatus(dishId, "publish");
     }
     return dishId;
@@ -226,7 +231,7 @@ export function DishForm({ mode, initialDish, refs, onSaved }: DishFormProps) {
     }
     setSubmitting(true);
     try {
-      const dishId = mode === "new" ? await createDish("draft") : await updateDish("draft");
+      const dishId = mode === "new" ? await createDish(DISH_STATUS.DRAFT) : await updateDish(DISH_STATUS.DRAFT);
       setLastDishId(dishId);
       toast.success("保存草稿成功");
       onSaved?.();
@@ -248,7 +253,7 @@ export function DishForm({ mode, initialDish, refs, onSaved }: DishFormProps) {
     }
     setSubmitting(true);
     try {
-      const dishId = mode === "new" ? await createDish("published") : await updateDish("published");
+      const dishId = mode === "new" ? await createDish(DISH_STATUS.PUBLISHED) : await updateDish(DISH_STATUS.PUBLISHED);
       setLastDishId(dishId);
       toast.success("发布成功");
       onSaved?.();
@@ -269,7 +274,7 @@ export function DishForm({ mode, initialDish, refs, onSaved }: DishFormProps) {
       await changeStatus(dishId, "unpublish");
       toast.success("已下架");
       onSaved?.();
-      setLocalStatus("draft");
+      setLocalStatus(DISH_STATUS.DRAFT);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "下架失败");
     } finally {

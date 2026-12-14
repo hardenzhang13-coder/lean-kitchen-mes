@@ -8,7 +8,8 @@ import { created, paginated, badRequest, internalError } from "@/lib/server/api-
 import { createScheduleSchema, scheduleQuerySchema } from "@/lib/server/schemas/schedule";
 import { validateBody, validateQuery } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
-import { getDishStatusOption } from "@/lib/shared/dish-status";
+import { DISH_STATUS, getDishStatusOption } from "@/lib/shared/dish-status";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 import { buildScheduleTitle } from "@/lib/shared/schedule-title";
 
 export async function GET(req: NextRequest) {
@@ -56,7 +57,7 @@ export async function GET(req: NextRequest) {
       // 出库来源：有切配工单、且尚未出库过的排程（2026-12-01 口径）
       // 排程在「切配完成生产入库」时即置「已完成」，此时仍需能按排程出库，故状态含已完成；
       // 是否关联已完成的切配单只决定可用量压不压批次余量，不作为候选条件。
-      where.status = { in: ["进行中", "已完成"] };
+      where.status = { in: [SCHEDULE_STATUS.ACTIVE, SCHEDULE_STATUS.COMPLETED] };
       where.cuttingOrders = { some: {} };
       // 同一张排程限一张有效出库单 → 已出库的不再作为候选。
       // 出库有两条来源，两条都要算：
@@ -181,7 +182,7 @@ export async function POST(req: NextRequest) {
     if (missingIds.length > 0) {
       return badRequest(`菜品不存在：${missingIds.join("、")}`);
     }
-    const unavailable = dishes.filter((dish) => dish.status !== "published");
+    const unavailable = dishes.filter((dish) => dish.status !== DISH_STATUS.PUBLISHED);
     if (unavailable.length > 0) {
       const names = unavailable
         .map((dish) => {
@@ -223,7 +224,7 @@ export async function POST(req: NextRequest) {
               title: generatedTitle,
           scheduleDate: new Date(scheduleDate),
           storeId,
-          status: "待生效",
+          status: SCHEDULE_STATUS.PENDING,
           operator,
         },
       });

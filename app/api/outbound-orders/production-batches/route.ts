@@ -5,6 +5,7 @@ import { validateQuery } from "@/lib/server/validate";
 import { productionBatchQuerySchema } from "@/lib/server/schemas/prepped-stock";
 import { round2 } from "@/lib/shared/prepped-stock";
 import { logger } from "@/lib/server/logger";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 /** 可出库生产批次列表：已完成切配计划单 + 批次余量 > 0 */
 export async function GET(req: NextRequest) {
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest) {
     const where = {
       id: { in: planIds },
       deletedAt: null,
-      status: "已完成",
+      status: SCHEDULE_STATUS.COMPLETED,
     };
     const [rows, totalItems] = await Promise.all([
       prisma.productionPlan.findMany({

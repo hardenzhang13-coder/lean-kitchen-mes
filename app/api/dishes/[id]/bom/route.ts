@@ -8,6 +8,7 @@ import { computeCostPricePerJin, resolveRecipeLines } from "@/lib/server/sauce-u
 import { deriveNetIngredientPrices } from "@/lib/server/net-ingredient-utils";
 import { deriveSeasoningProductPrices } from "@/lib/shared/seasoning-spec";
 import { resolveNetBomAmountG } from "@/lib/shared/bom-amount";
+import { DISH_STATUS } from "@/lib/shared/dish-status";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -23,7 +24,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       where: { id: dishId },
       select: { status: true },
     });
-    if (existing && existing.status !== "draft") {
+    if (existing && existing.status !== DISH_STATUS.DRAFT) {
       return NextResponse.json(
         { error: "已发布或已停用菜品不可修改 BOM，请先下架为草稿" },
         { status: 400 }

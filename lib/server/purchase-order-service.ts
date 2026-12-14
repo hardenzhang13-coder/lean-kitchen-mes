@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import type { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
-import type { PurchaseRevisionAction } from "@/lib/shared/purchase";
+import { PURCHASE_ORDER_STATUS, type PurchaseRevisionAction } from "@/lib/shared/purchase";
 import type {
   createPurchaseOrderSchema,
   updatePurchaseOrderSchema,
@@ -152,7 +152,7 @@ export async function updatePurchaseOrder(id: number, input: UpdateInput, actor:
       include: { items: true },
     });
     if (!existing) throw new PurchaseOrderValidationError("采购单不存在");
-    if (existing.status !== "正常") throw new PurchaseOrderValidationError("已作废采购单不可编辑");
+    if (existing.status !== PURCHASE_ORDER_STATUS.NORMAL) throw new PurchaseOrderValidationError("已作废采购单不可编辑");
     if (existing.version !== input.version) throw new PurchaseOrderConflictError();
 
     const { store, supplier } = await validateReferences(tx, input.storeId, input.supplierId);
@@ -192,13 +192,13 @@ export async function voidPurchaseOrder(id: number, input: VoidInput, actor: Act
       include: { items: true },
     });
     if (!existing) throw new PurchaseOrderValidationError("采购单不存在");
-    if (existing.status === "已作废") throw new PurchaseOrderValidationError("采购单已作废");
+    if (existing.status === PURCHASE_ORDER_STATUS.VOIDED) throw new PurchaseOrderValidationError("采购单已作废");
     if (existing.version !== input.version) throw new PurchaseOrderConflictError();
 
     await tx.purchaseOrder.update({
       where: { id: existing.id, version: existing.version },
       data: {
-        status: "已作废",
+        status: PURCHASE_ORDER_STATUS.VOIDED,
         voidedReason: input.reason,
         voidedAt: new Date(),
         voidedById: actor.userId,
@@ -222,13 +222,13 @@ export async function restorePurchaseOrder(id: number, input: RestoreInput, acto
       include: { items: true },
     });
     if (!existing) throw new PurchaseOrderValidationError("采购单不存在");
-    if (existing.status !== "已作废") throw new PurchaseOrderValidationError("仅已作废采购单可撤销作废");
+    if (existing.status !== PURCHASE_ORDER_STATUS.VOIDED) throw new PurchaseOrderValidationError("仅已作废采购单可撤销作废");
     if (existing.version !== input.version) throw new PurchaseOrderConflictError();
 
     await tx.purchaseOrder.update({
       where: { id: existing.id, version: existing.version },
       data: {
-        status: "正常",
+        status: PURCHASE_ORDER_STATUS.NORMAL,
         voidedReason: null,
         voidedAt: null,
         voidedById: null,
@@ -252,7 +252,7 @@ export async function deletePurchaseOrder(id: number, input: DeleteInput, actor:
       include: { items: true },
     });
     if (!existing) throw new PurchaseOrderValidationError("采购单不存在");
-    if (existing.status !== "已作废") throw new PurchaseOrderValidationError("请先作废采购单后再删除");
+    if (existing.status !== PURCHASE_ORDER_STATUS.VOIDED) throw new PurchaseOrderValidationError("请先作废采购单后再删除");
     if (existing.version !== input.version) throw new PurchaseOrderConflictError();
 
     await tx.purchaseOrder.update({

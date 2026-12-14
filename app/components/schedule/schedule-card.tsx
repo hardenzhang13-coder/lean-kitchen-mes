@@ -6,6 +6,7 @@ import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { SkeuActionButton } from "@/app/components/ui/skeu-row-action";
 import { IndexCardListDialog } from "@/app/components/schedule/index-card-list-dialog";
 import type { ScheduleListItem } from "@/app/components/production-docs/list-types";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 interface ScheduleCardProps {
   item: ScheduleListItem;
@@ -130,7 +131,7 @@ export function ScheduleCard({
               查看详情
             </SkeuButton>
           )}
-          {canWrite && item.status === "待生效" && (
+          {canWrite && item.status === SCHEDULE_STATUS.PENDING && (
             <>
               <SkeuButton variant="outline" size="sm" onClick={onEdit}>
                 改菜单
@@ -143,17 +144,17 @@ export function ScheduleCard({
               />
             </>
           )}
-          {canWrite && item.status === "进行中" && plan && (
+          {canWrite && item.status === SCHEDULE_STATUS.ACTIVE && plan && (
             <SkeuButton variant="outline" size="sm" onClick={() => onGotoPlan(plan.id)}>
               查看生产
             </SkeuButton>
           )}
-          {canWrite && item.status === "进行中" && !plan && (
+          {canWrite && item.status === SCHEDULE_STATUS.ACTIVE && !plan && (
             <SkeuButton variant="outline" size="sm" disabled>
               等待排产
             </SkeuButton>
           )}
-          {canWrite && item.status === "已完成" && (
+          {canWrite && item.status === SCHEDULE_STATUS.COMPLETED && (
             <SkeuButton variant="outline" size="sm" onClick={onViewDetail}>
               查看详情
             </SkeuButton>

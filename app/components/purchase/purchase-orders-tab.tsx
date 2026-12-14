@@ -18,6 +18,7 @@ import { apiGetPaginated } from "@/lib/client/api";
 import { toast } from "sonner";
 import type { PurchaseExportFilters, PurchaseOrder } from "./purchase-types";
 import { PURCHASE_DATE_RANGE_PRESETS } from "./purchase-date-range";
+import { PURCHASE_ORDER_STATUS } from "@/lib/shared/purchase";
 
 export function PurchaseOrdersTab({
   stores,
@@ -74,7 +75,7 @@ export function PurchaseOrdersTab({
       storeId: storeId ? Number(storeId) : undefined,
       supplierId: supplierId ? Number(supplierId) : undefined,
       q: search.trim() || undefined,
-      status: status === "正常" ? "normal" : status === "已作废" ? "void" : "all",
+      status: status === PURCHASE_ORDER_STATUS.NORMAL ? "normal" : status === PURCHASE_ORDER_STATUS.VOIDED ? "void" : "all",
     });
   }, [dateRange.startDate, dateRange.endDate, storeId, supplierId, status, search, onFiltersChange]);
 
@@ -92,7 +93,7 @@ export function PurchaseOrdersTab({
             <DateRangePicker value={dateRange} onChange={(value) => { setDateRange(value); setPage(1); }} referenceDate={today} presets={PURCHASE_DATE_RANGE_PRESETS} className="w-[300px] shrink-0" />
             <SelectField value={storeId} onChange={(value) => { setStoreId(value); setPage(1); }} options={[{ value: "", label: "全部门店" }, ...stores.map((store) => ({ value: String(store.id), label: store.name }))]} placeholder="全部门店" className="w-[150px]" />
             <SelectField value={supplierId} onChange={(value) => { setSupplierId(value); setPage(1); }} options={[{ value: "", label: "全部供应商" }, ...suppliers.map((supplier) => ({ value: String(supplier.id), label: supplier.name }))]} placeholder="全部供应商" className="w-[160px]" />
-            <SelectField value={status} onChange={(value) => { setStatus(value); setPage(1); }} options={[{ value: "", label: "全部状态" }, { value: "正常", label: "正常" }, { value: "已作废", label: "已作废" }]} placeholder="全部状态" className="w-[130px]" />
+            <SelectField value={status} onChange={(value) => { setStatus(value); setPage(1); }} options={[{ value: "", label: "全部状态" }, { value: PURCHASE_ORDER_STATUS.NORMAL, label: "正常" }, { value: PURCHASE_ORDER_STATUS.VOIDED, label: "已作废" }]} placeholder="全部状态" className="w-[130px]" />
           </ListToolbar>
         </CardHeader>
         <CardContent className="skeu-panel-body flex min-h-0 flex-1 flex-col px-0 pb-0">
@@ -114,7 +115,7 @@ export function PurchaseOrdersTab({
               { header: "录入人", cell: (order) => order.createdBy?.name || order.createdBy?.username || <EmptyValue />, className: "w-[110px]" },
               { header: "状态", cell: (order) => <PurchaseOrderStatusTag status={order.status} />, className: "w-[90px]" },
             ]}
-            rowActions={(order) => order.status === "正常" ? (
+            rowActions={(order) => order.status === PURCHASE_ORDER_STATUS.NORMAL ? (
               <SkeuActionButton
                 label="编辑"
                 tone="soft"

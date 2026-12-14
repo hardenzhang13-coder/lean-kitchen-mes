@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 export class ProductionPlanAssignmentError extends Error {
   constructor(
@@ -35,7 +36,7 @@ export async function lockSchedulesForProductionPlan(
     throw new ProductionPlanAssignmentError("存在无效的排程单");
   }
 
-  if (locked.some((schedule) => schedule.status !== "进行中")) {
+  if (locked.some((schedule) => schedule.status !== SCHEDULE_STATUS.ACTIVE)) {
     throw new ProductionPlanAssignmentError("只能汇总「进行中」状态的排程单");
   }
 
@@ -110,8 +111,8 @@ export async function syncSourceScheduleStatuses(
   if (!planCompleted || scheduleIds.length === 0) return [];
 
   await tx.schedule.updateMany({
-    where: { id: { in: scheduleIds }, status: "进行中" },
-    data: { status: "已完成" },
+    where: { id: { in: scheduleIds }, status: SCHEDULE_STATUS.ACTIVE },
+    data: { status: SCHEDULE_STATUS.COMPLETED },
   });
 
   return scheduleIds;
@@ -142,7 +143,7 @@ export async function lockSelfOrdersForProductionPlan(
     throw new ProductionPlanAssignmentError("存在无效的内部生产单");
   }
 
-  if (locked.some((order) => order.status !== "进行中")) {
+  if (locked.some((order) => order.status !== SCHEDULE_STATUS.ACTIVE)) {
     throw new ProductionPlanAssignmentError("只能汇总「进行中」的内部生产单");
   }
 
@@ -195,8 +196,8 @@ export async function syncSourceSelfOrderStatuses(
   if (!planCompleted || selfOrderIds.length === 0) return [];
 
   await tx.selfProductionOrder.updateMany({
-    where: { id: { in: selfOrderIds }, status: "进行中" },
-    data: { status: "已完成" },
+    where: { id: { in: selfOrderIds }, status: SCHEDULE_STATUS.ACTIVE },
+    data: { status: SCHEDULE_STATUS.COMPLETED },
   });
 
   return selfOrderIds;

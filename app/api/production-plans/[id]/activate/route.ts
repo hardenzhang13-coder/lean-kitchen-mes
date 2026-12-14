@@ -4,6 +4,7 @@ import { prisma } from "@/lib/server/prisma";
 import { logOperation } from "@/lib/server/api-auth";
 import { error, success } from "@/lib/server/api-response";
 import { logger } from "@/lib/server/logger";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -18,10 +19,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         select: { status: true },
       });
       if (!existing) throw new Error("切配计划单不存在");
-      if (existing.status !== "待生效") {
+      if (existing.status !== SCHEDULE_STATUS.PENDING) {
         throw new Error("只有待生效的切配计划单可以确认");
       }
-      await tx.productionPlan.update({ where: { id: planId }, data: { status: "进行中" } });
+        await tx.productionPlan.update({ where: { id: planId }, data: { status: SCHEDULE_STATUS.ACTIVE } });
     });
     await logOperation(req, {
       action: "UPDATE",

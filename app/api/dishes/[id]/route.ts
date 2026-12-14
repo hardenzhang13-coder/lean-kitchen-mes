@@ -10,6 +10,7 @@ import { serializeNetIngredient } from "@/lib/server/net-ingredient-utils";
 import { serializeSeasoningProduct } from "@/lib/server/seasoning-product-utils";
 import { getCurrentDishCostBreakdownMap } from "@/lib/server/dish-costing";
 import { resolveNetBomAmountG } from "@/lib/shared/bom-amount";
+import { DISH_STATUS } from "@/lib/shared/dish-status";
 
 import {
   computeCostPricePerJin,
@@ -242,7 +243,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       select: { status: true, portion: true },
     });
     if (!existing) return notFound("菜品不存在");
-    if (existing.status !== "draft") {
+    if (existing.status !== DISH_STATUS.DRAFT) {
       const rest = { name, intro, categoryId, cuisine, technique, taste, portion, season, meatType, price };
       const hasOtherChanges = Object.values(rest).some((v) => v !== undefined);
       if (hasOtherChanges) {
@@ -293,7 +294,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   try {
     const row = await prisma.dish.findUnique({ where: { id: Number(id) } });
     if (!row) return notFound("菜品不存在");
-    if (row.status === "published") {
+    if (row.status === DISH_STATUS.PUBLISHED) {
       return badRequest("已发布菜品不可删除，请先下架或停用");
     }
     const scheduleRefCount = await prisma.scheduleItem.count({

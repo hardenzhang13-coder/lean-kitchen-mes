@@ -7,6 +7,7 @@ import { resolveUsernameToName } from "@/lib/server/user-resolve";
 import { logger } from "@/lib/server/logger";
 import { updateProductionPlanSchema } from "@/lib/server/schemas/production-plan";
 import { buildProductionPlanTitle } from "@/lib/shared/production-plan-title";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 import { buildPortionsText } from "@/lib/shared/weight-format";
 import { validateBody } from "@/lib/server/validate";
 import {
@@ -148,7 +149,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
           select: { code: true, status: true, planDate: true },
         });
         if (!existing) throw new Error("切配计划单不存在");
-        if (existing.status !== "待生效") {
+        if (existing.status !== SCHEDULE_STATUS.PENDING) {
           throw new ProductionPlanAssignmentError("只有待生效的切配计划单可以修改", 409);
         }
 
@@ -216,7 +217,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
         select: { status: true, title: true },
       });
       if (!row) throw new Error("切配计划单不存在");
-      if (row.status !== "待生效" && row.status !== "已完成") {
+      if (row.status !== SCHEDULE_STATUS.PENDING && row.status !== SCHEDULE_STATUS.COMPLETED) {
         throw new Error("只有待生效或已完成的切配计划单可以删除");
       }
       await tx.productionPlan.update({ where: { id: planId }, data: { deletedAt: new Date() } });

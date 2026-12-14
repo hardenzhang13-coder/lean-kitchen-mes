@@ -9,6 +9,7 @@ import { applyStockChanges } from "@/lib/server/prepped-stock";
 import { round2, rowConfirmStatus, type PlanCuttingRow } from "@/lib/shared/prepped-stock";
 import { logger } from "@/lib/server/logger";
 import { syncSourceScheduleStatuses, syncSourceSelfOrderStatuses } from "@/lib/server/production-plan-assignment";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 /**
  * 完成生产（生产计划单）：逐行确认切配（完成/未完成/暂不确认）→ 净菜自动入库（份+g 双单位）
@@ -47,7 +48,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         },
       });
       if (!plan) throw new Error("切配计划单不存在");
-      if (plan.status !== "进行中") throw new Error("只有进行中的切配计划单可以完成生产");
+      if (plan.status !== SCHEDULE_STATUS.ACTIVE) throw new Error("只有进行中的切配计划单可以完成生产");
 
       const rows = (Array.isArray(plan.cuttingJson) ? plan.cuttingJson : []) as unknown as PlanCuttingRow[];
       // 历史计划行可能带 minor（小料已并入净料）：归一为 net，保证入库、批次与回写切配工单同口径
@@ -167,17 +168,17 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
       // 5) 计划单终态：无 pending 行 → 已完成
       const stillPending = rows.some((r) => rowConfirmStatus(r) === "pending");
-      const newStatus = stillPending ? "进行中" : "已完成";
+      const newStatus = stillPending ? SCHEDULE_STATUS.ACTIVE : SCHEDULE_STATUS.COMPLETED;
       await tx.productionPlan.update({ where: { id: planId }, data: { status: newStatus } });
       const completedScheduleIds = await syncSourceScheduleStatuses(
         tx,
         scheduleIds,
-        newStatus === "已完成"
+        newStatus === SCHEDULE_STATUS.COMPLETED
       );
       const completedSelfOrders = await syncSourceSelfOrderStatuses(
         tx,
         plan.selfOrders.map((ref) => ref.selfOrderId),
-        newStatus === "已完成"
+        newStatus === SCHEDULE_STATUS.COMPLETED
       );
 
       return {

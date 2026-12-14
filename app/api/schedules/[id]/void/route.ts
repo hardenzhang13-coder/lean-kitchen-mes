@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/server/prisma";
 import { logOperation } from "@/lib/server/api-auth";
 import { success } from "@/lib/server/api-response";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 /** 作废进行中的排程单：回退到待生效，恢复可编辑。有完成记录或已纳入切配计划单时拦截。 */
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -19,7 +20,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         select: { status: true, title: true },
       });
       if (!row) throw new Error("排程不存在");
-      if (row.status !== "进行中") {
+      if (row.status !== SCHEDULE_STATUS.ACTIVE) {
         throw new Error("只有进行中的排程可以作废");
       }
       const doneOrder = await tx.cuttingOrder.findFirst({
@@ -40,7 +41,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
       }
       await tx.schedule.update({
         where: { id: scheduleId },
-        data: { status: "待生效" },
+        data: { status: SCHEDULE_STATUS.PENDING },
       });
       return { title: row.title };
     });

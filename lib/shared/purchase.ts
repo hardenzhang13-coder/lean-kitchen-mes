@@ -48,7 +48,15 @@ export function isValidPurchaseCategory(value: unknown): value is PurchaseCatego
   return typeof value === "string" && (PURCHASE_CATEGORY_VALUES as readonly string[]).includes(value);
 }
 
-export const PURCHASE_ORDER_STATUS_VALUES = ["正常", "已作废"] as const;
+export const PURCHASE_ORDER_STATUS = {
+  NORMAL: "正常",
+  VOIDED: "已作废",
+} as const;
+
+export const PURCHASE_ORDER_STATUS_VALUES = [
+  PURCHASE_ORDER_STATUS.NORMAL,
+  PURCHASE_ORDER_STATUS.VOIDED,
+] as const;
 export type PurchaseOrderStatus = (typeof PURCHASE_ORDER_STATUS_VALUES)[number];
 
 export interface PurchaseOrderStatusOption {
@@ -59,8 +67,8 @@ export interface PurchaseOrderStatusOption {
 }
 
 export const PURCHASE_ORDER_STATUS_OPTIONS: readonly PurchaseOrderStatusOption[] = [
-  { value: "正常", label: "正常", description: "已保存的实际采购记录", variant: "success" },
-  { value: "已作废", label: "已作废", description: "已作废并保留追溯信息", variant: "danger" },
+  { value: PURCHASE_ORDER_STATUS.NORMAL, label: "正常", description: "已保存的实际采购记录", variant: "success" },
+  { value: PURCHASE_ORDER_STATUS.VOIDED, label: "已作废", description: "已作废并保留追溯信息", variant: "danger" },
 ] as const;
 
 export function getPurchaseOrderStatusOption(value?: string | null): PurchaseOrderStatusOption | null {

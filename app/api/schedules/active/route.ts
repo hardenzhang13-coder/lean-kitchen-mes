@@ -1,9 +1,10 @@
 import { prisma } from "@/lib/server/prisma";
 import { success } from "@/lib/server/api-response";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 export async function GET() {
   const rows = await prisma.schedule.findMany({
-    where: { status: "进行中" },
+    where: { status: SCHEDULE_STATUS.ACTIVE },
     orderBy: { scheduleDate: "desc" },
     include: {
       items: {

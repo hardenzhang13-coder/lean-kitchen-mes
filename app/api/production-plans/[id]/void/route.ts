@@ -5,6 +5,7 @@ import { logOperation } from "@/lib/server/api-auth";
 import { error, success } from "@/lib/server/api-response";
 import { logger } from "@/lib/server/logger";
 import { rowConfirmStatus, type PlanCuttingRow } from "@/lib/shared/prepped-stock";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 /** 作废进行中的切配计划单：回退到待生效，恢复可编辑。已有切配完成记录（净菜入库）时拦截。 */
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -20,14 +21,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         select: { status: true, cuttingJson: true },
       });
       if (!existing) throw new Error("切配计划单不存在");
-      if (existing.status !== "进行中") {
+      if (existing.status !== SCHEDULE_STATUS.ACTIVE) {
         throw new Error("只有进行中的切配计划单可以作废");
       }
       const rows = (Array.isArray(existing.cuttingJson) ? existing.cuttingJson : []) as unknown as PlanCuttingRow[];
       if (rows.some((row) => rowConfirmStatus(row) !== "pending")) {
         throw new Error("已有切配完成记录（净菜已入库），不能作废");
       }
-      await tx.productionPlan.update({ where: { id: planId }, data: { status: "待生效" } });
+      await tx.productionPlan.update({ where: { id: planId }, data: { status: SCHEDULE_STATUS.PENDING } });
     });
     await logOperation(req, {
       action: "UPDATE",

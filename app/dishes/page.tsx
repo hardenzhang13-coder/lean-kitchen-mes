@@ -36,15 +36,16 @@ import { usePortionProfiles } from "@/lib/client/use-portion-profiles";
 import { isBasePortion } from "@/lib/shared/portion-scale";
 import { toast } from "sonner";
 import { formatMoney } from "@/lib/shared/display-format";
+import { DISH_STATUS, type DishStatus } from "@/lib/shared/dish-status";
 
-type StatusFilter = "" | "draft" | "published" | "inactive";
+type StatusFilter = "" | DishStatus;
 type MeatFilter = "" | "荤菜" | "小荤菜" | "素菜";
 
 const STATUS_FILTER_OPTIONS = [
   { value: "", label: "全部" },
-  { value: "draft", label: "草稿" },
-  { value: "published", label: "已发布" },
-  { value: "inactive", label: "已停用" },
+  { value: DISH_STATUS.DRAFT, label: "草稿" },
+  { value: DISH_STATUS.PUBLISHED, label: "已发布" },
+  { value: DISH_STATUS.INACTIVE, label: "已停用" },
 ] as const;
 
 /** 荤素筛选：SkeuDotSelect 圆点下拉（与设置模块状态筛选同一标准件），与荤素胶囊同色 */
@@ -390,11 +391,11 @@ export default function DishesPage() {
                   onClick={(e) => {
                     e.stopPropagation();
                     // 编辑全状态可达：非草稿先「下架并编辑」（复制/删除收进详情操作簇）
-                    if (row.status === "draft") router.push(`/dishes/${row.id}/edit`);
+                    if (row.status === DISH_STATUS.DRAFT) router.push(`/dishes/${row.id}/edit`);
                     else setUnpublishEditTarget(row);
                   }}
                 />
-                {isBasePortion(row.portion, profiles) && row.status === "published" && (
+                {isBasePortion(row.portion, profiles) && row.status === DISH_STATUS.PUBLISHED && (
                   <SkeuActionButton
                     label="转化"
                     tone="primary"

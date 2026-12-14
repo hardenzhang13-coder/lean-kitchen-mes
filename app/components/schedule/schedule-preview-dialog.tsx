@@ -28,6 +28,7 @@ import { canAccessApi } from "@/lib/shared/access-control";
 import { useCurrentRole } from "@/lib/client/use-current-role";
 import { parseObject } from "@/lib/client/api";
 import { toast } from "sonner";
+import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 
 interface SchedulePreviewDialogProps {
   /** 传入单据 id 打开预览；null 表示关闭 */
@@ -65,7 +66,7 @@ export function SchedulePreviewDialog({
       }
       toast.success("排程单已作废，回退到待生效");
       setVoidOpen(false);
-      setDetail({ ...detail, status: "待生效" });
+      setDetail({ ...detail, status: SCHEDULE_STATUS.PENDING });
     } catch {
       toast.error("操作出错");
     } finally {
@@ -183,7 +184,7 @@ export function SchedulePreviewDialog({
         <DialogFooter className="border-t px-6 pb-5 pt-4">
           <div className="flex w-full items-center justify-between">
             <div>
-              {detail?.status === "进行中" && canWrite && (
+              {detail?.status === SCHEDULE_STATUS.ACTIVE && canWrite && (
                 <SkeuButton
                   variant="ghost"
                   className="text-[#b42318] hover:bg-[#fdecea] hover:text-[#b42318]"
