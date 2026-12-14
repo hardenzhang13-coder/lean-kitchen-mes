@@ -14,7 +14,7 @@ import { PurchaseOrderStatusTag } from "@/app/components/ui/purchase-order-statu
 import { toDateInputValue } from "@/lib/shared/date-format";
 import { formatMoney } from "@/lib/shared/display-format";
 import { DEFAULT_PAGE_SIZE } from "@/lib/client/use-pagination";
-import { parseObject, parsePaginated } from "@/lib/client/api";
+import { apiGet, apiGetPaginated } from "@/lib/client/api";
 import { toast } from "sonner";
 import type { PurchaseExportFilters, PurchaseLedgerRow, PurchaseSummary } from "./purchase-types";
 import { PURCHASE_DATE_RANGE_PRESETS } from "./purchase-date-range";
@@ -56,13 +56,9 @@ export function PurchaseLedgerTab({
       if (status) params.set("status", status);
       if (search.trim()) params.set("q", search.trim());
 
-      const [ledgerResponse, summaryResponse] = await Promise.all([
-        fetch(`/api/purchase-orders/ledger?${params.toString()}`),
-        fetch(`/api/purchase-orders/summary?${params.toString()}`),
-      ]);
       const [ledger, metrics] = await Promise.all([
-        parsePaginated<PurchaseLedgerRow>(ledgerResponse),
-        parseObject<PurchaseSummary>(summaryResponse),
+        apiGetPaginated<PurchaseLedgerRow>(`/api/purchase-orders/ledger?${params.toString()}`),
+        apiGet<PurchaseSummary>(`/api/purchase-orders/summary?${params.toString()}`),
       ]);
       setRows(ledger.items);
       setTotalItems(ledger.totalItems);

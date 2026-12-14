@@ -13,6 +13,151 @@ export interface ApiResponse<T> {
   code?: string;
 }
 
+export interface PaginationMeta {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export type ApiRequestInit = Omit<RequestInit, "body"> & {
+  body?: unknown;
+};
+
+interface ApiEnvelope<T> {
+  success?: boolean;
+  data?: T | ApiList<T>;
+  error?: string;
+  message?: string;
+  code?: string;
+  pagination?: PaginationMeta;
+  [key: string]: unknown;
+}
+
+async function requestEnvelope<T>(url: string, init: ApiRequestInit = {}): Promise<ApiEnvelope<T>> {
+  const headers = new Headers(init.headers);
+  const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
+  if (init.body !== undefined && !isFormData && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const res = await fetch(url, {
+    ...init,
+    headers,
+    body: init.body === undefined
+      ? undefined
+      : isFormData
+        ? init.body as FormData
+        : JSON.stringify(init.body),
+  });
+
+  if (redirectToLoginOnUnauthorized(res)) {
+    throw new ApiError("登录已过期，请重新登录", 401, "UNAUTHORIZED");
+  }
+  if (res.status === 204) return { success: true };
+
+  let json: ApiEnvelope<T> | null = null;
+  try {
+    json = await res.json() as ApiEnvelope<T>;
+  } catch {
+    if (res.ok === false) throw new ApiError(`请求失败（HTTP ${res.status}）`, res.status);
+    throw new ApiError("响应格式错误", res.status || 200);
+  }
+
+  if (res.ok === false || json?.success === false || json?.error) {
+    throw new ApiError(
+      json?.error || json?.message || `请求失败（HTTP ${res.status}）`,
+      res.status || 500,
+      json?.code
+    );
+  }
+  return json ?? { success: true };
+}
+
+/** 统一请求入口：自动处理 JSON、401、HTTP 错误和业务错误。 */
+export async function apiRequest<T>(url: string, init: ApiRequestInit = {}): Promise<T> {
+  const json = await requestEnvelope<T>(url, init);
+  if (json.success === true) return json.data as T;
+  return (json.data ?? json) as T;
+}
+
+export function apiGet<T>(url: string, options: ApiRequestInit = {}): Promise<T> {
+  return apiRequest<T>(url, { ...options, method: "GET" });
+}
+
+export function apiPost<T>(url: string, body?: unknown, options: ApiRequestInit = {}): Promise<T> {
+  return apiRequest<T>(url, { ...options, method: "POST", body });
+}
+
+export function apiPatch<T>(url: string, body?: unknown, options: ApiRequestInit = {}): Promise<T> {
+  return apiRequest<T>(url, { ...options, method: "PATCH", body });
+}
+
+export function apiDelete<T>(url: string, body?: unknown, options: ApiRequestInit = {}): Promise<T> {
+  return apiRequest<T>(url, { ...options, method: "DELETE", body });
+}
+
+export async function apiGetPaginated<T>(url: string, options: ApiRequestInit = {}): Promise<ApiList<T>> {
+  const json = await requestEnvelope<T[] | ApiList<T>>(url, { ...options, method: "GET" });
+  const data = json.data;
+  const pagination = json.pagination;
+  if (Array.isArray(data)) {
+    return {
+      items: data,
+      page: pagination?.page ?? 1,
+      pageSize: pagination?.pageSize ?? data.length,
+      totalItems: pagination?.totalItems ?? data.length,
+      totalPages: pagination?.totalPages ?? (data.length ? 1 : 0),
+    };
+  }
+  if (data && typeof data === "object" && "items" in data) {
+    return data as ApiList<T>;
+  }
+  return { items: [], page: 1, pageSize: 0, totalItems: 0, totalPages: 0 };
+}
+
+export interface ApiDownloadResult {
+  blob: Blob;
+  filename: string;
+  contentType: string | null;
+}
+
+export async function apiDownload(url: string, options: RequestInit = {}): Promise<ApiDownloadResult> {
+  const res = await fetch(url, options);
+  if (redirectToLoginOnUnauthorized(res)) {
+    throw new ApiError("登录已过期，请重新登录", 401, "UNAUTHORIZED");
+  }
+  if (res.ok === false) {
+    let message = `导出失败（HTTP ${res.status}）`;
+    try {
+      const json = await res.json() as ApiEnvelope<unknown>;
+      message = json.error || json.message || message;
+    } catch {
+      // 非 JSON 错误响应使用 HTTP 状态文案。
+    }
+    throw new ApiError(message, res.status);
+  }
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  return {
+    blob: await res.blob(),
+    filename: match ? decodeURIComponent(match[1]) : "export.csv",
+    contentType: res.headers.get("Content-Type"),
+  };
+}
+
 
 /**
  * 统一 401 处理：session 过期时跳转登录页并给出人性化提示。

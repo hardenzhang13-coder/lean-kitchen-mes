@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { PurchaseOrderForm } from "./purchase-order-form";
-import { parseObject } from "@/lib/client/api";
+import { apiGet } from "@/lib/client/api";
 import { toast } from "sonner";
 import type { PurchaseOrder } from "./purchase-types";
 import { LoadingState } from "@/app/components/ui/loading-state";
@@ -19,12 +19,9 @@ export function PurchaseOrderEditClient() {
   const router = useRouter();
 
   useEffect(() => {
-    fetch(`/api/purchase-orders/${params.id}`)
-      .then((res) => parseObject<PurchaseOrder>(res))
-      .then((data) => {
-        if (!data) { toast.error("采购单不存在"); return; }
-        setOrder(data);
-      })
+    apiGet<PurchaseOrder>(`/api/purchase-orders/${params.id}`)
+      .then((data) => setOrder(data))
+      .catch(() => toast.error("采购单不存在"))
       .finally(() => setLoading(false));
   }, [params.id]);
 

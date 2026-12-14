@@ -18,7 +18,7 @@ import { PurchaseOrderStatusTag } from "@/app/components/ui/purchase-order-statu
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { FormField } from "@/app/components/ui/form-field";
 import { Textarea } from "@/app/components/ui/form-controls";
-import { parsePaginated, parseResponse } from "@/lib/client/api";
+import { apiDelete, apiGetPaginated, apiPost } from "@/lib/client/api";
 import { PURCHASE_REVISION_ACTION_LABELS } from "@/lib/shared/purchase";
 import { formatDateTime, formatMoney } from "@/lib/shared/display-format";
 import { canAccessApi } from "@/lib/shared/access-control";
@@ -77,8 +77,8 @@ export function PurchaseOrderDetailSheet({
     if (!order) return;
     setRevisionLoading(true);
     try {
-      const result = await parsePaginated<PurchaseOrderRevision>(
-        await fetch(`/api/purchase-orders/${order.id}/revisions?page=1&pageSize=100`)
+      const result = await apiGetPaginated<PurchaseOrderRevision>(
+        `/api/purchase-orders/${order.id}/revisions?page=1&pageSize=100`
       );
       setRevisions(result.items);
     } catch {
@@ -117,15 +117,10 @@ export function PurchaseOrderDetailSheet({
         : action === "delete"
           ? `/api/purchase-orders/${order.id}`
           : `/api/purchase-orders/${order.id}/void`;
-      const result = await parseResponse<{ message: string }>(await fetch(endpoint, {
-        method: action === "delete" ? "DELETE" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason: reason.trim(), version: order.version }),
-      }));
-      if (!result.success) {
-        toast.error(result.error);
-        return;
-      }
+      const payload = { reason: reason.trim(), version: order.version };
+      await (action === "delete"
+        ? apiDelete<{ message: string }>(endpoint, payload)
+        : apiPost<{ message: string }>(endpoint, payload));
       toast.success(action === "restore" ? "采购单已恢复" : action === "delete" ? "采购单已删除" : "采购单已作废");
       setAction(null);
       setReason("");

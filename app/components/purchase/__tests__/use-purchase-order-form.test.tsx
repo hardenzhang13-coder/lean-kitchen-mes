@@ -9,7 +9,8 @@ jest.mock("next/navigation", () => ({
 }));
 
 jest.mock("@/lib/client/api", () => ({
-  parseResponse: jest.fn(),
+  apiPost: jest.fn(),
+  apiPatch: jest.fn(),
 }));
 
 const ingredient = (id: number, name: string): PurchaseIngredientOption => ({

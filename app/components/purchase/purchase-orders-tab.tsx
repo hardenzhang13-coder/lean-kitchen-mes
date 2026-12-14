@@ -14,6 +14,7 @@ import { SkeuActionButton } from "@/app/components/ui/skeu-row-action";
 import { toDateInputValue } from "@/lib/shared/date-format";
 import { formatMoney } from "@/lib/shared/display-format";
 import { DEFAULT_PAGE_SIZE } from "@/lib/client/use-pagination";
+import { apiGetPaginated } from "@/lib/client/api";
 import { toast } from "sonner";
 import type { PurchaseExportFilters, PurchaseOrder } from "./purchase-types";
 import { PURCHASE_DATE_RANGE_PRESETS } from "./purchase-date-range";
@@ -52,10 +53,9 @@ export function PurchaseOrdersTab({
       if (supplierId) params.set("supplierId", supplierId);
       if (status) params.set("status", status);
       if (search.trim()) params.set("q", search.trim());
-      const res = await fetch(`/api/purchase-orders?${params.toString()}`);
-      const json = await res.json();
-      setOrders(json.data ?? []);
-      setTotalItems(json.pagination?.totalItems ?? 0);
+      const result = await apiGetPaginated<PurchaseOrder>(`/api/purchase-orders?${params.toString()}`);
+      setOrders(result.items);
+      setTotalItems(result.totalItems);
     } catch {
       toast.error("获取采购单失败");
     } finally {
