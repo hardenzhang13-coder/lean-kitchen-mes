@@ -36,10 +36,10 @@ import { ScheduleStatusTag } from "@/app/components/ui/schedule-status-tag";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import {
   ScheduleCuttingTable, type CuttingOrderRow, type ScheduleDocMeta,
-} from "@/app/components/schedule/schedule-cutting-table";
+} from "@/app/components/production-docs/schedule-cutting-table";
 import {
   SchedulePurchaseTable, type PurchasePlanRow,
-} from "@/app/components/schedule/schedule-purchase-table";
+} from "@/app/components/production-docs/schedule-purchase-table";
 
 interface SourceSchedule {
   id: number;

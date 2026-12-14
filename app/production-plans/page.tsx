@@ -9,7 +9,7 @@ import { ListToolbar } from "@/app/components/ui/list-toolbar";
 import { LoadingState } from "@/app/components/ui/loading-state";
 import { PageHeader } from "@/app/components/ui/page-header";
 import { PageShell } from "@/app/components/ui/page-shell";
-import { ProductionPlanPreviewDialog } from "@/app/components/ui/production-plan-preview-dialog";
+import { ProductionPlanPreviewDialog } from "@/app/components/production-plan/production-plan-preview-dialog";
 import { CompleteProductionDialog } from "@/app/components/production-plan/complete-production-dialog";
 import { ProductionPlanCreateDialog } from "@/app/components/production-plan/production-plan-create-dialog";
 import { ProductionPlanCard } from "@/app/components/schedule/production-plan-card";
@@ -20,7 +20,7 @@ import { useStatusVisibility } from "@/app/components/schedule/use-status-visibi
 import type {
   CuttingOrderRow,
   ProductionPlanPreview,
-} from "@/app/components/schedule/list-types";
+} from "@/app/components/production-docs/list-types";
 import type { PlanCuttingRow } from "@/lib/shared/prepped-stock";
 import { canAccessApi } from "@/lib/shared/access-control";
 import { useCurrentRole } from "@/lib/client/use-current-role";

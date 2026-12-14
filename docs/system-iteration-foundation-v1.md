@@ -189,6 +189,8 @@ lib/server/            服务端 —— 与数据库交互
 
 **跨业务域引用的唯一合法路径**：`app/components/<域A>/` → `app/components/ui/` 或 `lib/shared/`。禁止 `app/components/<域A>/` 直接 import `app/components/<域B>/`。
 
+通用 UI 层同样禁止反向 import 任何业务域组件。跨域共用的业务展示组件放在中立业务目录，当前排程与生产计划共用单据表格位于 `app/components/production-docs/`。
+
 > 原有一处违规：`app/components/dish-form/bom-picker-dialog.tsx` 跨目录引用 `app/components/ingredients/portion-tag.tsx`。已通过把 `PortionTag` 提升到 `app/components/ui/portion-tag.tsx` 修正。
 
 ### 3.2 唯一入口对照表

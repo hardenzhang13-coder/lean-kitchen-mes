@@ -15,14 +15,14 @@ import { EmptyState } from "@/app/components/ui/empty-state";
 import { LoadingState } from "@/app/components/ui/loading-state";
 import { ScheduleStatusTag } from "@/app/components/ui/schedule-status-tag";
 import { PageTabs } from "@/app/components/ui/page-tabs";
-import { ScheduleCuttingTable } from "@/app/components/schedule/schedule-cutting-table";
-import { ScheduleMenuTable } from "@/app/components/schedule/schedule-menu-table";
-import { SchedulePurchaseTable } from "@/app/components/schedule/schedule-purchase-table";
+import { ScheduleCuttingTable } from "@/app/components/production-docs/schedule-cutting-table";
+import { ScheduleMenuTable } from "@/app/components/production-docs/schedule-menu-table";
+import { SchedulePurchaseTable } from "@/app/components/production-docs/schedule-purchase-table";
 import type {
   QuickTab,
   ScheduleDocMeta,
   ScheduleQuickDetail,
-} from "@/app/components/schedule/list-types";
+} from "@/app/components/production-docs/list-types";
 import { formatDate, getWeekDay } from "@/lib/shared/date-format";
 import { canAccessApi } from "@/lib/shared/access-control";
 import { useCurrentRole } from "@/lib/client/use-current-role";
