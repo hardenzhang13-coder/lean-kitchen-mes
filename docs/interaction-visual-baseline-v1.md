@@ -3,6 +3,8 @@
 > 生效日期：2026-11-14  
 > 状态：当前唯一基线。`ui-ux-standardization-spec.md`、`ui-ux-standardization-plan.md`、`ui-ux-standardization-supplement.md`、`ui-audit-report.md`、`component-layer-optimization-spec.md`、`table-form-optimization-spec.md`、`dialog-input-table-style-supplement.md` 均视为历史输入，不再作为执行依据。
 
+可执行契约补充：设计 Token 见 `docs/design-tokens-v1.md`，公共组件分层与唯一入口见 `docs/ui-component-contract-v1.md`。两份文档约束“怎么写代码”，本文继续约束信息架构与交互形态。
+
 ## 0. 视觉升级层
 
 本文档定义**信息架构与组件契约**，是执行依据；表层质感由轻拟物规范定义：

@@ -26,6 +26,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogClose,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -232,6 +233,7 @@ function MaterialKit() {
           <SkeuButton variant="ghost">幽灵</SkeuButton>
           <SkeuButton variant="danger">危险</SkeuButton>
           <SkeuButton variant="warn">警示</SkeuButton>
+          <SkeuButton disabled>禁用</SkeuButton>
         </div>
       </section>
 
@@ -962,7 +964,7 @@ export default function UiKitPage() {
                         </DialogDescription>
                       </DialogHeader>
                       <DialogFooter>
-                        <Button variant="outline">取消</Button>
+                        <DialogClose render={<Button variant="outline">取消</Button>} />
                         <Button>确认</Button>
                       </DialogFooter>
                     </AppDialogContent>

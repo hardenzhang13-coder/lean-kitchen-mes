@@ -48,6 +48,52 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: ["app/settings/units/**/*.{ts,tsx}"],
+    ignores: ["**/__tests__/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@/components/ui/button",
+              message: "单位页请使用 SkeuButton，不直接使用 shadcn Button 原语。",
+            },
+            {
+              name: "@/components/ui/table",
+              message: "单位页请使用 SimpleListPage/DataTable，不直接拼装 Table 原语。",
+            },
+            {
+              name: "@/components/ui/dialog",
+              message: "单位页请使用 RecordDialog/DeleteConfirmDialog/AppDialogContent，不直接拼装 Dialog 原语。",
+            },
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "Literal[value=/#(?:[0-9a-fA-F]{3,8})\\b|rgba?\\(/i]",
+          message: "单位页禁止硬编码颜色，请使用 docs/design-tokens-v1.md 中的语义 Token。",
+        },
+        {
+          selector: "TemplateElement[value=/#(?:[0-9a-fA-F]{3,8})\\b|rgba?\\(/i]",
+          message: "单位页禁止硬编码颜色，请使用 docs/design-tokens-v1.md 中的语义 Token。",
+        },
+        {
+          selector:
+            "JSXOpeningElement[name.name='DialogContent'] > JSXAttribute[name.name='className'] > Literal[value=/max-w-/]",
+          message: "请使用 AppDialogContent 的语义尺寸，不在单位页声明弹窗像素宽度。",
+        },
+        {
+          selector:
+            "JSXAttribute[name.name='className'] > Literal[value=/(?:text-\\[9px\\]|text-\\[10px\\]|text-\\[11px\\])/]",
+          message: "单位页正文与辅助信息不得小于 12px。",
+        },
+      ],
+    },
+  },
+  {
     files: [
       "app/components/purchase/**/*.{ts,tsx}",
       "app/components/ingredients/**/*.{ts,tsx}",
@@ -61,6 +107,7 @@ const eslintConfig = defineConfig([
       "app/production-plans/**/*.{ts,tsx}",
       "app/components/inventory/**/*.{ts,tsx}",
       "app/inventory/**/*.{ts,tsx}",
+      "app/settings/units/**/*.{ts,tsx}",
     ],
     ignores: ["**/__tests__/**"],
     rules: {

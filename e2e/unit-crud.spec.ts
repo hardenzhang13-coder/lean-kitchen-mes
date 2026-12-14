@@ -48,7 +48,11 @@ test("管理员可在浏览器中完成单位新增、搜索、编辑和删除",
     response.url().endsWith("/api/units") && response.request().method() === "POST"
   );
   await createDialog.getByRole("button", { name: "保存", exact: true }).click();
-  expect((await createResponse).status()).toBe(201);
+  const created = await createResponse;
+  expect(created.status()).toBe(201);
+  const createdBody = await created.json();
+  expect(createdBody).toMatchObject({ success: true, data: { name: originalName, category: "weight" } });
+  expect(Number(createdBody.data.gramsPerUnit)).toBe(250);
   await expect(createDialog).toBeHidden();
 
   await page.getByPlaceholder("搜索名称或分类...").fill(originalName);
@@ -73,7 +77,11 @@ test("管理员可在浏览器中完成单位新增、搜索、编辑和删除",
     response.url().match(/\/api\/units\/\d+$/) !== null && response.request().method() === "PUT"
   );
   await editDialog.getByRole("button", { name: "保存", exact: true }).click();
-  expect((await updateResponse).status()).toBe(200);
+  const updated = await updateResponse;
+  expect(updated.status()).toBe(200);
+  const updatedBody = await updated.json();
+  expect(updatedBody).toMatchObject({ success: true, data: { name: updatedName } });
+  expect(Number(updatedBody.data.gramsPerUnit)).toBe(375);
   await expect(editDialog).toBeHidden();
 
   await page.getByPlaceholder("搜索名称或分类...").fill(updatedName);
@@ -96,7 +104,9 @@ test("管理员可在浏览器中完成单位新增、搜索、编辑和删除",
     response.url().match(/\/api\/units\/\d+$/) !== null && response.request().method() === "DELETE"
   );
   await deleteDialog.getByRole("button", { name: "删除", exact: true }).click();
-  expect((await deleteResponse).status()).toBe(200);
+  const deleted = await deleteResponse;
+  expect(deleted.status()).toBe(200);
+  await expect(deleted.json()).resolves.toEqual({ success: true, data: true });
   await expect(deleteDialog).toBeHidden();
   await expect(page.getByRole("cell", { name: updatedName, exact: true })).toHaveCount(0);
   await expect
