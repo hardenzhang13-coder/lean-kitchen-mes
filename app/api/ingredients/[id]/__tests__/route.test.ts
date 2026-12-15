@@ -7,6 +7,7 @@ import { PUT } from "../route";
 jest.mock("@/lib/server/prisma", () => ({
   prisma: {
     ingredient: {
+      findMany: jest.fn(),
       findFirst: jest.fn(),
       findUnique: jest.fn(),
     },
@@ -34,7 +35,7 @@ jest.mock("@/lib/server/api-auth", () => ({
 }));
 
 const mockedPrisma = prisma as unknown as {
-  ingredient: { findFirst: jest.Mock; findUnique: jest.Mock };
+  ingredient: { findMany: jest.Mock; findFirst: jest.Mock; findUnique: jest.Mock };
   ingredientCategoryL2: { findUnique: jest.Mock };
   ingredientCategoryL3: { findUnique: jest.Mock };
   ingredientTypeL1: { findUnique: jest.Mock };
@@ -103,6 +104,7 @@ function params(id = "1") {
 describe("PUT /api/ingredients/[id]", () => {
   beforeEach(() => {
     mockedPrisma.ingredient.findFirst.mockReset();
+    mockedPrisma.ingredient.findMany.mockReset().mockResolvedValue([]);
     mockedPrisma.ingredientCategoryL2.findUnique.mockReset();
     mockedPrisma.ingredientCategoryL3.findUnique.mockReset();
     mockedPrisma.unit.findMany.mockReset().mockResolvedValue([]);
@@ -155,6 +157,16 @@ describe("PUT /api/ingredients/[id]", () => {
     mockedPrisma.ingredientCategoryL2.findUnique.mockResolvedValue(null);
     const res = await PUT(createRequest({ l2Code: "BAD" }), params());
     expect(res.status).toBe(400);
+    expect(mockedPrisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("重名更新保持既有 400 错误码", async () => {
+    mockedPrisma.ingredient.findMany.mockResolvedValue([{ id: 2, name: "带皮五花肉" }]);
+
+    const res = await PUT(createRequest({ name: "带皮五花肉" }), params());
+
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: "食材名称已存在" });
     expect(mockedPrisma.$transaction).not.toHaveBeenCalled();
   });
 

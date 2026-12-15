@@ -47,7 +47,7 @@ export async function createIngredientRecord(
   const data = validation.data;
   if (!options?.skipDuplicateCheck) {
     const dup = await checkDuplicateName(data.name);
-    if (dup.exists) throw new IngredientServiceError("食材名称已存在", 409, "DUPLICATE_NAME", "name");
+    if (dup.exists) throw new IngredientServiceError("食材名称已存在", 400, "DUPLICATE_NAME", "name");
   }
 
   const finalL2Code = data.kind === "food" ? data.l2Code?.trim() || null : null;
@@ -139,7 +139,7 @@ export async function updateIngredientRecord(
   const data = validation.data;
   if (data.name !== undefined) {
     const dup = await checkDuplicateName(data.name, { excludeId: id });
-    if (dup.exists) throw new IngredientServiceError("食材名称已存在", 409, "DUPLICATE_NAME", "name");
+    if (dup.exists) throw new IngredientServiceError("食材名称已存在", 400, "DUPLICATE_NAME", "name");
   }
 
   const existing = await prisma.ingredient.findFirst({ where: { id, deletedAt: null } });

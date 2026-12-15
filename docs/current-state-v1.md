@@ -1,6 +1,6 @@
 # 项目当前状态 v1
 
-> 校准日期：2026-12-14
+> 校准日期：2026-12-15
 > 代码基线：`main`（以 `git log -1` 为准）
 > 本文只记录仓库当前事实，不替代生产部署结论；生产状态以 GitHub Actions `deploy` 成功记录和服务器只读复核为准。
 
@@ -10,16 +10,16 @@
 |---|---|
 | 运行时 | Node 24、Next.js 16.2.7、React 19.2.4 |
 | 数据层 | MySQL 8.4、Prisma 7、`@prisma/adapter-mariadb` |
-| Schema | 46 个 Prisma Model |
-| 迁移 | 59 个 `migration.sql` |
-| API | 78 个 `route.ts` |
-| 页面 | 42 个 `page.tsx` |
+| Schema | 47 个 Prisma Model |
+| 迁移 | 60 个 `migration.sql` |
+| API | 81 个 `route.ts` |
+| 页面 | 41 个 `page.tsx` |
 | 通用 UI | `app/components/ui` 与 `components/ui` 共 85 个非测试组件文件 |
 | 请求层 | 采购、食材、菜品、排程、生产计划与库存统一使用 `lib/client/api`，并由 ESLint 禁止直接 `fetch()` |
 | 状态常量 | 排程、采购单与菜品状态统一使用 `lib/shared` 常量 |
 | 浏览器测试 | Playwright 使用独立数据库和生产构建；以界面、HTTP 和数据库结果断言，截图仅用于失败诊断 |
 | 质量门禁 | `static`、`test`、`prisma`、`browser` 为 `main` 必需检查；`build` 在 `main` 推送和部署复用流程执行 |
-| 最近验证 | TypeScript 0 错误、ESLint 0 error / 0 warning、Jest 114 套件 / 644 用例、Playwright 9 项通过、生产构建通过、Prisma 零差异通过 |
+| 最近验证 | TypeScript 0 错误、ESLint 0 error / 0 warning、Jest 114 套件 / 646 用例、Playwright 10 项通过（含真实 HTTP MCP 端到端测试）、生产构建通过、Prisma 零差异通过 |
 
 数量会随项目增长变化；新增模块时只更新本文，不在其他文档重复写死。
 
@@ -34,7 +34,7 @@
 | 库存与出库 | 已运行，净菜份/g 双单位、三种来源出库、作废回滚完整 | 端到端与视觉回归未自动化 |
 | 采购 | 已上线，实际采购单、台账、汇总、导出、修订与作废闭环完整；请求层已统一到 `lib/client/api` | 三档宽度和一线现场验收仍需补强 |
 | 设置 | 已运行，分类、类别、单位、门店、供应商、用户、份量、包装完整 | 单位、门店、供应商、净菜包装已推广契约样板，其余设置页待推广 |
-| CI 与部署 | 已建立分层 CI、浏览器测试、分支保护和安全部署顺序 | 浏览器端到端覆盖限于登录、权限跳转、单位/门店/供应商/净菜包装 CRUD 与 UI-Kit 契约 |
+| CI 与部署 | 已建立分层 CI、浏览器测试、分支保护和安全部署顺序 | 浏览器端到端覆盖限于登录、权限跳转、单位/门店/供应商/净菜包装 CRUD、UI-Kit 契约与真实 HTTP MCP 食材写入 |
 
 ## 3. 正本分工
 

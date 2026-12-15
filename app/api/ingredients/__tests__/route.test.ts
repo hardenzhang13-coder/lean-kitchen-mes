@@ -132,6 +132,16 @@ describe("POST /api/ingredients（香料建档）", () => {
     expect(res.status).toBe(400);
     expect(mockedPrisma.ingredient.create).not.toHaveBeenCalled();
   });
+
+  it("重名建档保持既有 400 错误码", async () => {
+    mockedPrisma.ingredient.findMany.mockResolvedValue([{ id: 1, name: "干八角" }]);
+
+    const res = await POST(createRequest(spiceBody));
+
+    expect(res.status).toBe(400);
+    await expect(res.json()).resolves.toEqual({ error: "食材名称已存在" });
+    expect(mockedPrisma.ingredient.create).not.toHaveBeenCalled();
+  });
 });
 
 describe("GET /api/ingredients（两级分类筛选）", () => {
