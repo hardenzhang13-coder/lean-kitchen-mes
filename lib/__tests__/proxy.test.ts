@@ -3,6 +3,7 @@ import { jwtVerify, SignJWT } from "jose";
 import { prisma } from "@/lib/server/prisma";
 import { SESSION_TTL_SECONDS } from "@/lib/shared/session-config";
 import { proxy } from "@/proxy";
+import { resolveAgentPrincipal, touchAgentCredential } from "@/lib/server/agent-auth";
 
 jest.mock("jose", () => ({
   jwtVerify: jest.fn(),
@@ -15,6 +16,20 @@ jest.mock("@/lib/server/prisma", () => ({
       findUnique: jest.fn(),
     },
   },
+}));
+
+jest.mock("@/lib/server/agent-auth", () => ({
+  AGENT_AUTH_FAILURE_MESSAGE: {
+    missing_token: "缺少 Agent 令牌",
+    invalid_token: "Agent 令牌无效",
+    inactive_credential: "Agent 令牌已停用或已吊销",
+    expired_credential: "Agent 令牌已过期",
+    user_unavailable: "Agent 令牌绑定的用户已停用或已删除",
+  },
+  checkAgentRateLimit: jest.fn(() => ({ allowed: true, retryAfterSeconds: 0 })),
+  extractAgentToken: jest.fn(() => "kmes_test"),
+  resolveAgentPrincipal: jest.fn(),
+  touchAgentCredential: jest.fn(async () => undefined),
 }));
 
 const mockedJwtVerify = jwtVerify as jest.MockedFunction<typeof jwtVerify>;
@@ -69,8 +84,10 @@ function activeUser(role = "系统管理员") {
 
 describe("proxy", () => {
   beforeEach(() => {
+    jest.clearAllMocks();
     mockedJwtVerify.mockReset();
     mockedPrisma.user.findUnique.mockReset();
+    (resolveAgentPrincipal as jest.Mock).mockReset();
     (SignJWT as unknown as jest.Mock).mockImplementation(() => createSignerMock());
   });
 
@@ -162,5 +179,64 @@ describe("proxy", () => {
     const res = await proxy(createRequest("/api/schedules", "valid-token"));
     expect(res.status).toBe(200);
     expect(res.headers.get("set-cookie")).toContain("session=renewed-token");
+  });
+
+  it("allows a machine token only on the MCP endpoint and injects its bound user", async () => {
+    (resolveAgentPrincipal as jest.Mock).mockResolvedValue({
+      credentialId: 9,
+      credentialName: "WorkBuddy",
+      userId: 7,
+      username: "zhang",
+      name: "张浩",
+      role: "业务运营",
+      sessionVersion: 2,
+      lastUsedAt: null,
+    });
+    const req = new NextRequest("http://localhost:3000/api/agent/mcp", {
+      method: "POST",
+      headers: { authorization: "Bearer kmes_test" },
+    });
+
+    const res = await proxy(req);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-middleware-request-x-user-id")).toBe("7");
+    expect(res.headers.get("x-middleware-request-x-user-role")).toBe(encodeURIComponent("业务运营"));
+    expect(touchAgentCredential).toHaveBeenCalledWith(9, null);
+  });
+
+  it("does not allow a machine token to access business APIs", async () => {
+    const req = new NextRequest("http://localhost:3000/api/ingredients", {
+      headers: { authorization: "Bearer kmes_test" },
+    });
+
+    const res = await proxy(req);
+
+    expect(res.status).toBe(401);
+    expect(resolveAgentPrincipal).not.toHaveBeenCalled();
+  });
+
+  it("does not allow a machine token to access credential management", async () => {
+    const req = new NextRequest("http://localhost:3000/api/agent/credentials", {
+      headers: { authorization: "Bearer kmes_test" },
+    });
+
+    const res = await proxy(req);
+
+    expect(res.status).toBe(401);
+    expect(resolveAgentPrincipal).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid machine token on the MCP endpoint", async () => {
+    (resolveAgentPrincipal as jest.Mock).mockResolvedValue("invalid_token");
+    const req = new NextRequest("http://localhost:3000/api/agent/mcp", {
+      method: "POST",
+      headers: { authorization: "Bearer kmes_bad" },
+    });
+
+    const res = await proxy(req);
+
+    expect(res.status).toBe(401);
+    expect((await res.json()).code).toBe("AGENT_TOKEN_INVALID");
   });
 });

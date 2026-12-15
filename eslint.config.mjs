@@ -161,6 +161,10 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "prisma/scripts/**",
     "prisma/migrations/**",
+    // E2E 运行产物（非源码），否则本地 npm run lint 会被生成文件刷爆
+    "playwright-report/**",
+    "test-results/**",
+    "e2e/.auth/**",
   ]),
 ]);
 
