@@ -179,8 +179,8 @@ jobs:
             docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --batch --raw lean_kms -e "
               SELECT '\''users'\'' AS table_name, COUNT(*) AS row_count FROM users
               UNION ALL SELECT '\''ingredients'\'', COUNT(*) FROM ingredients
-              UNION ALL SELECT '\''ingredient_category_l1'\'', COUNT(*) FROM ingredient_category_l1
-              UNION ALL SELECT '\''ingredient_category_l2'\'', COUNT(*) FROM ingredient_category_l2;
+              UNION ALL SELECT '\''ingredient_categories_l1'\'', COUNT(*) FROM ingredient_categories_l1
+              UNION ALL SELECT '\''ingredient_categories_l2'\'', COUNT(*) FROM ingredient_categories_l2;
               SELECT COUNT(*) AS agent_credentials_exists FROM information_schema.tables
                 WHERE table_schema = '\''lean_kms'\'' AND table_name = '\''agent_credentials'\'';
               SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations
