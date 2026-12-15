@@ -28,7 +28,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   build:
-    needs: ci
+    needs: [ci, production-preflight]
     if: ${{ vars.ACR_REGISTRY != '' && vars.ACR_NAMESPACE != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -79,7 +79,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=lean-kms-migrate
 
   deploy-prebuilt:
-    needs: [ci, build]
+    needs: [ci, production-preflight, build]
     if: ${{ always() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -123,7 +123,7 @@ jobs:
             docker compose ps web
 
   deploy-server:
-    needs: ci
+    needs: [ci, production-preflight]
     if: ${{ vars.ACR_REGISTRY == '' || vars.ACR_NAMESPACE == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -154,6 +154,39 @@ jobs:
             $COMPOSE exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" lean_kms' < scripts/dictionary-baseline.sql
             $COMPOSE up -d --no-build --no-deps --wait --wait-timeout 180 web
             docker compose ps web
+
+  production-preflight:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 生产库只读盘点与备份检查
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.ALIYUN_HOST }}
+          port: ${{ secrets.ALIYUN_PORT || 22 }}
+          username: ${{ secrets.ALIYUN_USER }}
+          key: ${{ secrets.ALIYUN_SSH_KEY }}
+          command_timeout: 5m
+          script: |
+            set -eu
+            cd /opt/lean-kms-v3
+            backup=$(find backups -type f -mmin -2880 -print -quit)
+            if [ -z "$backup" ]; then
+              echo "未找到 48 小时内的数据库备份，停止部署。" >&2
+              exit 1
+            fi
+            docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --batch --raw lean_kms -e "
+              SELECT '\''users'\'' AS table_name, COUNT(*) AS row_count FROM users
+              UNION ALL SELECT '\''ingredients'\'', COUNT(*) FROM ingredients
+              UNION ALL SELECT '\''ingredient_category_l1'\'', COUNT(*) FROM ingredient_category_l1
+              UNION ALL SELECT '\''ingredient_category_l2'\'', COUNT(*) FROM ingredient_category_l2;
+              SELECT COUNT(*) AS agent_credentials_exists FROM information_schema.tables
+                WHERE table_schema = '\''lean_kms'\'' AND table_name = '\''agent_credentials'\'';
+              SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations
+                ORDER BY finished_at DESC LIMIT 3;
+            "'
+            echo "生产只读盘点通过；48 小时内备份存在：$backup"
 
   health:
     needs: [deploy-prebuilt, deploy-server]
