@@ -303,6 +303,12 @@ export async function upsertIngredient(
   input: unknown,
   log?: AgentLog
 ): Promise<AgentUpsertOutcome> {
+  const agentLog: AgentLog | undefined = log
+    ? (entry) => log({
+        ...entry,
+        description: entry.description ? `${entry.description}（Agent 写入）` : "Agent 写入",
+      })
+    : undefined;
   const raw = (input ?? {}) as Record<string, unknown>;
 
   // 与人工建档同一 zod schema；唯一真源在 schemas/ingredient.ts
@@ -373,7 +379,7 @@ export async function upsertIngredient(
         if (raw[field] !== undefined) updateInput[field] = raw[field];
       }
       try {
-        const row = await updateIngredientRecord(existing.id, updateInput, log);
+        const row = await updateIngredientRecord(existing.id, updateInput, agentLog);
         if (!row) return serviceErrorOutcome(new IngredientServiceError("食材不存在或已删除", 404, "NOT_FOUND"));
         return { status: "updated", ingredient: rowToSummary(row) };
       } catch (error) {
@@ -388,7 +394,7 @@ export async function upsertIngredient(
   }
 
   try {
-    const row = await createIngredientRecord(data, log, { skipDuplicateCheck: true });
+    const row = await createIngredientRecord(data, agentLog, { skipDuplicateCheck: true });
     return { status: "created", ingredient: rowToSummary(row) };
   } catch (error) {
     if (error instanceof IngredientServiceError) {
