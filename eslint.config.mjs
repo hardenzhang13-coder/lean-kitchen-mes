@@ -48,7 +48,12 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["app/settings/units/**/*.{ts,tsx}"],
+    files: [
+      "app/settings/units/**/*.{ts,tsx}",
+      "app/settings/stores/**/*.{ts,tsx}",
+      "app/settings/suppliers/**/*.{ts,tsx}",
+      "app/settings/net-packagings/**/*.{ts,tsx}",
+    ],
     ignores: ["**/__tests__/**"],
     rules: {
       "no-restricted-imports": [
@@ -108,6 +113,9 @@ const eslintConfig = defineConfig([
       "app/components/inventory/**/*.{ts,tsx}",
       "app/inventory/**/*.{ts,tsx}",
       "app/settings/units/**/*.{ts,tsx}",
+      "app/settings/stores/**/*.{ts,tsx}",
+      "app/settings/suppliers/**/*.{ts,tsx}",
+      "app/settings/net-packagings/**/*.{ts,tsx}",
     ],
     ignores: ["**/__tests__/**"],
     rules: {

@@ -1,11 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { logOperation } from "@/lib/server/api-auth";
-import { paginated, internalError } from "@/lib/server/api-response";
+import { created, internalError, paginated } from "@/lib/server/api-response";
+import { logger } from "@/lib/server/logger";
 import { paginationQuerySchema } from "@/lib/server/schemas/common";
 import { createSupplierSchema } from "@/lib/server/schemas/supplier";
 import { validateBody, validateQuery } from "@/lib/server/validate";
-import { getErrorMessage } from "@/lib/shared/error-utils";
 
 export async function GET(req: NextRequest) {
   try {
@@ -27,7 +27,8 @@ export async function GET(req: NextRequest) {
 
     const totalPages = Math.ceil(totalItems / pageSize);
     return paginated(rows, { page, pageSize, totalItems, totalPages });
-  } catch {
+  } catch (err) {
+    logger.error({ err }, "获取供应商失败");
     return internalError("获取供应商失败");
   }
 }
@@ -43,8 +44,9 @@ export async function POST(req: NextRequest) {
       data: { name, contact: contact || null, phone: phone || null, remark: remark || null },
     });
     await logOperation(req, { action: "CREATE", entity: "Supplier", entityId: row.id, description: `创建: ${row.name}` });
-    return NextResponse.json(row, { status: 201 });
+    return created(row);
   } catch (e: unknown) {
-    return NextResponse.json({ error: getErrorMessage(e) }, { status: 400 });
+    logger.error({ err: e }, "创建供应商失败");
+    return internalError("创建供应商失败");
   }
 }

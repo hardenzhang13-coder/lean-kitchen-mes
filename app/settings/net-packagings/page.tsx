@@ -14,6 +14,7 @@ import {
   SimpleForm,
   isRecordDirty,
 } from "@/app/components/ui/record-dialog";
+import { apiFetch } from "@/lib/client/api";
 import { toast } from "sonner";
 
 type NetPackaging = {
@@ -69,15 +70,13 @@ export default function NetPackagingsPage() {
     try {
       const payload = { name: form.name.trim(), size: form.size.trim() };
       const res = selected
-        ? await fetch(`/api/net-packagings/${selected.id}`, {
+        ? await apiFetch(`/api/net-packagings/${selected.id}`, {
             method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
+            body: payload,
           })
-        : await fetch("/api/net-packagings", {
+        : await apiFetch("/api/net-packagings", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(payload),
+            body: payload,
           });
       const json = await res.json();
       if (!res.ok) {
@@ -96,10 +95,9 @@ export default function NetPackagingsPage() {
 
   const toggleActive = async (row: NetPackaging, refresh: () => void) => {
     try {
-      const res = await fetch(`/api/net-packagings/${row.id}`, {
+      const res = await apiFetch(`/api/net-packagings/${row.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isActive: !row.isActive }),
+        body: { isActive: !row.isActive },
       });
       const json = await res.json();
       if (!res.ok) {
@@ -120,7 +118,7 @@ export default function NetPackagingsPage() {
   const handleDelete = async (refresh: () => void) => {
     if (!deleteTarget) return;
     try {
-      const res = await fetch(`/api/net-packagings/${deleteTarget.id}`, {
+      const res = await apiFetch(`/api/net-packagings/${deleteTarget.id}`, {
         method: "DELETE",
       });
       const json = await res.json();
