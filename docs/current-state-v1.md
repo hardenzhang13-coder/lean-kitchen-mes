@@ -19,7 +19,7 @@
 | 状态常量 | 排程、采购单与菜品状态统一使用 `lib/shared` 常量 |
 | 浏览器测试 | Playwright 使用独立数据库和生产构建；以界面、HTTP 和数据库结果断言，截图仅用于失败诊断 |
 | 质量门禁 | `static`、`test`、`prisma`、`browser` 为 `main` 必需检查；`build` 在 `main` 推送和部署复用流程执行 |
-| 最近验证 | TypeScript 0 错误、ESLint 0 error / 0 warning、Jest 109 套件 / 592 用例、Playwright 8 项通过、生产构建通过、Prisma 零差异通过 |
+| 最近验证 | TypeScript 0 错误、ESLint 0 error / 0 warning、Jest 114 套件 / 644 用例、Playwright 9 项通过、生产构建通过、Prisma 零差异通过 |
 
 数量会随项目增长变化；新增模块时只更新本文，不在其他文档重复写死。
 
@@ -50,9 +50,11 @@
 | 需求入口 | `docs/templates/requirement-card-v1.md` | 问题、场景、验收、范围、测试 |
 | 开发流程 | `docs/development-workflow-v1.md` | Ready/Done、小改动通道、WIP 与时间盒 |
 | 浏览器测试 | `docs/browser-testing-v1.md` | 测试边界、执行方式、定位与数据隔离规则 |
+| Agent 协作 | `docs/agent-collaboration-v1.md` | MCP 接入、令牌管理、工具边界与安全约束 |
 | 设计 Token | `docs/design-tokens-v1.md` | 语义 Token 家族、硬编码禁区与推广顺序 |
 | 公共组件 | `docs/ui-component-contract-v1.md` | 原语、业务封装、业务域分层与唯一入口 |
 | 契约样板 | 单位、门店、供应商、净菜包装已统一请求入口与 API envelope，并启用 Token/组件/硬编码 ESLint 门禁；UI-Kit 与设置 CRUD 已纳入浏览器契约测试 |
+| Agent 协作 | MCP 端点、机器令牌、凭证管理、食材工具与共享食材服务已建立；令牌仅可访问 MCP，操作记录在绑定用户名下 |
 | 契约盘点 | `docs/system-contract-audit-v1.md` | 系统、数据、API、Token、组件与页面契约的审计快照 |
 | 历史记录 | `memory-bank/progress.md` 与归档目录 | 决策过程、事故、历史方案 |
 

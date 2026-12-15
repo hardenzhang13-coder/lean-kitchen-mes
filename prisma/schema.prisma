@@ -732,6 +732,7 @@ model User {
   createdAt              DateTime                @default(now()) @map("created_at")
   updatedAt              DateTime                @updatedAt @map("updated_at")
   logs                   OperationLog[]
+  agentCredentials        AgentCredential[]
   purchaseOrdersCreated  PurchaseOrder[]         @relation("PurchaseOrderCreatedBy")
   purchaseOrdersUpdated  PurchaseOrder[]         @relation("PurchaseOrderUpdatedBy")
   purchaseOrdersVoided   PurchaseOrder[]         @relation("PurchaseOrderVoidedBy")
@@ -739,6 +740,30 @@ model User {
 
   @@index([deletedAt])
   @@map("users")
+}
+
+// 外部 AI Agent 接入凭证（机器令牌）。
+// 令牌只存哈希，明文仅在签发时显示一次；每次 Agent 请求解析为绑定用户的身份，
+// 复用 proxy.ts 的身份注入管道，因此操作日志与权限判定天然可用。
+model AgentCredential {
+  id          Int       @id @default(autoincrement())
+  name        String // 客户端名称（如 WorkBuddy）
+  tokenHash   String    @unique @map("token_hash") // SHA-256 哈希，服务端不可反查明文
+  tokenPrefix String    @map("token_prefix") // 展示用前缀（如 kmes_ab12cd34），仅供人辨认
+  userId      Int       @map("user_id")
+  // 租户维度预留：当前为单实例单租户，恒为 default；多租户时填租户标识
+  tenantKey   String    @default("default") @map("tenant_key")
+  isActive    Boolean   @default(true) @map("is_active")
+  expiresAt   DateTime? @map("expires_at") // 空 = 不过期
+  lastUsedAt  DateTime? @map("last_used_at")
+  revokedAt   DateTime? @map("revoked_at") // 非空即已吊销
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isActive])
+  @@map("agent_credentials")
 }
 
 model OperationLog {

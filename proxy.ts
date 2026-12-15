@@ -9,6 +9,14 @@ import {
   SESSION_RENEW_AHEAD_SECONDS,
   SESSION_TTL_SECONDS,
 } from "@/lib/shared/session-config";
+import {
+  AGENT_AUTH_FAILURE_MESSAGE,
+  checkAgentRateLimit,
+  extractAgentToken,
+  resolveAgentPrincipal,
+  touchAgentCredential,
+} from "@/lib/server/agent-auth";
+import { AGENT_API_PREFIX } from "@/lib/shared/agent-protocol";
 
 interface SessionTokenPayload {
   userId: number;
@@ -135,6 +143,76 @@ function requestWithIdentity(req: NextRequest, user: CurrentUser): Headers {
   return headers;
 }
 
+/**
+ * 机器令牌通道：只放行 MCP 端点。
+ *
+ * 令牌解析为绑定用户后，复用同一套身份注入头，因此下游的 access-control 判定、
+ * getUserFromRequest 与 logOperation 与人工操作完全一致——Agent 的每次写入都记在
+ * 它所代表的人名下。
+ *
+ * 带机器令牌访问凭证管理或任何业务 API 一律 401：Agent 的权限面必须小于对应用户的手工权限面。
+ */
+async function handleAgentRequest(req: NextRequest): Promise<NextResponse> {
+  const token = extractAgentToken(req);
+  if (!token) {
+    return jsonError(
+      AGENT_AUTH_FAILURE_MESSAGE.missing_token,
+      "AGENT_TOKEN_MISSING",
+      401
+    );
+  }
+
+  let principal: Awaited<ReturnType<typeof resolveAgentPrincipal>>;
+  try {
+    principal = await resolveAgentPrincipal(token);
+  } catch (err) {
+    logger.error({ err }, "Agent 令牌解析失败");
+    return jsonError("认证服务暂时不可用", "AUTH_SERVICE_UNAVAILABLE", 503);
+  }
+
+  if (typeof principal === "string") {
+    return jsonError(
+      AGENT_AUTH_FAILURE_MESSAGE[principal],
+      "AGENT_TOKEN_INVALID",
+      401
+    );
+  }
+
+  const limit = checkAgentRateLimit(principal.credentialId);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "请求过于频繁，请稍后再试",
+        code: "RATE_LIMITED",
+        retryAfterSeconds: limit.retryAfterSeconds,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfterSeconds) },
+      }
+    );
+  }
+
+  if (!canAccessApi(req.nextUrl.pathname, req.method, principal.role)) {
+    return jsonError("无权限", "FORBIDDEN", 403);
+  }
+
+  void touchAgentCredential(principal.credentialId, principal.lastUsedAt);
+
+  return NextResponse.next({
+    request: {
+      headers: requestWithIdentity(req, {
+        id: principal.userId,
+        username: principal.username,
+        name: principal.name,
+        role: principal.role,
+        sessionVersion: principal.sessionVersion,
+      }),
+    },
+  });
+}
+
 export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const isLoginPage = pathname === "/login";
@@ -146,6 +224,11 @@ export async function proxy(req: NextRequest) {
   }
   if (pathname === "/api/health") {
     return NextResponse.next();
+  }
+
+  // 机器令牌通道：只放行 MCP 端点，凭证管理仍使用人工会话。
+  if (pathname === `${AGENT_API_PREFIX}mcp`) {
+    return handleAgentRequest(req);
   }
 
   const result = await resolveSession(req);

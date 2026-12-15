@@ -14,6 +14,7 @@ export function canAccessPage(pathname: string, role?: string | null): boolean {
 
   if (pathname === "/forbidden") return true;
   if (pathname.startsWith("/settings/profile")) return true;
+  if (pathname.startsWith("/settings/agent")) return isAdmin(role);
   if (role === ROLES.PURCHASE) return pathname.startsWith("/purchases");
   if (pathname.startsWith("/settings/users")) return isAdmin(role);
   if (pathname.startsWith("/settings")) return isAdmin(role) || isOperations(role);
@@ -57,6 +58,11 @@ export function canAccessApi(
   if (pathname.startsWith("/api/auth/")) return true;
   if (pathname.startsWith("/api/users/profile")) return true;
   if (pathname.startsWith("/api/users")) return isAdmin(role);
+  if (pathname.startsWith("/api/agent/")) {
+    if (pathname.startsWith("/api/agent/credentials")) return isAdmin(role);
+    if (pathname === "/api/agent/mcp") return isAdmin(role) || isOperations(role);
+    return false;
+  }
   if (role === ROLES.PURCHASE) {
     if (pathname.startsWith("/api/purchase-")) return true;
     if (pathname === "/api/ingredients" && method.toUpperCase() === "POST") return true;
