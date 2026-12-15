@@ -19,6 +19,7 @@ import {
   isRecordDirty,
 } from "@/app/components/ui/record-dialog";
 import { usePortionProfiles } from "@/lib/client/use-portion-profiles";
+import { apiFetch } from "@/lib/client/api";
 import { toast } from "sonner";
 
 type Store = {
@@ -112,16 +113,14 @@ export default function StoresPage() {
       };
       let res: Response;
       if (selected) {
-        res = await fetch(`/api/stores/${selected.id}`, {
+        res = await apiFetch(`/api/stores/${selected.id}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...payload, isActive: form.isActive === "1" }),
+          body: { ...payload, isActive: form.isActive === "1" },
         });
       } else {
-        res = await fetch("/api/stores", {
+        res = await apiFetch("/api/stores", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: payload,
         });
       }
       const json = await res.json();
@@ -143,7 +142,7 @@ export default function StoresPage() {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      const res = await fetch(`/api/stores/${deleteTarget.id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/stores/${deleteTarget.id}`, { method: "DELETE" });
       const json = await res.json();
       if (!res.ok) {
         setDeleteError({ message: json.error || "删除失败" });

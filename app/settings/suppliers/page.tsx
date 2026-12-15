@@ -14,6 +14,7 @@ import {
   SimpleForm,
   isRecordDirty,
 } from "@/app/components/ui/record-dialog";
+import { apiFetch } from "@/lib/client/api";
 import { toast } from "sonner";
 
 type Supplier = {
@@ -80,18 +81,26 @@ export default function SuppliersPage() {
         remark: form.remark || null,
       };
       if (selected) {
-        await fetch(`/api/suppliers/${selected.id}`, {
+        const res = await apiFetch(`/api/suppliers/${selected.id}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: payload,
         });
+        const json = await res.json();
+        if (!res.ok) {
+          toast.error(json.error || "操作失败");
+          return;
+        }
         toast.success("更新成功");
       } else {
-        await fetch("/api/suppliers", {
+        const res = await apiFetch("/api/suppliers", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: payload,
         });
+        const json = await res.json();
+        if (!res.ok) {
+          toast.error(json.error || "操作失败");
+          return;
+        }
         toast.success("创建成功");
       }
       closeRecord();
@@ -106,7 +115,7 @@ export default function SuppliersPage() {
   const handleDelete = async (refresh: () => void) => {
     if (!deleteTarget) return;
     try {
-      const res = await fetch(`/api/suppliers/${deleteTarget.id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/suppliers/${deleteTarget.id}`, { method: "DELETE" });
       const json = await res.json();
       if (!res.ok) {
         setDeleteError({ message: json.error || "删除失败", references: json.references });
