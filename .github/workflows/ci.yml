@@ -84,6 +84,11 @@ jobs:
             base=""
           fi
 
+          if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "推送基线 $base 不可达，回退到 HEAD~1。"
+            base=""
+          fi
+
           if [ -n "$base" ]; then
             git diff --name-only "$base" "${{ github.sha }}" > /tmp/ci-changed.txt
           elif [ "${{ github.event_name }}" = "workflow_call" ]; then
@@ -164,6 +169,11 @@ jobs:
           elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
             base="${{ github.event.before }}"
           else
+            base=""
+          fi
+
+          if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "推送基线 $base 不可达，回退到 HEAD~1。"
             base=""
           fi
 
