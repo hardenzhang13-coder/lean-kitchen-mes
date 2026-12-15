@@ -10,10 +10,10 @@
 |---|---|
 | 运行时 | Node 24、Next.js 16.2.7、React 19.2.4 |
 | 数据层 | MySQL 8.4、Prisma 7、`@prisma/adapter-mariadb` |
-| Schema | 46 个 Prisma Model |
-| 迁移 | 59 个 `migration.sql` |
-| API | 78 个 `route.ts` |
-| 页面 | 42 个 `page.tsx` |
+| Schema | 47 个 Prisma Model |
+| 迁移 | 60 个 `migration.sql` |
+| API | 81 个 `route.ts` |
+| 页面 | 41 个 `page.tsx` |
 | 通用 UI | `app/components/ui` 与 `components/ui` 共 85 个非测试组件文件 |
 | 请求层 | 采购、食材、菜品、排程、生产计划与库存统一使用 `lib/client/api`，并由 ESLint 禁止直接 `fetch()` |
 | 状态常量 | 排程、采购单与菜品状态统一使用 `lib/shared` 常量 |
