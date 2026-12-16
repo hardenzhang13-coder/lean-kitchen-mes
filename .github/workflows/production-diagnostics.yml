@@ -1,0 +1,64 @@
+name: production-diagnostics
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 采集生产服务器只读诊断信息
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.ALIYUN_HOST }}
+          port: ${{ secrets.ALIYUN_PORT || 22 }}
+          username: ${{ secrets.ALIYUN_USER }}
+          key: ${{ secrets.ALIYUN_SSH_KEY }}
+          command_timeout: 5m
+          script: |
+            set -eu
+            cd /opt/lean-kms-v3
+
+            echo '=== time ==='
+            date -Is
+            echo '=== cpu ==='
+            nproc
+            lscpu | sed -n '1,24p'
+            echo '=== memory ==='
+            free -h
+            echo '=== swap ==='
+            swapon --show
+            echo '=== cgroup ==='
+            cat /proc/self/cgroup
+            for file in /sys/fs/cgroup/memory.max /sys/fs/cgroup/memory.current /sys/fs/cgroup/memory.swap.max /sys/fs/cgroup/cpu.max; do
+              if [ -f "$file" ]; then
+                printf '%s: ' "$file"
+                cat "$file"
+              fi
+            done
+            echo '=== disk ==='
+            df -hT / /var/lib/docker /opt/lean-kms-v3
+            echo '=== io ==='
+            iostat -xz 1 2 2>/dev/null || true
+            echo '=== top processes ==='
+            ps -eo pid,ppid,comm,%cpu,%mem,rss,etime --sort=-%cpu | head -20
+            echo '=== docker ==='
+            docker version --format '{{json .Server}}'
+            docker info --format 'CPUs={{.NCPU}} Memory={{.MemTotal}} Driver={{.Driver}} DockerRootDir={{.DockerRootDir}}'
+            docker system df
+            echo '=== compose state ==='
+            docker compose ps
+            echo '=== deployed images ==='
+            docker compose images
+            echo '=== source revision ==='
+            git rev-parse HEAD
+            git status --short
+
