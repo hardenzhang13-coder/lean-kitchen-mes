@@ -158,7 +158,10 @@ jobs:
               COMPOSE="docker compose"
             fi
 
-            $COMPOSE build migrate web
+            $COMPOSE build \
+              --build-arg NPM_REGISTRY=https://registry.npmjs.org \
+              --build-arg PRISMA_ENGINES_MIRROR=https://binaries.prisma.sh \
+              migrate web
             $COMPOSE run --rm --no-deps migrate
             # 字典基线初始化（INSERT IGNORE，只增不覆盖）：仅补缺失字典，不碰生产已有数据
             $COMPOSE exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" lean_kms' < scripts/dictionary-baseline.sql
