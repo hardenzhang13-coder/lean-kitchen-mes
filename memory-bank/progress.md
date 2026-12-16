@@ -2,6 +2,12 @@
 
 > 按日期记录核心推进过程，包括技术决策、问题解决、功能交付。
 
+## 2026-12-16 — 建立首条核心业务浏览器回归
+
+- 新增 `e2e/core-production-flow.spec.ts`，覆盖排程创建、确认生产、纳入切配计划、完成生产入库、排程出库、作废回滚。
+- 主数据通过独立 E2E 数据库准备，关键状态流转全部走真实浏览器点击；同时断言 HTTP 状态、排程/计划状态、库存余额与 `stock_in` / `stock_out` / `stock_rollback` 流水。
+- 单链路连续重复 2 次通过，全量 Playwright 11/11 通过；本轮只建立一条核心流，后续按业务模块改动需要再扩展。
+
 ## 2026-12-16 — P0 发布阻塞解决，外部 Agent 正式上线
 
 - 发布 SHA：`fa5ac2dfb4bd065a0a9cc0bdd28bc1181865bf5f`；工作流 https://github.com/hardenzhang13-coder/lean-kitchen-mes/actions/runs/49764339526 结论 `success`。
