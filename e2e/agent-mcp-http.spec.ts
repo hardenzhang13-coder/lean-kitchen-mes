@@ -4,9 +4,12 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { expect, test } from "@playwright/test";
 import { e2ePrisma } from "./db";
 
-const ingredientName = `E2E-Agent食材-${randomBytes(4).toString("hex")}`;
+const suffix = randomBytes(4).toString("hex");
+const ingredientName = `E2E-Agent食材-${suffix}`;
+const seasoningName = `E2E-Agent调味品-${suffix}`;
+const spiceName = `E2E-Agent香料-${suffix}`;
 let credentialId: number | null = null;
-let ingredientId: number | null = null;
+let ingredientIds: number[] = [];
 
 function textPayload(result: Awaited<ReturnType<Client["callTool"]>>): unknown {
   const content = result.content as Array<{ type: string; text?: string }>;
@@ -18,10 +21,11 @@ function textPayload(result: Awaited<ReturnType<Client["callTool"]>>): unknown {
 }
 
 test.afterEach(async () => {
-  if (ingredientId) {
+  for (const ingredientId of ingredientIds) {
     await e2ePrisma.operationLog.deleteMany({ where: { entity: "Ingredient", entityId: ingredientId } });
     await e2ePrisma.ingredient.deleteMany({ where: { id: ingredientId } });
   }
+  ingredientIds = [];
   if (credentialId) await e2ePrisma.agentCredential.deleteMany({ where: { id: credentialId } });
 });
 
@@ -29,7 +33,7 @@ test.afterAll(async () => {
   await e2ePrisma.$disconnect();
 });
 
-test("真实 HTTP MCP 建档后在原料清单可见并记录绑定用户日志", async ({ page, baseURL }) => {
+test("真实 HTTP MCP 完成三类原料建档并在对应清单可见", async ({ page, baseURL }) => {
   test.setTimeout(60_000);
   const admin = await e2ePrisma.user.findUnique({ where: { username: "e2e-admin" } });
   if (!admin) throw new Error("E2E 管理员不存在");
@@ -54,7 +58,13 @@ test("真实 HTTP MCP 建档后在原料清单可见并记录绑定用户日志"
   try {
     const tools = await client.listTools();
     expect(tools.tools.map((tool) => tool.name)).toEqual(
-      expect.arrayContaining(["list_ingredient_categories", "search_ingredients", "upsert_ingredient"])
+      expect.arrayContaining([
+        "list_ingredient_categories",
+        "list_ingredient_types",
+        "search_ingredients",
+        "get_ingredient_detail",
+        "upsert_ingredient",
+      ])
     );
 
     const categories = textPayload(await client.callTool({ name: "list_ingredient_categories", arguments: {} })) as {
@@ -75,13 +85,55 @@ test("真实 HTTP MCP 建档后在原料清单可见并记录绑定用户日志"
     })) as { status: string; ingredient: { id: number; code: string; yieldRate: number } };
     expect(created.status).toBe("created");
     expect(created.ingredient.yieldRate).toBe(78);
-    ingredientId = created.ingredient.id;
+    ingredientIds.push(created.ingredient.id);
 
-    const log = await e2ePrisma.operationLog.findFirst({
-      where: { entity: "Ingredient", entityId: ingredientId, userId: admin.id },
-    });
-    expect(log?.action).toBe("CREATE");
-    expect(log?.description).toContain("Agent 写入");
+    const seasoningTypes = textPayload(await client.callTool({
+      name: "list_ingredient_types",
+      arguments: { kind: "seasoning" },
+    })) as { types: Array<{ id: number; level: number }> };
+    const seasoningType = seasoningTypes.types.find((entry) => entry.level === 1);
+    if (!seasoningType) throw new Error("E2E 缺少调味品一级分类");
+    const seasoning = textPayload(await client.callTool({
+      name: "upsert_ingredient",
+      arguments: {
+        name: seasoningName,
+        kind: "seasoning",
+        typeL1Id: seasoningType.id,
+        purchaseUnit: "瓶",
+        stockUnit: "瓶",
+      },
+    })) as { status: string; ingredient: { id: number; kind: string } };
+    expect(seasoning.status).toBe("created");
+    expect(seasoning.ingredient.kind).toBe("seasoning");
+    ingredientIds.push(seasoning.ingredient.id);
+
+    const spiceTypes = textPayload(await client.callTool({
+      name: "list_ingredient_types",
+      arguments: { kind: "spice" },
+    })) as { types: Array<{ id: number; level: number }> };
+    const spiceType = spiceTypes.types.find((entry) => entry.level === 1);
+    if (!spiceType) throw new Error("E2E 缺少香料一级分类");
+    const spice = textPayload(await client.callTool({
+      name: "upsert_ingredient",
+      arguments: {
+        name: spiceName,
+        kind: "spice",
+        typeL1Id: spiceType.id,
+        purchaseUnit: "袋",
+        stockUnit: "袋",
+      },
+    })) as { status: string; ingredient: { id: number; kind: string } };
+    expect(spice.status).toBe("created");
+    expect(spice.ingredient.kind).toBe("spice");
+    ingredientIds.push(spice.ingredient.id);
+
+    for (const ingredientId of ingredientIds) {
+      const log = await e2ePrisma.operationLog.findFirst({
+        where: { entity: "Ingredient", entityId: ingredientId, userId: admin.id },
+      });
+      expect(log?.action).toBe("CREATE");
+      expect(log?.description).toContain("Agent 写入");
+    }
   } finally {
     await client.close();
   }
@@ -97,4 +149,12 @@ test("真实 HTTP MCP 建档后在原料清单可见并记录绑定用户日志"
   const row = page.getByRole("row").filter({ hasText: ingredientName });
   await expect(row).toBeVisible();
   await expect(row).toContainText("78%");
+
+  await page.goto("/ingredients/seasoning");
+  await page.getByPlaceholder("搜索名称...").fill(seasoningName);
+  await expect(page.getByRole("row").filter({ hasText: seasoningName })).toBeVisible();
+
+  await page.goto("/ingredients/spice");
+  await page.getByPlaceholder("搜索名称...").fill(spiceName);
+  await expect(page.getByRole("row").filter({ hasText: spiceName })).toBeVisible();
 });

@@ -13,11 +13,13 @@ jest.mock("@/lib/server/prisma", () => ({
       findUnique: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      groupBy: jest.fn(),
     };
     return {
       ingredient,
       ingredientCategoryL2: { findUnique: jest.fn(), findMany: jest.fn() },
       ingredientCategoryL3: { findUnique: jest.fn() },
+      ingredientTypeL1: { findMany: jest.fn(), findUnique: jest.fn() },
       unit: { findMany: jest.fn() },
       seasoningProduct: { count: jest.fn() },
       netIngredient: { updateMany: jest.fn() },
@@ -36,9 +38,11 @@ const mockedPrisma = prisma as unknown as {
     findUnique: jest.Mock;
     create: jest.Mock;
     update: jest.Mock;
+    groupBy: jest.Mock;
   };
   ingredientCategoryL2: { findUnique: jest.Mock; findMany: jest.Mock };
   ingredientCategoryL3: { findUnique: jest.Mock };
+  ingredientTypeL1: { findMany: jest.Mock; findUnique: jest.Mock };
   unit: { findMany: jest.Mock };
 };
 
@@ -72,6 +76,22 @@ const SEA_ROW = {
   code: "SEA-0003",
   name: "菜苔汁",
   kind: "seasoning",
+  l2Code: null,
+  l3Code: null,
+  seasoningType: "单品调料",
+  ingredientTypeL1Id: 1,
+  ingredientTypeL1: { id: 1, code: "SEA-01", name: "单品调料", domain: "seasoning" },
+};
+
+const SPICE_ROW = {
+  ...SEA_ROW,
+  id: 4,
+  code: "SPI-0004",
+  name: "八角",
+  kind: "spice",
+  seasoningType: "东方香料",
+  ingredientTypeL1Id: 5,
+  ingredientTypeL1: { id: 5, code: "SPI-01", name: "东方香料", domain: "spice" },
 };
 
 beforeEach(() => {
@@ -83,6 +103,14 @@ beforeEach(() => {
     name: "叶菜",
     domain: "food",
   });
+  mockedPrisma.ingredientTypeL1.findUnique.mockResolvedValue({
+    id: 1,
+    code: "SEA-01",
+    name: "单品调料",
+    domain: "seasoning",
+    isActive: true,
+  });
+  mockedPrisma.ingredient.groupBy.mockResolvedValue([]);
 });
 
 describe("searchIngredients", () => {
@@ -117,6 +145,16 @@ describe("searchIngredients", () => {
     const candidateCall = mockedPrisma.ingredient.findMany.mock.calls[1][0];
     expect(candidateCall.where.l2Code).toBe("VEG-LEF");
     expect(candidateCall.where.OR).toHaveLength(3);
+  });
+
+  it("带 kind 与 typeL1Id 时过滤调味品或香料", async () => {
+    mockedPrisma.ingredient.findMany.mockResolvedValue([SEA_ROW]);
+
+    await searchIngredients({ name: "菜苔汁", kind: "seasoning", typeL1Id: 1 });
+
+    const candidateCall = mockedPrisma.ingredient.findMany.mock.calls[1][0];
+    expect(candidateCall.where.kind).toBe("seasoning");
+    expect(candidateCall.where.ingredientTypeL1Id).toBe(1);
   });
 });
 
@@ -154,6 +192,22 @@ describe("getIngredientDetail", () => {
     mockedPrisma.ingredient.findFirst.mockResolvedValue(null);
 
     expect(await getIngredientDetail({ id: 999 })).toBeNull();
+  });
+
+  it("调味品详情返回一级类型字典", async () => {
+    mockedPrisma.ingredient.findFirst.mockResolvedValue({
+      ...SEA_ROW,
+      netIngredients: [],
+    });
+
+    const detail = await getIngredientDetail({ code: "SEA-0003" });
+
+    expect(detail?.type).toEqual({
+      l1Id: 1,
+      l1Code: "SEA-01",
+      l1Name: "单品调料",
+      domain: "seasoning",
+    });
   });
 });
 
@@ -222,11 +276,79 @@ describe("upsertIngredient · 建档路径", () => {
     expect(yieldIssue?.message).toContain("500");
   });
 
-  it("kind=seasoning 拒绝：本期仅支持食材", async () => {
-    const outcome = await upsertIngredient({ name: "x", kind: "seasoning" });
+  it("kind=seasoning 使用一级类型字典建档", async () => {
+    const log = jest.fn().mockResolvedValue(undefined);
+    mockedPrisma.ingredient.findMany.mockResolvedValueOnce([]);
+    mockedPrisma.ingredient.findFirst.mockResolvedValue({ code: "SEA-0003" });
+    mockedPrisma.ingredient.create.mockResolvedValue({ ...SEA_ROW, code: "SEA-0004" });
 
-    if (outcome.status !== "error") throw new Error("应返回 error");
-    expect(outcome.code).toBe("UNSUPPORTED_KIND");
+    const outcome = await upsertIngredient(
+      { name: "生抽", kind: "seasoning", typeL1Id: 1, purchaseUnit: "瓶", stockUnit: "瓶" },
+      log
+    );
+
+    expect(outcome.status).toBe("created");
+    if (outcome.status !== "created") return;
+    expect(outcome.ingredient.code).toBe("SEA-0004");
+    expect(outcome.ingredient.typeL1Id).toBe(1);
+    expect(mockedPrisma.ingredient.create.mock.calls[0][0].data).toEqual(
+      expect.objectContaining({ kind: "seasoning", ingredientTypeL1Id: 1, l2Code: null })
+    );
+  });
+
+  it("kind=spice 使用香料一级类型字典建档", async () => {
+    mockedPrisma.ingredient.findMany.mockResolvedValueOnce([]);
+    mockedPrisma.ingredient.findFirst.mockResolvedValue({ code: "SPI-0004" });
+    mockedPrisma.ingredientTypeL1.findUnique.mockResolvedValue({
+      id: 5,
+      code: "SPI-01",
+      name: "东方香料",
+      domain: "spice",
+      isActive: true,
+    });
+    mockedPrisma.ingredient.create.mockResolvedValue({ ...SPICE_ROW, code: "SPI-0005" });
+
+    const outcome = await upsertIngredient({ name: "桂皮", kind: "spice", typeL1Id: 5 });
+
+    expect(outcome.status).toBe("created");
+    if (outcome.status !== "created") return;
+    expect(outcome.ingredient.code).toBe("SPI-0005");
+    expect(outcome.ingredient.typeL1Name).toBe("东方香料");
+  });
+
+  it("调味品缺一级分类时返回 allowed 类型清单", async () => {
+    mockedPrisma.ingredient.findMany.mockResolvedValueOnce([]);
+    mockedPrisma.ingredientTypeL1.findMany.mockResolvedValue([
+      {
+        id: 1,
+        code: "SEA-01",
+        name: "单品调料",
+        description: null,
+        domain: "seasoning",
+        isActive: true,
+        sortOrder: 1,
+        children: [],
+      },
+    ]);
+
+    const outcome = await upsertIngredient({ name: "生抽", kind: "seasoning" });
+
+    expect(outcome.status).toBe("error");
+    if (outcome.status !== "error") return;
+    expect(outcome.code).toBe("MISSING_TYPE_L1");
+    expect(outcome.allowedTypes).toEqual([
+      expect.objectContaining({ id: 1, code: "SEA-01", level: 1 }),
+    ]);
+    expect(outcome.issues?.[0].allowed).toEqual([1]);
+  });
+
+  it("食材不能使用调味品类型字段", async () => {
+    const outcome = await upsertIngredient({ name: "菜苔", l2Code: "VEG-LEF", typeL1Id: 1 });
+
+    expect(outcome.status).toBe("error");
+    if (outcome.status !== "error") return;
+    expect(outcome.code).toBe("INVALID_FIELDS");
+    expect(outcome.issues?.[0].path).toBe("typeL1Id");
   });
 
   it("缺二级分类时返回 allowed 分类清单让 Agent 自纠", async () => {
@@ -277,6 +399,47 @@ describe("upsertIngredient · 幂等与更新路径", () => {
 
     if (outcome.status !== "error") throw new Error("应返回 error");
     expect(outcome.code).toBe("KIND_CONFLICT");
+  });
+
+  it("同名调味品未带 update_if_exists 时返回 exists", async () => {
+    mockedPrisma.ingredient.findMany.mockResolvedValue([SEA_ROW]);
+    mockedPrisma.ingredient.findUnique.mockResolvedValue(SEA_ROW);
+
+    const outcome = await upsertIngredient({ name: "菜苔汁", kind: "seasoning", typeL1Id: 1 });
+
+    expect(outcome.status).toBe("exists");
+    if (outcome.status !== "exists") return;
+    expect(outcome.ingredient.code).toBe("SEA-0003");
+  });
+
+  it("同名调味品 update_if_exists=true 时更新一级类型", async () => {
+    mockedPrisma.ingredient.findMany.mockResolvedValue([SEA_ROW]);
+    mockedPrisma.ingredient.findUnique.mockResolvedValue(SEA_ROW);
+    mockedPrisma.ingredient.findFirst.mockResolvedValue(SEA_ROW);
+    mockedPrisma.ingredientTypeL1.findUnique.mockResolvedValue({
+      id: 2,
+      code: "SEA-02",
+      name: "复合调料",
+      domain: "seasoning",
+      isActive: true,
+    });
+    mockedPrisma.ingredient.update.mockResolvedValue({
+      ...SEA_ROW,
+      ingredientTypeL1Id: 2,
+      seasoningType: "复合调料",
+    });
+
+    const outcome = await upsertIngredient({
+      name: "菜苔汁",
+      kind: "seasoning",
+      typeL1Id: 2,
+      update_if_exists: true,
+    });
+
+    expect(outcome.status).toBe("updated");
+    expect(mockedPrisma.ingredient.update.mock.calls[0][0].data).toEqual(
+      expect.objectContaining({ ingredientTypeL1Id: 2, seasoningType: "复合调料" })
+    );
   });
 
   it("update_if_exists=true：仅更新给出的字段，name 不改", async () => {

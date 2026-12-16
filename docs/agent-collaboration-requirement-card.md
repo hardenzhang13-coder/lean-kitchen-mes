@@ -83,13 +83,13 @@ workbuddy: "把菜苔补充到 KMES，出成率 78%"
   1. **对外接口层**：一个 Agent 可调用的端点（MCP 优先），内部是工具定义层。
   2. **工具层**（薄适配，复用现有业务逻辑与 schema，不复制业务规则）：
      - 读：`search_ingredients`、`get_ingredient_detail`、`list_ingredient_categories`
-     - 写：`upsert_ingredient`（原料 `kind=food`）
+      - 读：`list_ingredient_types`（调味品 / 香料类型字典）
+      - 写：`upsert_ingredient`（原料 `kind=food/seasoning/spice`）
   3. **机器鉴权**：外部请求携带机器令牌 → 解析为绑定的真实用户 → 复用 `proxy.ts` 现有的身份注入管道（`requestWithIdentity`），使权限判定与操作日志天然可用。
   4. **结构化校验错误**：新增 Agent 专用错误结构，不改变现有页面消费的 `badRequest` 文案行为。
 - **明确不做**：
   - **不接入现有批量导入端点**。`/api/ingredients/import` 的三项限制（全或无、同名整批报错、仅 `kind=food` 且字段不含 `yieldRate`）是为 CSV 文件上传设计的，逐条语义写入走 `POST /api/ingredients` 的校验链不受其限制。**批量导入与 Agent 写入互不影响。**
   - 不做净料（`NetIngredient`）建档工具：净料必填封装规格（g）与份量档案（`portion_profiles`），Agent 无法可靠取得；净料出成率可由原料档案的 `yieldRate` 预填，人工在转化时修改。
-  - 不做调味品/香料（`kind=seasoning/spice`）建档工具：两者走 `typeL1Id` + 类型字典的独立体系，与食材分类树不同构，另行评估。
   - 不做菜品 BOM / 工序 / 供应商 / 采购单 / 排程的工具。
   - 不做 Agent 自主决策出成率：出成率由 Agent 提供（来自外部调研），KMES 只做范围与形态校验。
   - 不做写入前的 dry-run 审批流（容错模型为"可撤销"，见 §2）。
@@ -194,6 +194,7 @@ workbuddy: "把菜苔补充到 KMES，出成率 78%"
 | 2026-12-14 | 机器令牌**只放行 `/api/agent/*`**，不得触达业务 API | 系统为公网单实例部署；Agent 的权限面必须小于对应用户的手工权限面，否则令牌泄露等于内部 API 全开 | 令牌放行全部路由（放弃） |
 | 2026-12-14 | 凭证表**预留租户维度** | 现无租户隔离模型，但系统以 SaaS 形态交付；预留一列的代价极低，不预留则将来多租户要改表 + 全量迁移 | 现在不预留（放弃） |
 | 2026-12-14 | 本期**含「设置页 · Agent 接入」令牌管理界面** | 令牌若只进 `.env`，无法按 Agent 区分用户与权限、无法单独禁用，审计价值大打折扣；而 Agent 接入是 SaaS 的产品级能力，不是内部工具附属 | 只做 .env 配置（放弃） |
+| 2026-12-16 | Agent 接入扩展到完整原料库 | 用户需要覆盖食材、调味品和香料；现有 `ingredient-service` 已支持三类原料，Agent 层不应保留人为限制 | 继续仅支持食材（放弃） |
 
 ### 已确认的前置事实（无需再拍板）
 
@@ -249,7 +250,8 @@ POST https://{APP_DOMAIN}/api/agent/mcp
 | `search_ingredients` | 按名称/分类查食材 | 返回是否存在、既有档案摘要 |
 | `get_ingredient_detail` | 单个食材全貌（出成率、分类、净料、价格） | — |
 | `list_ingredient_categories` | 列出食材分类字典 | 每项带中文名与该分类下已有食材数；`kind=food` 才走此工具 |
-| `upsert_ingredient` | 建档或更新食材（原料） | `latestRefPrice` 是**每采购单位**的价；`yieldRate` 是百分数（0.01–500）；`l2Code` 必须来自分类字典 |
+| `list_ingredient_types` | 列出调味品 / 香料类型字典 | 返回一级、二级分类；原料建档使用一级分类 `id` 作为 `typeL1Id` |
+| `upsert_ingredient` | 建档或更新食材、调味品或香料 | `latestRefPrice` 是**每采购单位**的价；`yieldRate` 是百分数（0.01–500）；`food` 使用 `l2Code`，`seasoning/spice` 使用 `typeL1Id` |
 
 ### 对话示例
 

@@ -15,6 +15,10 @@ jest.mock("@/lib/server/prisma", () => ({
       create: jest.fn(),
       update: jest.fn(),
     },
+    ingredientTypeL1: {
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+    },
     ingredientCategoryL2: { findMany: jest.fn(), findUnique: jest.fn() },
     unit: { findMany: jest.fn() },
   },
@@ -32,6 +36,7 @@ const mockedPrisma = prisma as unknown as {
     update: jest.Mock;
   };
   ingredientCategoryL2: { findMany: jest.Mock; findUnique: jest.Mock };
+  ingredientTypeL1: { findMany: jest.Mock; findUnique: jest.Mock };
   unit: { findMany: jest.Mock };
 };
 
@@ -47,6 +52,18 @@ describe("MCP 协议集成", () => {
     mockedPrisma.ingredientCategoryL3.findMany.mockResolvedValue([]);
     mockedPrisma.ingredient.groupBy.mockResolvedValue([
       { l2Code: "VEG-LEF", _count: { _all: 3 } },
+    ]);
+    mockedPrisma.ingredientTypeL1.findMany.mockResolvedValue([
+      {
+        id: 1,
+        code: "SEA-01",
+        name: "单品调料",
+        description: null,
+        domain: "seasoning",
+        isActive: true,
+        sortOrder: 1,
+        children: [],
+      },
     ]);
     mockedPrisma.ingredient.findMany.mockResolvedValue([]);
     mockedPrisma.ingredient.findFirst.mockResolvedValue({ code: "ING-0001" });
@@ -86,7 +103,7 @@ describe("MCP 协议集成", () => {
 
     const tools = await client.listTools();
     expect(tools.tools.map((tool) => tool.name)).toEqual(
-      expect.arrayContaining(["list_ingredient_categories", "search_ingredients", "get_ingredient_detail", "upsert_ingredient"])
+      expect.arrayContaining(["list_ingredient_categories", "list_ingredient_types", "search_ingredients", "get_ingredient_detail", "upsert_ingredient"])
     );
 
     const result = await client.callTool({ name: "list_ingredient_categories", arguments: {} });

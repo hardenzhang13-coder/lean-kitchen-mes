@@ -22,6 +22,7 @@
 | 列表 | `SimpleListPage` / `DataTable` | 禁止直接导入 `Table` |
 | 弹窗 | `RecordDialog` / `DeleteConfirmDialog` / `AppDialogContent` | 禁止直接导入 `Dialog` |
 | 表单字段 | `FormField` / `SimpleForm` | 必须使用 |
+| 单日期选择 | `DatePicker` | 禁止使用原生 `input[type=date]` |
 | 状态 | `StatusBadge` | 必须使用 |
 | 删除确认 | `DeleteConfirmDialog` | 必须使用 |
 
