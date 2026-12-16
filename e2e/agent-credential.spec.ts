@@ -22,6 +22,8 @@ test("管理员可签发、查看并吊销 Agent 令牌", async ({ page }) => {
 
   await page.getByRole("button", { name: "签发令牌", exact: true }).click();
   const createDialog = page.getByRole("dialog", { name: "签发 Agent 令牌" });
+  await expect(createDialog.locator("input[type=date]")).toHaveCount(0);
+  await expect(createDialog.getByRole("button", { name: /^到期时间/ })).toBeVisible();
   await createDialog.getByLabel(/^凭证名称/).fill(credentialName);
   await createDialog.getByRole("combobox").click();
   await page.getByRole("option", { name: /E2E 管理员/ }).click();

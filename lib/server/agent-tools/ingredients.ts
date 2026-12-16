@@ -5,6 +5,8 @@ import { checkDuplicateName } from "@/lib/server/duplicate-check";
 import { createIngredientSchema } from "@/lib/server/schemas/ingredient";
 import { issuesFromZodError, type AgentValidationIssue } from "@/lib/server/agent-errors";
 import { ingredientKindLabel } from "@/lib/shared/ingredient-type";
+import type { IngredientKind } from "@/lib/shared/ingredient-type";
+import { listIngredientTypes, type AgentTypeEntry } from "./types";
 import {
   createIngredientRecord,
   IngredientServiceError,
@@ -12,7 +14,7 @@ import {
 } from "@/lib/server/ingredient-service";
 
 /**
- * Agent 工具的业务层（食材档案）。
+ * Agent 工具的业务层（食材、调味品、香料档案）。
  *
  * 只复用既有真源，不发明新校验：
  * - 查重：checkDuplicateName（与人工建档同口径，忽略大小写与空格）
@@ -32,6 +34,9 @@ export interface AgentIngredientSummary {
   name: string;
   alias: string | null;
   kind: string;
+  seasoningType: string | null;
+  typeL1Id: number | null;
+  typeL1Name: string | null;
   l2Code: string | null;
   l3Code: string | null;
   purchaseUnit: string | null;
@@ -54,6 +59,12 @@ export interface AgentIngredientDetail {
     l3Code: string | null;
     l3Name: string | null;
   };
+  type: {
+    l1Id: number | null;
+    l1Code: string | null;
+    l1Name: string | null;
+    domain: string | null;
+  } | null;
   netIngredients: Array<{
     id: number;
     code: string;
@@ -83,6 +94,7 @@ export type AgentUpsertOutcome =
       message: string;
       issues?: AgentValidationIssue[];
       allowedCategories?: AgentAllowedCategory[];
+      allowedTypes?: AgentTypeEntry[];
     };
 
 /** Prisma 行的最小结构（Decimal 列以 unknown 接收，经 toNumOrNull 归一为 number） */
@@ -92,6 +104,9 @@ interface IngredientRowLike {
   name: string;
   alias: string | null;
   kind: string;
+  seasoningType: string | null;
+  ingredientTypeL1Id: number | null;
+  ingredientTypeL1?: { name: string | null } | null;
   l2Code: string | null;
   l3Code: string | null;
   purchaseUnit: string | null;
@@ -119,6 +134,9 @@ function rowToSummary(row: IngredientRowLike): AgentIngredientSummary {
     name: row.name,
     alias: row.alias,
     kind: row.kind,
+    seasoningType: row.seasoningType,
+    typeL1Id: row.ingredientTypeL1Id,
+    typeL1Name: row.ingredientTypeL1?.name ?? null,
     l2Code: row.l2Code,
     l3Code: row.l3Code,
     purchaseUnit: row.purchaseUnit,
@@ -155,6 +173,8 @@ async function findIngredientByName(name: string): Promise<IngredientRowLike | n
 export async function searchIngredients(args: {
   name?: string;
   l2Code?: string;
+  kind?: IngredientKind;
+  typeL1Id?: number;
 }): Promise<{
   exists: boolean;
   total: number;
@@ -162,8 +182,12 @@ export async function searchIngredients(args: {
 }> {
   const name = args.name?.trim();
   const l2Code = args.l2Code?.trim() || null;
+  const kind = args.kind;
+  const typeL1Id = args.typeL1Id;
 
   const where: Prisma.IngredientWhereInput = { deletedAt: null };
+  if (kind) where.kind = kind;
+  if (typeL1Id) where.ingredientTypeL1Id = typeL1Id;
   if (l2Code) where.l2Code = l2Code;
 
   if (!name) {
@@ -183,6 +207,8 @@ export async function searchIngredients(args: {
       { code: { contains: name } },
     ],
   };
+  if (kind) candidateWhere.kind = kind;
+  if (typeL1Id) candidateWhere.ingredientTypeL1Id = typeL1Id;
   if (l2Code) candidateWhere.l2Code = l2Code;
 
   // exists 用与建档完全一致的查重口径（忽略大小写与空格），不受 contains 漏检影响
@@ -213,6 +239,7 @@ export async function getIngredientDetail(args: {
   const row = await prisma.ingredient.findFirst({
     where,
     include: {
+      ingredientTypeL1: true,
       netIngredients: { where: { deletedAt: null }, orderBy: { id: "asc" } },
     },
   });
@@ -235,6 +262,14 @@ export async function getIngredientDetail(args: {
 
   return {
     ingredient: rowToSummary(row),
+    type: row.ingredientTypeL1
+      ? {
+          l1Id: row.ingredientTypeL1.id,
+          l1Code: row.ingredientTypeL1.code,
+          l1Name: row.ingredientTypeL1.name,
+          domain: row.ingredientTypeL1.domain,
+        }
+      : null,
     category: {
       l2Code: row.l2Code,
       l2Name: l2?.name ?? null,
@@ -277,12 +312,30 @@ async function missingL2Category(): Promise<AgentUpsertOutcome> {
   };
 }
 
-function kindConflict(existing: IngredientRowLike): AgentUpsertOutcome {
+async function missingTypeL1(kind: IngredientKind): Promise<AgentUpsertOutcome> {
+  if (kind === "food") return missingL2Category();
+  const types = await listIngredientTypes(kind);
+  const allowed = types.filter((entry) => entry.level === 1);
+  return {
+    status: "error",
+    code: "MISSING_TYPE_L1",
+    message: `${ingredientKindLabel(kind)}必须选择一级分类（typeL1Id）`,
+    issues: [{
+      path: "typeL1Id",
+      message: "typeL1Id：不能为空，必须从 list_ingredient_types 返回的一级分类中选择",
+      allowed: allowed.map((entry) => entry.id),
+    }],
+    allowedTypes: allowed,
+  };
+}
+
+function kindConflict(existing: IngredientRowLike, requestedKind: IngredientKind): AgentUpsertOutcome {
   const label = ingredientKindLabel(existing.kind);
+  const requestedLabel = ingredientKindLabel(requestedKind);
   return {
     status: "error",
     code: "KIND_CONFLICT",
-    message: `该名称已被${label}档案占用，食材工具不能改写${label}`,
+    message: `该名称已被${label}档案占用，当前${requestedLabel}不能改写${label}`,
     issues: [{ path: "name", message: `name：与既有${label}（${existing.code}）重名` }],
   };
 }
@@ -323,26 +376,32 @@ export async function upsertIngredient(
   }
   const data = parsed.data;
 
-  if (data.kind !== "food") {
+  if (raw.seasoningType) {
     return {
       status: "error",
-      code: "UNSUPPORTED_KIND",
-      message: "本期仅支持食材（kind=food）建档；调味品 / 香料暂未开放",
-      issues: [{ path: "kind", message: "kind：取值必须是：food 之一", allowed: ["food"] }],
+      code: "INVALID_FIELDS",
+      message: "请使用 typeL1Id 选择调味品 / 香料一级分类，不再使用旧字段 seasoningType",
+      issues: [{ path: "seasoningType", message: "seasoningType：请改用 typeL1Id" }],
     };
   }
-  if (data.seasoningType || data.typeL1Id) {
+  if (data.kind === "food" && data.typeL1Id) {
     return {
       status: "error",
       code: "INVALID_FIELDS",
       message: "食材（food）不能设置调味品 / 香料的类型字段",
       issues: [
-        ...(data.seasoningType
-          ? [{ path: "seasoningType", message: "seasoningType：食材不需要此字段" }]
-          : []),
-        ...(data.typeL1Id
-          ? [{ path: "typeL1Id", message: "typeL1Id：食材不需要此字段" }]
-          : []),
+        { path: "typeL1Id", message: "typeL1Id：食材不需要此字段" },
+      ],
+    };
+  }
+  if (data.kind !== "food" && (data.l2Code || data.l3Code)) {
+    return {
+      status: "error",
+      code: "INVALID_FIELDS",
+      message: `${ingredientKindLabel(data.kind)}使用 typeL1Id 分类，不使用 l2Code / l3Code`,
+      issues: [
+        ...(data.l2Code ? [{ path: "l2Code", message: "l2Code：调味品 / 香料不需要此字段" }] : []),
+        ...(data.l3Code ? [{ path: "l3Code", message: "l3Code：调味品 / 香料不需要此字段" }] : []),
       ],
     };
   }
@@ -353,7 +412,7 @@ export async function upsertIngredient(
   if (dup.exists) {
     const existing = await findIngredientByName(data.name);
     if (existing) {
-      if (existing.kind !== "food") return kindConflict(existing);
+      if (existing.kind !== data.kind) return kindConflict(existing, data.kind);
       if (!updateIfExists) {
         return {
           status: "exists",
@@ -375,6 +434,8 @@ export async function upsertIngredient(
         "yieldRate",
         "season",
         "storage",
+        "typeL1Id",
+        "defaultSupplierId",
       ] as const) {
         if (raw[field] !== undefined) updateInput[field] = raw[field];
       }
@@ -385,6 +446,7 @@ export async function upsertIngredient(
       } catch (error) {
         if (error instanceof IngredientServiceError) {
           if (error.code === "MISSING_CATEGORY") return missingL2Category();
+          if (error.code === "MISSING_TYPE") return missingTypeL1(data.kind);
           return serviceErrorOutcome(error);
         }
         throw error;
@@ -399,6 +461,7 @@ export async function upsertIngredient(
   } catch (error) {
     if (error instanceof IngredientServiceError) {
       if (error.code === "MISSING_CATEGORY") return missingL2Category();
+      if (error.code === "MISSING_TYPE") return missingTypeL1(data.kind);
       return serviceErrorOutcome(error);
     }
     throw error;

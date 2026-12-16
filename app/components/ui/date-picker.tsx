@@ -5,6 +5,7 @@ import { format, parseISO } from "date-fns";
 import { zhCN } from "date-fns/locale";
 import { CalendarIcon } from "lucide-react";
 import { Calendar } from "@/components/ui/calendar";
+import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
@@ -19,6 +20,8 @@ interface DatePickerProps {
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  id?: string;
+  clearable?: boolean;
   /** 在日期后追加星期，便于一眼确认是周几 */
   showWeekday?: boolean;
 }
@@ -29,6 +32,8 @@ export function DatePicker({
   placeholder = "请选择日期",
   className,
   disabled = false,
+  id,
+  clearable = false,
   showWeekday = false,
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
@@ -51,6 +56,7 @@ export function DatePicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
+        id={id}
         disabled={disabled}
         className={cn(
           "flex w-full items-center justify-start overflow-hidden whitespace-nowrap text-left skeu-trigger",
@@ -79,6 +85,21 @@ export function DatePicker({
           onSelect={handleSelect}
           locale={zhCN}
         />
+        {clearable && value && (
+          <div className="border-t border-skeu-border p-2">
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-8 w-full text-xs"
+              onClick={() => {
+                onChange?.("");
+                setOpen(false);
+              }}
+            >
+              清除日期
+            </Button>
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );

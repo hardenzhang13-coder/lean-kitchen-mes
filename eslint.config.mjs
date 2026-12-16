@@ -24,14 +24,14 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  // 交互视觉基线 v1：迁移期先告警，试点验收后改为 error。
+  // 交互视觉基线 v1：业务页面强制使用语义组件，避免视觉与交互再次分叉。
   // 业务页面使用 AppDialogContent 的语义尺寸，并避免新增 9–11px 字号。
   {
     files: ["app/**/*.tsx"],
     ignores: ["app/components/ui/**/*.tsx", "app/ui-kit/**/*.tsx"],
     rules: {
       "no-restricted-syntax": [
-        "warn",
+        "error",
         {
           selector:
             "JSXOpeningElement[name.name='DialogContent'] > JSXAttribute[name.name='className'] > Literal[value=/max-w-/]",
@@ -43,6 +43,17 @@ const eslintConfig = defineConfig([
             "JSXAttribute[name.name='className'] > Literal[value=/(?:text-\\[9px\\]|text-\\[10px\\]|text-\\[11px\\])/]",
           message:
             "交互视觉基线 v1 要求正文与辅助信息不小于 12px，请使用 text-xs。",
+        },
+        {
+          selector: "JSXAttribute[name.name='type'] > Literal[value='date']",
+          message:
+            "业务页面禁止使用原生日期输入框，请使用 app/components/ui/date-picker 的 DatePicker。",
+        },
+        {
+          selector:
+            "JSXAttribute[name.name='type'] > JSXExpressionContainer > Literal[value='date']",
+          message:
+            "业务页面禁止使用原生日期输入框，请使用 app/components/ui/date-picker 的 DatePicker。",
         },
       ],
     },

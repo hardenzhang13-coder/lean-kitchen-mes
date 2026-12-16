@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Copy, Power, PowerOff, ShieldOff } from "lucide-react";
 import { Input } from "@/app/components/ui/form-controls";
+import { DatePicker } from "@/app/components/ui/date-picker";
 import { FormField } from "@/app/components/ui/form-field";
 import { SelectField } from "@/app/components/ui/select-field";
 import { SkeuActionButton } from "@/app/components/ui/skeu-row-action";
@@ -125,7 +126,7 @@ export default function AgentSettingsPage() {
   return (
     <SimpleListPage<AgentCredential>
       title="Agent 接入"
-      description="为外部 AI Agent 签发机器令牌；令牌绑定真实用户，只允许访问 MCP 工具，操作记录在绑定用户名下"
+      description="连接 AI 助手管理食材、调味品和香料，写入操作记录在绑定用户名下"
       entityLabel="Agent 凭证"
       listUrl="/api/agent/credentials?page=1&pageSize=100"
       createLabel="签发令牌"
@@ -158,7 +159,7 @@ export default function AgentSettingsPage() {
           ),
         },
         {
-          header: "过期时间",
+          header: "到期时间",
           className: "w-[120px]",
           cell: (row) => row.expiresAt ? formatDate(row.expiresAt) : <EmptyValue />,
         },
@@ -234,11 +235,16 @@ export default function AgentSettingsPage() {
                   placeholder="请选择绑定用户"
                 />
               </FormField>
-              <FormField id="agent-expires" label="过期时间">
-                <Input
-                  type="date"
+              <FormField
+                id="agent-expires"
+                label="到期时间"
+                hint="留空表示长期有效；临时接入可设置到期日，到期后令牌自动失效。"
+              >
+                <DatePicker
                   value={form.expiresAt}
-                  onChange={(event) => setForm({ ...form, expiresAt: event.target.value })}
+                  onChange={(value) => setForm({ ...form, expiresAt: value })}
+                  placeholder="留空表示长期有效"
+                  clearable
                 />
               </FormField>
             </SimpleForm>

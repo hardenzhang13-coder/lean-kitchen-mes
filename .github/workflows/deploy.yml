@@ -3,11 +3,21 @@ name: deploy
 # 默认部署方式：
 # - 未配置 ACR_REGISTRY / ACR_NAMESPACE：沿用原来的服务器现场构建
 # - 已配置 ACR_REGISTRY / ACR_NAMESPACE：构建并推送镜像，服务器只拉取镜像
+# - 手动选择 server：强制服务器现场构建，用于 ACR 推送不稳定时快速发布
 #
 # 因此 ACR 是可选的加速方案，不配置也能正常部署。
 
 on:
   workflow_dispatch:
+    inputs:
+      build_mode:
+        description: "构建方式：auto 自动选择，server 强制服务器现场构建"
+        required: true
+        type: choice
+        default: auto
+        options:
+          - auto
+          - server
 
 permissions:
   contents: read
@@ -29,7 +39,7 @@ jobs:
 
   build:
     needs: [ci, production-preflight]
-    if: ${{ vars.ACR_REGISTRY != '' && vars.ACR_NAMESPACE != '' }}
+    if: ${{ inputs.build_mode != 'server' && vars.ACR_REGISTRY != '' && vars.ACR_NAMESPACE != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -124,7 +134,7 @@ jobs:
 
   deploy-server:
     needs: [ci, production-preflight]
-    if: ${{ vars.ACR_REGISTRY == '' || vars.ACR_NAMESPACE == '' }}
+    if: ${{ inputs.build_mode == 'server' || vars.ACR_REGISTRY == '' || vars.ACR_NAMESPACE == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

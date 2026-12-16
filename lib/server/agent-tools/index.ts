@@ -2,8 +2,9 @@ import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { logger } from "@/lib/server/logger";
-import { INGREDIENT_KINDS } from "@/lib/shared/ingredient-type";
+import { INGREDIENT_KINDS, INGREDIENT_TYPE_DOMAINS } from "@/lib/shared/ingredient-type";
 import { listIngredientCategories } from "./categories";
+import { listIngredientTypes } from "./types";
 import {
   searchIngredients,
   getIngredientDetail,
@@ -58,7 +59,7 @@ function errorResult(message: string): AgentToolResult {
 export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
   const server = new McpServer({
     name: "kmes-agent",
-    version: "1.0.0",
+    version: "1.1.0",
   });
 
   server.registerTool(
@@ -81,7 +82,7 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
         "注意：",
         "- 分类只能从本工具返回的清单里选，不要自行编造分类编码；",
         "- 若没有合适的分类，说明「没有合适的现有分类」，由人工在设置页新增，不要硬塞进一个不合适的分类；",
-        "- 调味品（调味料）与香料走另一套分类体系，不在本工具范围内。",
+        "- 调味品与香料不走本工具，请调用 list_ingredient_types。",
       ].join("\n"),
     },
     async () => {
@@ -104,26 +105,62 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
   );
 
   server.registerTool(
+    "list_ingredient_types",
+    {
+      title: "列出调味品或香料类型字典",
+      description: [
+        "列出 KMES 调味品或香料的启用中类型字典，用于选择原料档案的一级分类。",
+        "",
+        "参数：kind=seasoning（调味品）或 spice（香料）。",
+        "返回一级、二级分类的 id、code、名称、完整路径与已有原料数量。",
+        "原料档案建档时填写一级分类的 id 作为 typeL1Id；二级分类仅供后续转化产物使用。",
+        "分类只能从本工具返回的清单里选，不要编造 id 或编码。",
+      ].join("\n"),
+      inputSchema: {
+        kind: z.enum(INGREDIENT_TYPE_DOMAINS),
+      },
+    },
+    async (args) => {
+      try {
+        const types = await listIngredientTypes(args.kind);
+        return textResult({ total: types.length, kind: args.kind, types });
+      } catch (err) {
+        logger.error(
+          { err, userId: ctx.userId, tool: "list_ingredient_types" },
+          "Agent 工具执行失败"
+        );
+        return errorResult(
+          `读取原料类型字典失败：${err instanceof Error ? err.message : String(err)}`
+        );
+      }
+    }
+  );
+
+  server.registerTool(
     "search_ingredients",
     {
-      title: "查食材（建档前查重）",
+      title: "查原料（建档前查重）",
       description: [
-        "在 KMES 中按名称（或名称片段）查找既有食材档案，用于建档前查重。",
+        "在 KMES 中按名称（或名称片段）查找食材、调味品或香料档案，用于建档前查重。",
         "",
         "参数：",
-        "- name：要查的名称，支持部分匹配（同时匹配名称 / 别名 / 编码）；缺省时返回最近建档的食材",
+        "- name：要查的名称，支持部分匹配（同时匹配名称 / 别名 / 编码）；缺省时返回最近建档的原料",
         "- l2Code：可选，限定在某个二级分类内查（编码来自 list_ingredient_categories）",
+        "- kind：可选，food=食材、seasoning=调味品、spice=香料；缺省查全部原料",
+        "- typeL1Id：可选，限定在某个调味品 / 香料一级分类内查（id 来自 list_ingredient_types）",
         "",
         "返回：",
         "- exists：该名称是否已存在（查重口径与系统建档一致：忽略大小写与空格）",
         "- results：命中清单（id、code、name、kind、yieldRate 出成率、分类编码、参考价、每斤价等）",
         "",
-        "注意：exists=true 时不要直接建档（系统会拒绝重复）；应与用户确认是否为同一食材。",
+        "注意：exists=true 时不要直接建档（系统会拒绝重复）；应与用户确认是否为同一原料。",
         "确认要改档案时调 upsert_ingredient 并带 update_if_exists=true。",
       ].join("\n"),
       inputSchema: {
         name: z.string().max(100).optional(),
         l2Code: z.string().max(20).optional(),
+        kind: z.enum(INGREDIENT_KINDS).optional(),
+        typeL1Id: z.number().int().positive().optional(),
       },
     },
     async (args) => {
@@ -135,7 +172,7 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
           "Agent 工具执行失败"
         );
         return errorResult(
-          `查询食材失败：${err instanceof Error ? err.message : String(err)}`
+          `查询原料失败：${err instanceof Error ? err.message : String(err)}`
         );
       }
     }
@@ -144,9 +181,9 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
   server.registerTool(
     "get_ingredient_detail",
     {
-      title: "读取食材档案全貌",
+      title: "读取原料档案全貌",
       description: [
-        "按 id 或编码读取单个食材档案全貌：基础字段、出成率、分类、参考价与派生每斤价，",
+        "按 id 或编码读取单个食材、调味品或香料档案全貌：基础字段、出成率、分类、参考价与派生每斤价，",
         "以及由它转化的净料清单（含各自出成率与封装规格 g）。",
         "",
         "参数：id 与 code 至少给一个（同时给时任一命中即返回）。",
@@ -174,7 +211,7 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
             JSON.stringify({
               status: "error",
               code: "NOT_FOUND",
-              message: "未找到该食材档案（可能已删除）",
+              message: "未找到该原料档案（可能已删除）",
             })
           );
         }
@@ -185,7 +222,7 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
           "Agent 工具执行失败"
         );
         return errorResult(
-          `读取食材详情失败：${err instanceof Error ? err.message : String(err)}`
+          `读取原料详情失败：${err instanceof Error ? err.message : String(err)}`
         );
       }
     }
@@ -194,17 +231,18 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
   server.registerTool(
     "upsert_ingredient",
     {
-      title: "建档或更新食材",
+      title: "建档或更新原料",
       description: [
-        "在 KMES 中建档（或按名称更新）一个食材档案（原料）。所有校验由 KMES 执行，",
+        "在 KMES 中建档（或按名称更新）一个食材、调味品或香料档案。所有校验由 KMES 执行，",
         "校验不过会返回结构化 issues，按提示修正后重试即可，无需人工介入。",
         "",
         "口径陷阱（系统性填错重灾区，务必先读）：",
         "- latestRefPrice 是「每个采购单位」的参考价，不是每斤价。采购单位为箱（如 19斤/箱）时必须填整箱价——填每斤价会导致金额错 19 倍",
         "- yieldRate 是百分数（78 表示 78%，不是 0.78）；范围 0.01–500；上浆挂糊类可大于 100",
-        "- l2Code / l3Code 只能来自 list_ingredient_categories 返回的编码，不要编造",
+        "- food 使用 l2Code / l3Code，编码来自 list_ingredient_categories",
+        "- seasoning / spice 使用 typeL1Id，id 来自 list_ingredient_types；不要使用 l2Code / l3Code",
         "- purchaseSpec 是自由文本规格（如「3斤/箱」），系统会尝试解析并换算每斤价",
-        "- kind 本期仅支持 food（食材）；调味品 / 香料暂未开放",
+        "- kind 支持 food（食材）、seasoning（调味品）、spice（香料）",
         "",
         "行为：",
         "- 名称不存在 → 建档，返回 status=created 与档案编号（ING-****）",
@@ -218,6 +256,7 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
         kind: z.enum(INGREDIENT_KINDS).optional(),
         l2Code: z.string().max(20).optional(),
         l3Code: z.string().max(20).optional(),
+        typeL1Id: z.number().int().positive().optional(),
         purchaseUnit: z.string().max(20).optional(),
         stockUnit: z.string().max(20).optional(),
         unitsPerPurchase: z.number().int().optional(),
@@ -227,6 +266,7 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
         yieldRate: z.number().optional(),
         season: z.string().max(50).optional(),
         storage: z.string().max(50).optional(),
+        defaultSupplierId: z.number().int().positive().optional(),
         update_if_exists: z.boolean().optional(),
       },
     },
@@ -243,7 +283,7 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
           "Agent 工具执行失败"
         );
         return errorResult(
-          `写入食材失败：${err instanceof Error ? err.message : String(err)}`
+          `写入原料失败：${err instanceof Error ? err.message : String(err)}`
         );
       }
     }

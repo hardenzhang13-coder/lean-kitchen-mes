@@ -30,7 +30,7 @@ export interface AgentCategoryEntry {
 /**
  * 读取启用中的食材分类字典（仅食材域）。
  *
- * 调味品 / 香料走独立的类型字典体系（IngredientTypeL1/L2），不在本工具范围内。
+ * 调味品 / 香料走独立的类型字典体系，由 list_ingredient_types 提供。
  */
 export async function listIngredientCategories(): Promise<
   AgentCategoryEntry[]

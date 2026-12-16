@@ -137,6 +137,8 @@ GitHub 仓库 → **Actions → deploy → Run workflow**。
 - 部署工作流先复用 `CI` 工作流，TypeScript、ESLint、Jest、Prisma 零差异和构建全部通过后才会进入部署。
 - 没有配置 `ACR_REGISTRY` / `ACR_NAMESPACE` 时：自动在服务器上构建镜像；
 - 配置了这两个 ACR 变量时：自动切换为 CI 预构建镜像模式。
+- ACR 推送超时或不稳定时，手动运行工作流并将 `build_mode` 选为 `server`，强制使用服务器现场构建；无需修改仓库变量。
+- 无论选择哪种构建方式，CI、生产只读预检、迁移、seed、字典基线、web 切换与健康检查顺序都不变。
 
 生产切换顺序固定为：
 

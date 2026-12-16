@@ -132,12 +132,12 @@ const SETTING_GROUPS: SettingsGroup[] = [
   },
   {
     key: "integration",
-    title: "系统集成",
+    title: "智能连接器",
     items: [
       {
         href: "/settings/agent",
         label: "Agent 接入",
-        desc: "管理外部 AI Agent 的机器令牌与访问权限",
+        desc: "连接 AI 助手，查询和录入食材、调味品和香料资料",
         icon: Bot,
         tileClass:
           "bg-[linear-gradient(180deg,#8FA3B8_0%,#5C738C_100%)] shadow-[0_2px_5px_rgba(92,115,140,0.40),0_5px_14px_rgba(15,23,42,0.10)] group-hover:shadow-[0_4px_10px_rgba(92,115,140,0.48),0_9px_24px_rgba(15,23,42,0.16)]",
