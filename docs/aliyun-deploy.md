@@ -272,3 +272,14 @@ DEPLOY_HOST=<公网IP> ./deploy.sh
 - 服务器代码必须用 **git clone** 管理；后续更新先 push，再人工触发 GitHub Actions 或执行 `./deploy.sh`
 - ACR 镜像地址和登录凭证只放在 GitHub Secrets / Variables 及服务器 Docker 配置中，不要写入仓库
 - 旧 Zeabur 数据已过期无法迁移，系统从 seed 基础数据重新开始
+
+### Docker 空间清理
+
+服务器构建会累积悬空镜像和构建缓存。优先使用 GitHub Actions 的 `production-cleanup` 工作流：
+
+1. 输入确认字符串 `CLEAN_DOCKER_CACHE`。
+2. 工作流先记录当前 web 镜像 ID，并确认回滚镜像存在。
+3. 只执行 `docker image prune --force` 和 `docker builder prune --force`。
+4. 清理后复核 web 镜像 ID 未变、容器健康、回滚镜像仍存在、健康接口通过。
+
+不要使用 `docker system prune -a` 清理生产机，它可能删除仍保留作回滚点的带标签镜像。
