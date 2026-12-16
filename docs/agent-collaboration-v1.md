@@ -1,6 +1,6 @@
 # 外部 AI Agent 协作 v1
 
-> 状态：已实现最小可用闭环。
+> 状态：已上线，生产发布与未认证访问验收通过。
 > 需求正本：`docs/agent-collaboration-requirement-card.md`。
 
 ## 1. 能力边界
