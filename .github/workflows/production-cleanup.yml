@@ -1,0 +1,63 @@
+name: production-cleanup
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "输入 CLEAN_DOCKER_CACHE 确认清理悬空镜像和未使用构建缓存"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 安全清理 Docker 悬空镜像与构建缓存
+        uses: appleboy/ssh-action@v1
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          WEB_CONTAINER: lean-kms-v3-web-1
+          ROLLBACK_IMAGE: crpi-exj9crbkb76mnyhu.cn-hangzhou.personal.cr.aliyuncs.com/lean-kitchen/lean-kms-web:be18230400adb0a4f9db50cc1171c3872b88fe36
+        with:
+          host: ${{ secrets.ALIYUN_HOST }}
+          port: ${{ secrets.ALIYUN_PORT || 22 }}
+          username: ${{ secrets.ALIYUN_USER }}
+          key: ${{ secrets.ALIYUN_SSH_KEY }}
+          command_timeout: 10m
+          envs: CONFIRM,WEB_CONTAINER,ROLLBACK_IMAGE
+          script: |
+            set -eu
+            test "$CONFIRM" = "CLEAN_DOCKER_CACHE"
+            cd /opt/lean-kms-v3
+
+            before_image=$(docker inspect --format '{{.Image}}' "$WEB_CONTAINER")
+            test "$(docker inspect --format '{{.State.Health.Status}}' "$WEB_CONTAINER")" = "healthy"
+            docker image inspect "$ROLLBACK_IMAGE" >/dev/null
+
+            echo '=== cleanup before ==='
+            df -h /
+            docker system df
+
+            docker image prune --force
+            docker builder prune --force
+
+            echo '=== cleanup verification ==='
+            after_image=$(docker inspect --format '{{.Image}}' "$WEB_CONTAINER")
+            test "$before_image" = "$after_image"
+            test "$(docker inspect --format '{{.State.Health.Status}}' "$WEB_CONTAINER")" = "healthy"
+            docker image inspect "$ROLLBACK_IMAGE" >/dev/null
+            curl --fail --silent --show-error http://127.0.0.1/api/health >/dev/null
+            docker compose ps
+
+            echo '=== cleanup after ==='
+            df -h /
+            docker system df
+
