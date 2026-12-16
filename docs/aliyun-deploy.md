@@ -139,6 +139,7 @@ GitHub 仓库 → **Actions → deploy → Run workflow**。
 - 配置了这两个 ACR 变量时：自动切换为 CI 预构建镜像模式。
 - ACR 推送超时或不稳定时，手动运行工作流并将 `build_mode` 选为 `server`，强制使用服务器现场构建；无需修改仓库变量。
 - 无论选择哪种构建方式，CI、生产只读预检、迁移、seed、字典基线、web 切换与健康检查顺序都不变。
+- 类型检查与镜像编译分离：`ci/static` 已对发布 SHA 执行 `npx tsc --noEmit`，服务器 Docker 构建设置 `NEXT_BUILD_SKIP_TYPECHECK=1`，只生成 Next.js 产物，避免在 2 核服务器上重复执行同一类型检查。该设置只存在于 Docker builder，本地与 CI 的 `npm run build` 仍执行完整类型检查。
 
 生产切换顺序固定为：
 

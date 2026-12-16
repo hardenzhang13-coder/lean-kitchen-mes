@@ -16,6 +16,9 @@ RUN --mount=type=cache,target=/root/.npm \
 FROM node:24-alpine AS builder
 ARG PRISMA_ENGINES_MIRROR=https://registry.npmmirror.com/-/binary/prisma
 ENV PRISMA_ENGINES_MIRROR="${PRISMA_ENGINES_MIRROR}"
+# deploy.yml 的 ci 作业已对同一 SHA 完成 TypeScript 门禁；这里只构建产物。
+ENV NEXT_BUILD_SKIP_TYPECHECK=1 \
+    NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .

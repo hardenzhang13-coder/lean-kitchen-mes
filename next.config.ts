@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
   output: "standalone",
   transpilePackages: ["jose"],
   poweredByHeader: false,
+  typescript: {
+    // CI 已对同一提交执行 tsc；服务器镜像构建跳过重复检查，避免低配主机长时间换页。
+    ignoreBuildErrors: process.env.NEXT_BUILD_SKIP_TYPECHECK === "1",
+  },
   async redirects() {
     return [
       { source: "/dictionaries", destination: "/settings", permanent: true },
