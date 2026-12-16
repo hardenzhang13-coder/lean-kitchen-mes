@@ -2,6 +2,15 @@
 
 > 按日期记录核心推进过程，包括技术决策、问题解决、功能交付。
 
+## 2026-12-16 — P0 发布阻塞解决，外部 Agent 正式上线
+
+- 发布 SHA：`fa5ac2dfb4bd065a0a9cc0bdd28bc1181865bf5f`；工作流 https://github.com/hardenzhang13-coder/lean-kitchen-mes/actions/runs/49764339526 结论 `success`。
+- 服务器现场构建约 12 分钟完成：CI 类型门禁通过，Docker 编译 63 秒、跳过重复类型检查、静态生成与镜像导出成功。
+- 生产迁移 `20261214103000_add_agent_credentials`、seed、字典基线、web 切换和健康检查全部成功。
+- 生产验收：`/login` 200、`/api/health` 200、未认证 `/api/agent/mcp` 401。
+- 回滚点：`be18230400adb0a4f9db50cc1171c3872b88fe36`。
+- 下一阶段转入核心业务浏览器回归，不再扩展 Agent 工具范围。
+
 ## 2026-12-16 — Agent 本地人工验收通过
 
 - 启动本地验收服务，确认 60 个迁移均已应用；使用 `127.0.0.1:3001` 避开 `localhost:3000` 的旧 IPv6 服务。
