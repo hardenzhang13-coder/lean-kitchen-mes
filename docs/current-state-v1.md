@@ -1,6 +1,6 @@
 # 项目当前状态 v1
 
-> 校准日期：2026-12-16
+> 校准日期：2026-12-18
 > 代码基线：`main`（以 `git log -1` 为准）
 > 本文只记录仓库当前事实，不替代生产部署结论；生产状态以 GitHub Actions `deploy` 成功记录和服务器只读复核为准。
 
@@ -62,12 +62,11 @@
 
 ## 3.1 最近生产发布
 
-- 发布 SHA：`fa5ac2dfb4bd065a0a9cc0bdd28bc1181865bf5f`。
-- 工作流：[deploy #61](https://github.com/hardenzhang13-coder/lean-kitchen-mes/actions/runs/49764339526)，结论 `success`。
-- 数据库：应用迁移 `20261214103000_add_agent_credentials`，seed 与字典基线成功。
-- 构建：服务器现场构建；CI 完成 TypeScript 门禁，Docker 仅编译产物，构建与部署作业约 12 分钟。
-- 验收：`/login` 200、`/api/health` 200、未认证 `/api/agent/mcp` 401。
-- 回滚点：`be18230400adb0a4f9db50cc1171c3872b88fe36`。
+- 发布 SHA：`a0427434e6ea6f296205b8e573b6e5c3e07c3c26`。
+- 工作流：[deploy #62](https://github.com/hardenzhang13-coder/lean-kitchen-mes/actions/runs/50211098430)，结论 `success`。
+- 数据库：无新迁移；`migrate deploy`、seed 与字典基线成功。
+- 构建：服务器现场构建；CI 五项门禁全部通过，生产预检、web 切换与健康检查成功。
+- 回滚点：`fa5ac2dfb4bd065a0a9cc0bdd28bc1181865bf5f`。
 - 空间清理：Docker 构建缓存回收约 5.09 GB，磁盘使用率 77% → 66%，可用空间约 13 GiB；运行容器与回滚镜像保留。
 
 历史方案可以描述过去，但不得覆盖当前正本。发现冲突时先修正正本，再更新引用文档。
