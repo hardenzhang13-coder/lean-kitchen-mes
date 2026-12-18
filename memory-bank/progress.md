@@ -2,6 +2,13 @@
 
 > 按日期记录核心推进过程，包括技术决策、问题解决、功能交付。
 
+## 2026-12-18 — 采购契约样板生产部署
+
+- 发布 SHA：`a0427434e6ea6f296205b8e573b6e5c3e07c3c26`；PR #23 已合并。
+- 部署工作流：https://github.com/hardenzhang13-coder/lean-kitchen-mes/actions/runs/50211098430 ，结论 `success`。
+- 主分支 `static`、`test`、`prisma`、`browser`、`build` 全部通过；生产只读预检、服务器现场构建、迁移、seed、字典基线、web 切换与健康检查全部成功。
+- 本次无 Schema 或新迁移；回滚点为上次成功部署 `fa5ac2dfb4bd065a0a9cc0bdd28bc1181865bf5f`。
+
 ## 2026-12-17 — 采购契约样板与完整闭环验收
 
 - 采购 API 增加统一序列化层，金额、数量、单价与换算字段稳定返回 number；创建、修改、作废、撤销作废和删除均返回最新采购单实体。
