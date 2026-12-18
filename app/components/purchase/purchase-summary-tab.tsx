@@ -13,6 +13,7 @@ import { apiGet } from "@/lib/client/api";
 import { formatMoney } from "@/lib/shared/display-format";
 import { toDateInputValue } from "@/lib/shared/date-format";
 import { toast } from "sonner";
+import { getErrorMessage } from "@/lib/shared/error-utils";
 import type { PurchaseExportFilters, PurchaseSummary } from "./purchase-types";
 import { PURCHASE_DATE_RANGE_PRESETS } from "./purchase-date-range";
 
@@ -31,8 +32,8 @@ export function PurchaseSummaryTab({ stores, onFiltersChange }: { stores: Array<
       if (storeId) params.set("storeId", storeId);
       const result = await apiGet<PurchaseSummary>(`/api/purchase-orders/summary?${params.toString()}`);
       setData(result);
-    } catch {
-      toast.error("获取采购汇总失败");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
     } finally {
       setLoading(false);
     }

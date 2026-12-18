@@ -22,6 +22,7 @@ interface SelectFieldProps {
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  ariaLabel?: string;
 }
 
 export function SelectField({
@@ -31,13 +32,14 @@ export function SelectField({
   placeholder = "请选择",
   disabled = false,
   className = "",
+  ariaLabel,
 }: SelectFieldProps) {
   // Radix SelectValue 在下拉未打开过时不认识选项 label，会回退渲染原始 value。
   // 显式传入匹配到的 label，保证有值时始终显示中文文案。
   const selectedLabel = options.find((o) => o.value === value)?.label;
   return (
     <Select value={value} onValueChange={(v) => v && onChange(v)} disabled={disabled}>
-      <SelectTrigger className={cn("skeu-trigger w-full", className)}>
+      <SelectTrigger className={cn("skeu-trigger w-full", className)} aria-label={ariaLabel}>
         <SelectValue placeholder={placeholder}>{selectedLabel}</SelectValue>
       </SelectTrigger>
       <SelectContent className="skeu-popover">

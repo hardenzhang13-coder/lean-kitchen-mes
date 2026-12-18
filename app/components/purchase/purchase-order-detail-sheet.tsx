@@ -21,6 +21,7 @@ import { Textarea } from "@/app/components/ui/form-controls";
 import { apiDelete, apiGetPaginated, apiPost } from "@/lib/client/api";
 import { PURCHASE_ORDER_STATUS, PURCHASE_REVISION_ACTION_LABELS } from "@/lib/shared/purchase";
 import { formatDateTime, formatMoney } from "@/lib/shared/display-format";
+import { getErrorMessage } from "@/lib/shared/error-utils";
 import { canAccessApi } from "@/lib/shared/access-control";
 import { useCurrentRole } from "@/lib/client/use-current-role";
 import { toast } from "sonner";
@@ -81,8 +82,8 @@ export function PurchaseOrderDetailSheet({
         `/api/purchase-orders/${order.id}/revisions?page=1&pageSize=100`
       );
       setRevisions(result.items);
-    } catch {
-      toast.error("获取修订记录失败");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
     } finally {
       setRevisionLoading(false);
     }
@@ -125,8 +126,8 @@ export function PurchaseOrderDetailSheet({
       setAction(null);
       setReason("");
       onChanged(action === "delete");
-    } catch {
-      toast.error("操作失败，请稍后重试");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
     } finally {
       setSubmitting(false);
     }

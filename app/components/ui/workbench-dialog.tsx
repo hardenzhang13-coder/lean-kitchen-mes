@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, DialogTitle } from "@/components/ui/dialog";
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
 import { cn } from "@/lib/shared/utils";
 
@@ -46,7 +46,7 @@ export function WorkbenchDialog({
       >
         <div className="flex shrink-0 items-start justify-between gap-6 border-b border-skeu-border skeu-surface px-6 pt-6 pb-4 pr-16">
           <div className="min-w-0">
-            <h2 className="text-lg font-bold tracking-tight">{title}</h2>
+            <DialogTitle className="text-lg font-bold tracking-tight">{title}</DialogTitle>
             {description ? (
               <div className="mt-1 text-[13px] text-muted-foreground">
                 {description}

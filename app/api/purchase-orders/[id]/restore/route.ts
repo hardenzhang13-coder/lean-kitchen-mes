@@ -7,6 +7,7 @@ import { validateBody } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
 import { isRecordNotFoundError } from "@/lib/server/purchase-order-utils";
 import { PurchaseOrderConflictError, restorePurchaseOrder } from "@/lib/server/purchase-order-service";
+import { serializePurchaseOrder } from "@/lib/server/purchase-order-serializer";
 
 export async function POST(
   req: NextRequest,
@@ -22,7 +23,7 @@ export async function POST(
     const user = getUserFromRequest(req);
     if (!user) return badRequest("未获取到当前用户");
 
-    await restorePurchaseOrder(idValidation.data.id, validation.data, { userId: user.userId, username: user.username, name: user.name });
+    const result = await restorePurchaseOrder(idValidation.data.id, validation.data, { userId: user.userId, username: user.username, name: user.name });
 
     await logOperation(req, {
       action: "UPDATE",
@@ -30,7 +31,7 @@ export async function POST(
       entityId: idValidation.data.id,
       description: `撤销作废采购单 ${idValidation.data.id}：${validation.data.reason}`,
     });
-    return success({ message: "采购单已恢复" });
+    return success(serializePurchaseOrder(result));
   } catch (err) {
     if (err instanceof Error && err.name === "PurchaseOrderValidationError") return badRequest(err.message);
     if (err instanceof PurchaseOrderConflictError) return conflict(err.message);

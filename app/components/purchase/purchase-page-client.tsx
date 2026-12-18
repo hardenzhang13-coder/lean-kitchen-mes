@@ -15,6 +15,7 @@ import { PurchaseLedgerDetailDialog } from "./purchase-ledger-detail-dialog";
 import { PurchaseExportDialog } from "./purchase-export-dialog";
 import { apiGet } from "@/lib/client/api";
 import { toast } from "sonner";
+import { getErrorMessage } from "@/lib/shared/error-utils";
 import type { PurchaseExportFilters, PurchaseLedgerRow, PurchaseOrder } from "./purchase-types";
 
 type TabKey = "ledger" | "orders" | "summary";
@@ -47,7 +48,7 @@ export function PurchasePageClient() {
     ]).then(([storeList, supplierList]) => {
       setStores(storeList);
       setSuppliers(supplierList);
-    }).catch(() => toast.error("加载基础数据失败"));
+    }).catch((error: unknown) => toast.error(getErrorMessage(error)));
   }, []);
 
   const loadOrder = useCallback(async (id: number) => {
@@ -55,9 +56,9 @@ export function PurchasePageClient() {
     try {
       const detail = await apiGet<PurchaseOrder>(`/api/purchase-orders/${id}`);
       setSelectedOrder(detail);
-    } catch {
+    } catch (error) {
       setSelectedOrder(null);
-      toast.error("获取采购单详情失败");
+      toast.error(getErrorMessage(error));
     } finally {
       setDetailLoading(false);
     }

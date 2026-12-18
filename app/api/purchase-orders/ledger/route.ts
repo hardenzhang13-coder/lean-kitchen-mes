@@ -6,6 +6,7 @@ import { purchaseOrderQuerySchema } from "@/lib/server/schemas/purchase-order";
 import { validateQuery } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
 import { buildPurchaseOrderItemWhere } from "@/lib/server/purchase-order-utils";
+import { serializePurchaseOrderItem } from "@/lib/server/purchase-order-serializer";
 
 export async function GET(req: NextRequest) {
   try {
@@ -43,7 +44,7 @@ export async function GET(req: NextRequest) {
     ]);
 
     const rows = items.map((item) => ({
-      ...item,
+      ...serializePurchaseOrderItem(item),
       orderId: item.order.id,
       orderCode: item.order.code,
       purchaseDate: item.order.purchaseDate.toISOString().slice(0, 10),
