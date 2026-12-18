@@ -154,10 +154,10 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
           <div className="min-h-0 min-w-0 overflow-auto xl:pr-1">
             <FormSection title="单据信息" cols={1} className="h-full">
               <FormField label="采购日期" required><DatePicker value={form.purchaseDate} onChange={(value) => setField("purchaseDate", value)} /></FormField>
-              <FormField label="门店" required><SelectField value={form.storeId} onChange={(value) => setField("storeId", value)} options={stores.map((store) => ({ value: String(store.id), label: store.name }))} placeholder="选择门店" /></FormField>
+              <FormField label="门店" required><SelectField value={form.storeId} onChange={(value) => setField("storeId", value)} options={stores.map((store) => ({ value: String(store.id), label: store.name }))} placeholder="选择门店" ariaLabel="选择门店" /></FormField>
               <FormField label="供应商" required>
                 <div className="flex min-w-0 flex-1 gap-2">
-                  <SupplierSelect className="min-w-0 flex-1" value={supplierId ?? ""} onChange={(id) => setField("supplierId", id ? String(id) : "")} />
+                  <SupplierSelect className="min-w-0 flex-1" value={supplierId ?? ""} onChange={(id) => setField("supplierId", id ? String(id) : "")} ariaLabel="选择供应商" />
                   <SkeuButton variant="outline" size="icon" onClick={() => setSupplierCreateOpen(true)} aria-label="新增供应商"><Plus className="h-4 w-4" /></SkeuButton>
                 </div>
               </FormField>

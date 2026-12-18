@@ -16,6 +16,7 @@ import { formatMoney } from "@/lib/shared/display-format";
 import { DEFAULT_PAGE_SIZE } from "@/lib/client/use-pagination";
 import { apiGet, apiGetPaginated } from "@/lib/client/api";
 import { toast } from "sonner";
+import { getErrorMessage } from "@/lib/shared/error-utils";
 import type { PurchaseExportFilters, PurchaseLedgerRow, PurchaseSummary } from "./purchase-types";
 import { PURCHASE_DATE_RANGE_PRESETS } from "./purchase-date-range";
 import { PURCHASE_ORDER_STATUS } from "@/lib/shared/purchase";
@@ -64,8 +65,8 @@ export function PurchaseLedgerTab({
       setRows(ledger.items);
       setTotalItems(ledger.totalItems);
       setSummary(metrics);
-    } catch {
-      toast.error("获取采购流水失败");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
     } finally {
       setLoading(false);
     }

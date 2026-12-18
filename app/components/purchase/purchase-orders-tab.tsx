@@ -16,6 +16,7 @@ import { formatMoney } from "@/lib/shared/display-format";
 import { DEFAULT_PAGE_SIZE } from "@/lib/client/use-pagination";
 import { apiGetPaginated } from "@/lib/client/api";
 import { toast } from "sonner";
+import { getErrorMessage } from "@/lib/shared/error-utils";
 import type { PurchaseExportFilters, PurchaseOrder } from "./purchase-types";
 import { PURCHASE_DATE_RANGE_PRESETS } from "./purchase-date-range";
 import { PURCHASE_ORDER_STATUS } from "@/lib/shared/purchase";
@@ -57,8 +58,8 @@ export function PurchaseOrdersTab({
       const result = await apiGetPaginated<PurchaseOrder>(`/api/purchase-orders?${params.toString()}`);
       setOrders(result.items);
       setTotalItems(result.totalItems);
-    } catch {
-      toast.error("获取采购单失败");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
     } finally {
       setLoading(false);
     }

@@ -43,6 +43,7 @@ interface SelectTableModeProps<T extends Record<string, unknown>> {
   displayValue?: (row: T) => string;
   confirmSelection?: boolean;
   className?: string;
+  ariaLabel?: string;
 }
 
 export function SelectTableMode<T extends Record<string, unknown>>({
@@ -61,6 +62,7 @@ export function SelectTableMode<T extends Record<string, unknown>>({
   displayValue,
   confirmSelection = false,
   className,
+  ariaLabel,
 }: SelectTableModeProps<T>) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -128,6 +130,7 @@ export function SelectTableMode<T extends Record<string, unknown>>({
       <SkeuComboboxTrigger
         label={selectedRow ? displayLabel : undefined}
         placeholder={placeholder}
+        aria-label={ariaLabel}
         disabled={disabled}
         open={open}
         onClick={() => setOpen(true)}

@@ -18,6 +18,7 @@ interface SupplierSelectProps {
   placeholder?: string;
   disabled?: boolean;
   className?: string;
+  ariaLabel?: string;
 }
 
 export function SupplierSelect({
@@ -26,6 +27,7 @@ export function SupplierSelect({
   placeholder = "选择供应商",
   disabled = false,
   className,
+  ariaLabel,
 }: SupplierSelectProps) {
   const [data, setData] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,6 +64,7 @@ export function SupplierSelect({
       confirmSelection={true}
       displayValue={(row) => row.name}
       className={className}
+      ariaLabel={ariaLabel}
     />
   );
 }

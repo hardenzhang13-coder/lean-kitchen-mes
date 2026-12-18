@@ -8,6 +8,7 @@ import { validateBody } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
 import { isRecordNotFoundError } from "@/lib/server/purchase-order-utils";
 import { PurchaseOrderConflictError, deletePurchaseOrder, updatePurchaseOrder } from "@/lib/server/purchase-order-service";
+import { serializePurchaseOrder } from "@/lib/server/purchase-order-serializer";
 
 export async function GET(
   _req: NextRequest,
@@ -30,7 +31,15 @@ export async function GET(
       },
     });
     if (!order) return notFound("采购单不存在");
-    return success({ ...order, revisionCount: order._count.revisions });
+    return success({
+      ...serializePurchaseOrder(order),
+      store: order.store,
+      supplier: order.supplier,
+      createdBy: order.createdBy,
+      updatedBy: order.updatedBy,
+      voidedBy: order.voidedBy,
+      revisionCount: order._count.revisions,
+    });
   } catch (err) {
     logger.error({ err }, "GET /api/purchase-orders/[id] failed");
     return internalError("获取采购单失败");
@@ -52,7 +61,7 @@ export async function PATCH(
     const user = getUserFromRequest(req);
     if (!user) return badRequest("未获取到当前用户");
 
-    await updatePurchaseOrder(idValidation.data.id, input, { userId: user.userId, username: user.username, name: user.name });
+    const result = await updatePurchaseOrder(idValidation.data.id, input, { userId: user.userId, username: user.username, name: user.name });
 
     await logOperation(req, {
       action: "UPDATE",
@@ -60,7 +69,7 @@ export async function PATCH(
       entityId: idValidation.data.id,
       description: `修改采购单 ${idValidation.data.id}`,
     });
-    return success({ message: "采购单已更新" });
+    return success(serializePurchaseOrder(result));
   } catch (err) {
     if (err instanceof Error && err.name === "PurchaseOrderValidationError") return badRequest(err.message);
     if (err instanceof PurchaseOrderConflictError) return conflict(err.message);
@@ -84,7 +93,7 @@ export async function DELETE(
     const user = getUserFromRequest(req);
     if (!user) return badRequest("未获取到当前用户");
 
-    await deletePurchaseOrder(idValidation.data.id, validation.data, { userId: user.userId, username: user.username, name: user.name });
+    const result = await deletePurchaseOrder(idValidation.data.id, validation.data, { userId: user.userId, username: user.username, name: user.name });
 
     await logOperation(req, {
       action: "DELETE",
@@ -92,7 +101,7 @@ export async function DELETE(
       entityId: idValidation.data.id,
       description: `删除已作废采购单 ${idValidation.data.id}：${validation.data.reason}`,
     });
-    return success({ message: "采购单已删除" });
+    return success(serializePurchaseOrder(result));
   } catch (err) {
     if (err instanceof Error && err.name === "PurchaseOrderValidationError") return badRequest(err.message);
     if (err instanceof PurchaseOrderConflictError) return conflict(err.message);

@@ -21,6 +21,7 @@ import { apiDownload, apiGet } from "@/lib/client/api";
 import { toast } from "sonner";
 import { toDateInputValue } from "@/lib/shared/date-format";
 import { formatMoney } from "@/lib/shared/display-format";
+import { getErrorMessage } from "@/lib/shared/error-utils";
 import type { PurchaseExportFilters } from "./purchase-types";
 
 type PreviewData = {
@@ -115,7 +116,7 @@ export function PurchaseExportDialog({
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
           setPreview(null);
-          toast.error("生成导出预览失败");
+          toast.error(getErrorMessage(error));
         }
       } finally {
         if (!controller.signal.aborted) setPreviewLoading(false);
@@ -155,8 +156,8 @@ export function PurchaseExportDialog({
       URL.revokeObjectURL(url);
       toast.success("导出完成");
       onOpenChange(false);
-    } catch {
-      toast.error("导出失败");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
     } finally {
       setExporting(false);
     }

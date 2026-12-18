@@ -8,6 +8,7 @@ import { apiPatch, apiPost } from "@/lib/client/api";
 import { buildGramFactors } from "@/lib/shared/unit-conversion";
 import { resolvePurchaseSpec } from "@/lib/shared/spec-parser";
 import { toDateInputValue } from "@/lib/shared/date-format";
+import { getErrorMessage } from "@/lib/shared/error-utils";
 import type { PurchaseCategory } from "@/lib/shared/purchase";
 import type { PurchaseIngredientOption } from "./ingredient-picker-dialog";
 import type { PurchaseDraftItem } from "./purchase-order-items-table";
@@ -134,8 +135,8 @@ export function usePurchaseOrderForm(order: PurchaseOrder | undefined, units: Un
         : apiPost<PurchaseOrder>("/api/purchase-orders", payload));
       toast.success(order ? "采购单已更新" : "采购单已保存");
       return true;
-    } catch {
-      toast.error(order ? "更新采购单失败" : "保存采购单失败");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
       return false;
     }
   }, [order]);

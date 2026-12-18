@@ -7,6 +7,7 @@ import { validateBody, validateQuery } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
 import { buildPurchaseOrderWhere } from "@/lib/server/purchase-order-utils";
 import { createPurchaseOrder } from "@/lib/server/purchase-order-service";
+import { serializePurchaseOrder } from "@/lib/server/purchase-order-serializer";
 
 export async function GET(req: NextRequest) {
   try {
@@ -35,7 +36,10 @@ export async function GET(req: NextRequest) {
       prisma.purchaseOrder.count({ where }),
     ]);
 
-    return paginated(rows, {
+    return paginated(rows.map((order) => ({
+      ...serializePurchaseOrder(order),
+      createdBy: order.createdBy,
+    })), {
       page: query.page,
       pageSize: query.pageSize,
       totalItems,
@@ -64,7 +68,7 @@ export async function POST(req: NextRequest) {
       entityId: result.id,
       description: `创建采购单 ${result.code}`,
     });
-    return created(result);
+    return created(serializePurchaseOrder(result));
   } catch (err) {
     if (err instanceof Error && err.name === "PurchaseOrderValidationError") return badRequest(err.message);
     logger.error({ err }, "POST /api/purchase-orders failed");
