@@ -114,11 +114,20 @@ const SETTING_GROUPS: SettingsGroup[] = [
       {
         href: "/settings/users",
         label: "用户管理",
-        desc: "账号与角色权限",
+        desc: "账号启停、分配角色与门店范围",
         icon: Users,
         tileClass:
           "bg-[linear-gradient(180deg,#8E9BFF_0%,#5B6BE8_100%)] shadow-[0_2px_5px_rgba(91,107,232,0.40),0_5px_14px_rgba(15,23,42,0.10)] group-hover:shadow-[0_4px_10px_rgba(91,107,232,0.48),0_9px_24px_rgba(15,23,42,0.12)]",
         permission: "user.view",
+      },
+      {
+        href: "/settings/roles",
+        label: "角色权限",
+        desc: "岗位功能权限与操作矩阵",
+        icon: ShieldCheck,
+        tileClass:
+          "bg-[linear-gradient(180deg,#3FC2A6_0%,#19947D_100%)] shadow-[0_2px_5px_rgba(25,148,125,0.40),0_5px_14px_rgba(15,23,42,0.10)] group-hover:shadow-[0_4px_10px_rgba(25,148,125,0.48),0_9px_24px_rgba(15,23,42,0.12)]",
+        permission: "role.view",
       },
       {
         href: "/settings/profile",
@@ -137,20 +146,11 @@ const SETTING_GROUPS: SettingsGroup[] = [
       {
         href: "/settings/agent",
         label: "Agent 接入",
-        desc: "连接 AI 助手，查询和录入食材、调味品和香料资料",
+        desc: "连接 AI 助手，管理令牌与调用范围",
         icon: Bot,
         tileClass:
-          "bg-[linear-gradient(180deg,#8FA3B8_0%,#5C738C_100%)] shadow-[0_2px_5px_rgba(92,115,140,0.40),0_5px_14px_rgba(15,23,42,0.10)] group-hover:shadow-[0_4px_10px_rgba(92,115,140,0.48),0_9px_24px_rgba(15,23,42,0.16)]",
+          "bg-[linear-gradient(180deg,#5B9FFF_0%,#2F6FE0_100%)] shadow-[0_2px_5px_rgba(47,111,224,0.40),0_5px_14px_rgba(15,23,42,0.10)] group-hover:shadow-[0_4px_10px_rgba(47,111,224,0.48),0_9px_24px_rgba(15,23,42,0.16)]",
         permission: "agent_credential.view",
-      },
-      {
-        href: "/settings/roles",
-        label: "角色权限",
-        desc: "角色功能权限与模块动作矩阵",
-        icon: ShieldCheck,
-        tileClass:
-          "bg-[linear-gradient(180deg,#8E9BFF_0%,#5B6BE8_100%)] shadow-[0_2px_5px_rgba(91,107,232,0.40),0_5px_14px_rgba(15,23,42,0.10)] group-hover:shadow-[0_4px_10px_rgba(91,107,232,0.48),0_9px_24px_rgba(15,23,42,0.12)]",
-        permission: "role.view",
       },
     ],
   },

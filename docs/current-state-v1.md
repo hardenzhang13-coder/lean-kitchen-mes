@@ -19,7 +19,7 @@
 | 状态常量 | 排程、采购单与菜品状态统一使用 `lib/shared` 常量 |
 | 浏览器测试 | Playwright 使用独立数据库和生产构建；以界面、HTTP 和数据库结果断言，截图仅用于失败诊断 |
 | 质量门禁 | `static`、`test`、`prisma`、`browser` 为 `main` 必需检查；`build` 在 `main` 推送和部署复用流程执行 |
-| 最近验证 | TypeScript 0 错误、ESLint 0 error / 0 warning、Jest 122 套件 / 687 用例、Playwright 本轮 3/3（RBAC、令牌管理、真实 HTTP MCP）、生产构建通过、Prisma 零差异通过 |
+| 最近验证 | TypeScript 0 错误、ESLint 0 error / 0 warning、Jest 122 套件 / 688 用例、Playwright 本轮 3/3（RBAC、令牌管理、真实 HTTP MCP；视觉打磨后复跑 2/2）、生产构建通过 |
 
 数量会随项目增长变化；新增模块时只更新本文，不在其他文档重复写死。
 
@@ -34,7 +34,7 @@
 | 库存与出库 | 已运行，净菜份/g 双单位、三种来源出库、作废回滚完整 | 端到端与视觉回归未自动化 |
 | 采购 | 已上线，实际采购单、台账、汇总、导出、修订与作废闭环完整；请求层、数值序列化、写接口实体响应与错误呈现已统一 | 三档宽度和一线现场验收仍需补强 |
 | 设置 | 已运行，分类、类别、单位、门店、供应商、用户、份量、包装完整 | 单位、门店、供应商、净菜包装已推广契约样板，其余设置页待推广 |
-| 权限中心 | 已实现数据库角色、功能权限、前后端权限码同源、用户门店范围全主链路校验与 Agent 令牌作用域；tsc / ESLint / 全量 Jest / Build / E2E 3/3 / Prisma 零差异均已通过 | 字段权限本期不做；待合入 main 与生产发布（部署须 migrate deploy + db seed 连跑） |
+| 权限中心 | 已上线；数据库角色、功能权限、前后端权限码同源、用户门店范围全主链路校验与 Agent 令牌作用域已随 `deploy #63` 发布 | 字段权限本期不做；本次双栏权限矩阵与入口归位待合并发布 |
 | Agent 协作 | 已上线；MCP、令牌管理、食材/调味品/香料工具与操作日志已建立，本地自动验收、WorkBuddy 人工验收和生产未认证访问验收通过 | 生产环境真实用户签发令牌后的写入验收待按实际使用补做 |
 | CI 与部署 | 已上线；分层 CI、浏览器测试、分支保护、生产只读预检和安全部署顺序有效；服务器现场构建已稳定 | ACR 推送仍不稳定，当前发布使用 `build_mode=server`；浏览器端到端已覆盖登录、权限、设置 CRUD、UI-Kit、三类原料 MCP 与一条核心生产流 |
 
@@ -66,12 +66,11 @@
 
 ## 3.1 最近生产发布
 
-- 发布 SHA：`a0427434e6ea6f296205b8e573b6e5c3e07c3c26`。
-- 工作流：[deploy #62](https://github.com/hardenzhang13-coder/lean-kitchen-mes/actions/runs/50211098430)，结论 `success`。
-- 数据库：无新迁移；`migrate deploy`、seed 与字典基线成功。
-- 构建：服务器现场构建；CI 五项门禁全部通过，生产预检、web 切换与健康检查成功。
-- 回滚点：`fa5ac2dfb4bd065a0a9cc0bdd28bc1181865bf5f`。
-- 空间清理：Docker 构建缓存回收约 5.09 GB，磁盘使用率 77% → 66%，可用空间约 13 GiB；运行容器与回滚镜像保留。
+- 发布 SHA：`43c9f6644a8e11b683a3b2c6d47dbdb7f8aa70d7`。
+- 工作流：[deploy #63](https://github.com/hardenzhang13-coder/lean-kitchen-mes/actions/runs/50504974228)，结论 `success`（`7m 13s`）。
+- 数据库：应用迁移 `20261219090000_rbac_foundation` 并执行 `npx tsx prisma/seed.ts`（`Seed completed.`）；预检完成 `users.role` 只读审计（0 未匹配）。
+- 构建：服务器现场构建（`build_mode=server`）；CI 门禁、`production-preflight`、`deploy-server` 与 `health`（HTTP 200）全部通过。
+- 回滚点：`a0427434e6ea6f296205b8e573b6e5c3e07c3c26`。
 
 历史方案可以描述过去，但不得覆盖当前正本。发现冲突时先修正正本，再更新引用文档。
 

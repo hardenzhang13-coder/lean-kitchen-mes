@@ -20,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { PermissionMatrix, type PermissionItem } from "@/app/components/settings/permission-matrix";
 import { apiFetch, apiGetPaginated } from "@/lib/client/api";
 import { formatDate } from "@/lib/shared/date-format";
 import { toast } from "sonner";
@@ -50,10 +51,9 @@ type RoleOption = {
   isActive: boolean;
   permissions: Array<{ permission: { code: string } }>;
 };
-type PermissionOption = { code: string; module: string; action: string; description: string | null };
 type CredentialAction = "activate" | "deactivate" | "revoke";
 
-/** 当前 MCP 端点已接入工具消费的权限码（其余权限可预授权，待对应工具接入后生效）。 */
+/** 当前 MCP 端点已接入工具消费的权限码 */
 const ACTIVE_MCP_PERMISSIONS = new Set([
   "ingredient.view",
   "ingredient.create",
@@ -68,18 +68,10 @@ function displayUser(user: UserOption | AgentCredential["user"]) {
   return user.name ? `${user.name}（${user.username}）` : user.username;
 }
 
-function groupPermissions(items: PermissionOption[]) {
-  const map = new Map<string, PermissionOption[]>();
-  for (const permission of items) {
-    map.set(permission.module, [...(map.get(permission.module) ?? []), permission]);
-  }
-  return Array.from(map.entries());
-}
-
 export default function AgentSettingsPage() {
   const [users, setUsers] = useState<UserOption[]>([]);
   const [roles, setRoles] = useState<RoleOption[]>([]);
-  const [permissions, setPermissions] = useState<PermissionOption[]>([]);
+  const [permissions, setPermissions] = useState<PermissionItem[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [submitting, setSubmitting] = useState(false);
@@ -100,7 +92,7 @@ export default function AgentSettingsPage() {
       apiFetch("/api/permissions?all=1").then(async (res) => {
         if (!res.ok) throw new Error("permissions");
         const json = await res.json();
-        return Array.isArray(json.data) ? (json.data as PermissionOption[]) : [];
+        return Array.isArray(json.data) ? (json.data as PermissionItem[]) : [];
       }),
     ])
       .then(([userResult, roleResult, permissionItems]) => {
@@ -136,24 +128,19 @@ export default function AgentSettingsPage() {
     };
   }, [users, rolePermissionsById]);
 
-  const createAllowedSet = useMemo(() => userPermissionSet(form.userId), [form.userId, userPermissionSet]);
-  const createPermissionGroups = useMemo(() => {
-    const list = createAllowedSet
-      ? permissions.filter((item) => createAllowedSet.has(item.code))
-      : permissions;
-    return groupPermissions(list);
-  }, [permissions, createAllowedSet]);
+  const createAllowedPermissions = useMemo(() => {
+    const allowed = userPermissionSet(form.userId);
+    return allowed ? permissions.filter((item) => allowed.has(item.code)) : [];
+  }, [form.userId, permissions, userPermissionSet]);
 
   const scopeAllowedSet = useMemo(
     () => (scopeTarget ? userPermissionSet(scopeTarget.userId) : null),
     [scopeTarget, userPermissionSet]
   );
-  const scopePermissionGroups = useMemo(() => {
-    const list = scopeAllowedSet
-      ? permissions.filter((item) => scopeAllowedSet.has(item.code))
-      : permissions;
-    return groupPermissions(list);
-  }, [permissions, scopeAllowedSet]);
+  const scopeAllowedPermissions = useMemo(
+    () => (scopeAllowedSet ? permissions.filter((item) => scopeAllowedSet.has(item.code)) : permissions),
+    [permissions, scopeAllowedSet]
+  );
   const staleScopeCodes = useMemo(
     () => (scopeAllowedSet ? scopeCodes.filter((code) => !scopeAllowedSet.has(code)) : []),
     [scopeCodes, scopeAllowedSet]
@@ -265,72 +252,10 @@ export default function AgentSettingsPage() {
     }
   };
 
-  const renderPermissionGroups = (
-    groups: Array<[string, PermissionOption[]]>,
-    selected: string[],
-    onChange: (next: string[]) => void
-  ) => (
-    <div className="max-h-72 space-y-3 overflow-y-auto rounded-md border border-border p-3">
-      {groups.length === 0 ? (
-        <p className="text-sm text-muted-foreground">所选用户当前无可用权限</p>
-      ) : (
-        groups.map(([module, items]) => (
-          <section key={module} className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <h4 className="text-xs font-semibold text-foreground">{module}</h4>
-              <button
-                type="button"
-                className="text-xs text-primary hover:underline"
-                onClick={() => {
-                  const codes = items.map((item) => item.code);
-                  const allChecked = codes.every((code) => selected.includes(code));
-                  onChange(
-                    allChecked
-                      ? selected.filter((code) => !codes.includes(code))
-                      : Array.from(new Set([...selected, ...codes]))
-                  );
-                }}
-              >
-                {items.every((item) => selected.includes(item.code)) ? "取消本组" : "全选本组"}
-              </button>
-            </div>
-            <div className="grid gap-1.5 md:grid-cols-2">
-              {items.map((permission) => (
-                <label key={permission.code} className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(permission.code)}
-                    onChange={() =>
-                      onChange(
-                        selected.includes(permission.code)
-                          ? selected.filter((code) => code !== permission.code)
-                          : [...selected, permission.code]
-                      )
-                    }
-                    className="mt-0.5 h-4 w-4"
-                  />
-                  <span className="min-w-0">
-                    <span className="font-medium">{permission.action}</span>
-                    {ACTIVE_MCP_PERMISSIONS.has(permission.code) && (
-                      <span className="ml-1 rounded bg-primary/10 px-1 py-0.5 text-xs font-medium text-primary">
-                        当前工具可用
-                      </span>
-                    )}
-                    <span className="ml-1 text-muted-foreground">{permission.description}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </section>
-        ))
-      )}
-    </div>
-  );
-
   return (
     <SimpleListPage<AgentCredential>
       title="Agent 接入"
-      description="连接外部 AI 助手，按「绑定用户权限 ∩ 令牌作用域」控制访问范围"
+      description="连接外部 AI 助手，按「绑定用户权限 ∩ 令牌作用域」控制调用范围"
       entityLabel="Agent 令牌"
       listUrl="/api/agent/credentials?page=1&pageSize=100"
       createLabel="签发令牌"
@@ -376,46 +301,33 @@ export default function AgentSettingsPage() {
             }}
           />
           {row.isActive ? (
-            <>
-              <SkeuActionButton
-                label="停用"
-                icon={<PowerOff className="h-3.5 w-3.5" />}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setActionTarget({ credential: row, action: "deactivate" });
-                }}
-              />
-              <SkeuActionButton
-                label="吊销"
-                tone="danger"
-                icon={<ShieldOff className="h-3.5 w-3.5" />}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setActionTarget({ credential: row, action: "revoke" });
-                }}
-              />
-            </>
+            <SkeuActionButton
+              label="停用"
+              icon={<PowerOff className="h-3.5 w-3.5" />}
+              onClick={(event) => {
+                event.stopPropagation();
+                setActionTarget({ credential: row, action: "deactivate" });
+              }}
+            />
           ) : (
-            <>
-              <SkeuActionButton
-                label="启用"
-                icon={<Power className="h-3.5 w-3.5" />}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setActionTarget({ credential: row, action: "activate" });
-                }}
-              />
-              <SkeuActionButton
-                label="吊销"
-                tone="danger"
-                icon={<ShieldOff className="h-3.5 w-3.5" />}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setActionTarget({ credential: row, action: "revoke" });
-                }}
-              />
-            </>
+            <SkeuActionButton
+              label="启用"
+              icon={<Power className="h-3.5 w-3.5" />}
+              onClick={(event) => {
+                event.stopPropagation();
+                setActionTarget({ credential: row, action: "activate" });
+              }}
+            />
           )}
+          <SkeuActionButton
+            label="吊销"
+            tone="danger"
+            icon={<ShieldOff className="h-3.5 w-3.5" />}
+            onClick={(event) => {
+              event.stopPropagation();
+              setActionTarget({ credential: row, action: "revoke" });
+            }}
+          />
         </>
       )}
     >
@@ -430,61 +342,66 @@ export default function AgentSettingsPage() {
             onSubmit={() => handleCreate(refresh)}
             submitting={submitting}
             entityLabel="Agent 令牌"
-            size="wide"
+            size="workbench"
             className="max-h-[90dvh] overflow-y-auto"
           >
             <SimpleForm>
-              <FormField id="agent-name" label="凭证名称" required>
-                <Input
-                  value={form.name}
-                  onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  placeholder="例如：WorkBuddy 原料助手"
-                  maxLength={50}
-                />
-              </FormField>
-              <FormField id="agent-user" label="绑定用户" required hint="Agent 操作会记在该用户名下">
-                <SelectField
-                  value={form.userId}
-                  onChange={(value) => {
-                    const allowed = userPermissionSet(value);
-                    setForm({
-                      ...form,
-                      userId: value,
-                      permissionCodes: allowed
-                        ? form.permissionCodes.filter((code) => allowed.has(code))
-                        : form.permissionCodes,
-                    });
-                  }}
-                  options={users.map((user) => ({ value: String(user.id), label: displayUser(user) }))}
-                  placeholder="请选择绑定用户"
-                />
-              </FormField>
-              <FormField id="agent-expires" label="到期时间" hint="选填；留空表示长期有效，临时接入可设置到期日">
-                <DatePicker
-                  value={form.expiresAt}
-                  onChange={(value) => setForm({ ...form, expiresAt: value })}
-                  placeholder="留空为长期有效"
-                  clearable
-                />
-              </FormField>
-              <FormField label="Agent 权限" required hint="仅展示所选绑定用户拥有的权限；实际权限取两者交集">
+              <div className="grid gap-4 md:grid-cols-3">
+                <FormField id="agent-name" label="凭证名称" required>
+                  <Input
+                    value={form.name}
+                    onChange={(event) => setForm({ ...form, name: event.target.value })}
+                    placeholder="例如：WorkBuddy 原料助手"
+                    maxLength={50}
+                  />
+                </FormField>
+                <FormField id="agent-user" label="绑定用户" required hint="操作记在该用户名下">
+                  <SelectField
+                    value={form.userId}
+                    onChange={(value) => {
+                      const allowed = userPermissionSet(value);
+                      setForm({
+                        ...form,
+                        userId: value,
+                        permissionCodes: allowed
+                          ? form.permissionCodes.filter((code) => allowed.has(code))
+                          : form.permissionCodes,
+                      });
+                    }}
+                    options={users.map((user) => ({ value: String(user.id), label: displayUser(user) }))}
+                    placeholder="请选择绑定用户"
+                  />
+                </FormField>
+                <FormField id="agent-expires" label="到期时间" hint="留空长期有效">
+                  <DatePicker
+                    value={form.expiresAt}
+                    onChange={(value) => setForm({ ...form, expiresAt: value })}
+                    placeholder="留空为长期有效"
+                    clearable
+                  />
+                </FormField>
+              </div>
+              <FormField label="Agent 权限范围" required hint="仅展示所选绑定用户拥有的权限；实际权限取两者交集">
                 {!form.userId ? (
-                  <p className="rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
-                    请先选择绑定用户，再勾选该令牌允许调用的权限范围。
+                  <p className="rounded-[10px] border border-dashed border-border bg-[#faf7f2] p-4 text-sm text-muted-foreground">
+                    请先选择绑定用户，再在下方权限矩阵中勾选允许调用的范围。
                   </p>
                 ) : (
-                  renderPermissionGroups(
-                    createPermissionGroups,
-                    form.permissionCodes,
-                    (next) => setForm({ ...form, permissionCodes: next })
-                  )
+                  <PermissionMatrix
+                    permissions={createAllowedPermissions}
+                    selectedCodes={form.permissionCodes}
+                    onChange={(next) => setForm({ ...form, permissionCodes: next })}
+                    highlightCodes={ACTIVE_MCP_PERMISSIONS}
+                    highlightLabel="当前 MCP 工具可用"
+                    compact
+                  />
                 )}
               </FormField>
             </SimpleForm>
           </RecordDialog>
 
           <Dialog open={scopeTarget !== null} onOpenChange={(open) => !open && setScopeTarget(null)}>
-            <AppDialogContent size="wide">
+            <AppDialogContent size="workbench">
               <DialogHeader>
                 <DialogTitle>配置 Agent 作用域</DialogTitle>
                 <DialogDescription>
@@ -492,15 +409,21 @@ export default function AgentSettingsPage() {
                 </DialogDescription>
               </DialogHeader>
               {staleScopeCodes.length > 0 && (
-                <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                <p className="rounded-[8px] border border-primary/30 bg-[#fff5ee] px-3 py-2 text-xs text-foreground">
                   检测到绑定用户已失去 {staleScopeCodes.length} 项原授权（{staleScopeCodes.join(", ")}），保存后将自动移除。
                 </p>
               )}
-              {renderPermissionGroups(scopePermissionGroups, scopeCodes, setScopeCodes)}
+              <PermissionMatrix
+                permissions={scopeAllowedPermissions}
+                selectedCodes={scopeCodes}
+                onChange={setScopeCodes}
+                highlightCodes={ACTIVE_MCP_PERMISSIONS}
+                highlightLabel="当前 MCP 工具可用"
+                compact
+              />
               <DialogFooter>
                 <SkeuButton variant="outline" onClick={() => setScopeTarget(null)}>取消</SkeuButton>
                 <SkeuButton
-                  variant="primary"
                   disabled={scopeLoading || scopeCodes.length === 0}
                   onClick={() => handleUpdateScope(refresh)}
                 >

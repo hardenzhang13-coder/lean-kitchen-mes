@@ -4,9 +4,9 @@ import { e2ePrisma } from "./db";
 
 const suffix = randomUUID().slice(0, 8);
 const roleName = `E2E-排程角色-${suffix}`;
-const roleCode = `e2e_schedule_${suffix}`;
 const username = `e2e_rbac_${suffix}`;
 const password = "e2e-password-2026";
+let createdRoleCode: string | null = null;
 
 test.afterAll(async () => {
   const user = await e2ePrisma.user.findUnique({ where: { username } });
@@ -14,7 +14,9 @@ test.afterAll(async () => {
     await e2ePrisma.operationLog.deleteMany({ where: { userId: user.id } });
     await e2ePrisma.user.delete({ where: { id: user.id } });
   }
-  await e2ePrisma.role.deleteMany({ where: { code: roleCode } });
+  if (createdRoleCode) {
+    await e2ePrisma.role.deleteMany({ where: { code: createdRoleCode } });
+  }
   await e2ePrisma.$disconnect();
 });
 
@@ -25,15 +27,29 @@ test("管理员配置角色后，新用户按功能权限访问侧边栏与页�
   await page.getByRole("button", { name: "安全登录" }).click();
   await expect(page).toHaveURL(/\/$/, { timeout: 10_000 });
 
-  await page.goto("/settings/roles");
+  await page.goto("/settings");
+  const accountSection = page.locator("section").filter({ hasText: "账号与权限" });
+  await expect(accountSection.getByRole("link", { name: /角色权限/ })).toBeVisible();
+  const integrationSection = page.locator("section").filter({ hasText: "智能连接器" });
+  await expect(integrationSection.getByRole("link", { name: /角色权限/ })).toHaveCount(0);
+
+  await accountSection.getByRole("link", { name: /角色权限/ }).click();
+  await expect(page).toHaveURL(/\/settings\/roles$/);
+
   await page.getByRole("button", { name: "新建角色", exact: true }).click();
   const roleDialog = page.getByRole("dialog", { name: "新建角色" });
-  await roleDialog.getByLabel(/^角色编码/).fill(roleCode);
   await roleDialog.getByLabel(/^角色名称/).fill(roleName);
-  await roleDialog.locator("section").filter({ hasText: "工作台" }).getByRole("checkbox").first().check();
-  await roleDialog.locator("section").filter({ hasText: "菜品排程" }).getByRole("checkbox").first().check();
-  await roleDialog.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByRole("row").filter({ hasText: roleName })).toBeVisible();
+  await roleDialog.getByRole("button", { name: "创建并配置权限", exact: true }).click();
+
+  await expect(page.locator("aside").getByRole("button", { name: new RegExp(roleName) })).toBeVisible();
+  const scheduleRow = page.getByRole("row").filter({ hasText: "菜品排程" });
+  await scheduleRow.getByRole("checkbox").first().click();
+  await page.getByRole("button", { name: "保存权限", exact: true }).click();
+  await expect(page.getByText(/已保存/)).toBeVisible();
+
+  const roleInDb = await e2ePrisma.role.findFirst({ where: { name: roleName } });
+  expect(roleInDb).not.toBeNull();
+  createdRoleCode = roleInDb?.code ?? null;
 
   await page.goto("/settings/users");
   await page.getByRole("button", { name: "新增用户", exact: true }).click();
@@ -47,14 +63,7 @@ test("管理员配置角色后，新用户按功能权限访问侧边栏与页�
   await userDialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("row").filter({ hasText: username })).toBeVisible();
   const createdUser = await e2ePrisma.user.findUnique({ where: { username } });
-  expect(createdUser?.roleId).not.toBeNull();
-  const rolePermissions = await e2ePrisma.rolePermission.findMany({
-    where: { roleId: createdUser?.roleId ?? 0 },
-    include: { permission: { select: { code: true } } },
-  });
-  expect(rolePermissions.map((item) => item.permission.code)).toEqual(
-    expect.arrayContaining(["dashboard.view", "schedule.view"])
-  );
+  expect(createdUser?.roleId).toBe(roleInDb?.id);
 
   await page.context().clearCookies();
   await page.goto("/login");

@@ -96,6 +96,29 @@ describe("roles API 防护", () => {
     expect(mockedPrisma.role.create).not.toHaveBeenCalled();
   });
 
+  it("创建角色时未传 code 自动生成编码", async () => {
+    mockedPrisma.role.findUnique.mockResolvedValue(null);
+    mockedPrisma.permission.findMany.mockResolvedValue([{ id: 1, code: "dashboard.view" }]);
+    mockedPrisma.role.create.mockImplementation(async ({ data }: { data: { code: string; name: string } }) => ({
+      id: 9,
+      code: data.code,
+      name: data.name,
+      description: null,
+      isSystem: false,
+      isActive: true,
+      permissions: [{ permission: { code: "dashboard.view" } }],
+      _count: { users: 0 },
+    }));
+    const res = await POST(req("POST", {
+      name: "切配主管",
+      permissionCodes: ["dashboard.view"],
+    }));
+    expect(res.status).toBe(201);
+    const createdArgs = mockedPrisma.role.create.mock.calls[0][0] as { data: { code: string; name: string } };
+    expect(createdArgs.data.code).toMatch(/^role_[0-9a-f]{8}$/);
+    expect(createdArgs.data.name).toBe("切配主管");
+  });
+
   it("重命名非 admin 角色时同步更新 users.role 快照", async () => {
     mockedPrisma.role.findUnique
       .mockResolvedValueOnce({

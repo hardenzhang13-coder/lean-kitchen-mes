@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { badRequest, conflict, created, internalError, paginated } from "@/lib/server/api-response";
@@ -48,7 +49,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const validation = validateBody(createRoleSchema, body);
     if (!validation.success) return validation.response;
-    const { code, name, description, permissionCodes } = validation.data;
+    const { code: rawCode, name, description, permissionCodes } = validation.data;
+    const code = rawCode?.trim() || `role_${randomBytes(4).toString("hex")}`;
     const uniqueCodes = [...new Set(permissionCodes)];
     const invalidCodes = uniqueCodes.filter((item) => !isPermissionCode(item));
     if (invalidCodes.length > 0) {
