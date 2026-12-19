@@ -41,6 +41,7 @@ WORKDIR /app
 ENV DATABASE_URL="mysql://build:build@localhost:3306/build"
 COPY prisma.config.ts tsconfig.json ./
 COPY prisma ./prisma
+COPY lib/shared/permissions.ts ./lib/shared/permissions.ts
 RUN npx prisma generate
 CMD ["sh", "-c", "npx prisma migrate deploy && npx prisma db seed"]
 
