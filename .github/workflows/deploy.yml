@@ -189,7 +189,7 @@ jobs:
               echo "未找到 48 小时内的数据库备份，停止部署。" >&2
               exit 1
             fi
-            docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --batch --raw lean_kms -e "
+            docker compose exec -T db sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" --batch --raw lean_kms -e "
               SELECT '\''users'\'' AS table_name, COUNT(*) AS row_count FROM users
               UNION ALL SELECT '\''ingredients'\'', COUNT(*) FROM ingredients
               UNION ALL SELECT '\''ingredient_categories_l1'\'', COUNT(*) FROM ingredient_categories_l1
@@ -198,7 +198,19 @@ jobs:
                 WHERE table_schema = '\''lean_kms'\'' AND table_name = '\''agent_credentials'\'';
               SELECT migration_name, finished_at, rolled_back_at FROM _prisma_migrations
                 ORDER BY finished_at DESC LIMIT 3;
+              SELECT COALESCE(role, '\''<NULL>'\'') AS role_name, COUNT(*) AS active_users
+                FROM users WHERE deleted_at IS NULL GROUP BY role;
             "'
+            roles_table_exists=$(docker compose exec -T db sh -c 'mysql -N -s -uroot -p"$MYSQL_ROOT_PASSWORD" lean_kms -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '\''lean_kms'\'' AND table_name = '\''roles'\'';"')
+            if [ "$roles_table_exists" = "0" ]; then
+              unmatched_roles=$(docker compose exec -T db sh -c 'mysql --default-character-set=utf8mb4 -N -s -uroot -p"$MYSQL_ROOT_PASSWORD" lean_kms -e "SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND (role IS NULL OR role NOT IN ('\''系统管理员'\'', '\''业务运营'\'', '\''厨师长'\'', '\''采购'\'', '\''切配 / 库管'\'', '\''店长'\''));"')
+            else
+              unmatched_roles=$(docker compose exec -T db sh -c 'mysql --default-character-set=utf8mb4 -N -s -uroot -p"$MYSQL_ROOT_PASSWORD" lean_kms -e "SELECT COUNT(*) FROM users WHERE deleted_at IS NULL AND role_id IS NULL AND (role IS NULL OR role NOT IN ('\''系统管理员'\'', '\''业务运营'\'', '\''厨师长'\'', '\''采购'\'', '\''切配 / 库管'\'', '\''店长'\''));"')
+            fi
+            if [ "$unmatched_roles" != "0" ]; then
+              echo "发现 $unmatched_roles 个未关联 role_id 且 role 不在 RBAC 预置映射内的用户，停止部署以免权限空集。" >&2
+              exit 1
+            fi
             echo "生产只读盘点通过；48 小时内备份存在：$backup"
 
   health:
