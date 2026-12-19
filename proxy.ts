@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server";
 import { SESSION_SECRET } from "@/lib/server/env-check";
 import { prisma } from "@/lib/server/prisma";
 import { logger } from "@/lib/server/logger";
-import { canAccessApi, canAccessPage } from "@/lib/shared/access-control";
+import { authorizeApi, authorizePage } from "@/lib/server/authorization";
 import {
   SESSION_RENEW_AHEAD_SECONDS,
   SESSION_TTL_SECONDS,
@@ -88,6 +88,7 @@ async function resolveSession(req: NextRequest): Promise<SessionResult> {
         username: true,
         name: true,
         role: true,
+        roleRef: { select: { name: true } },
         isActive: true,
         sessionVersion: true,
         deletedAt: true,
@@ -106,7 +107,7 @@ async function resolveSession(req: NextRequest): Promise<SessionResult> {
       id: user.id,
       username: user.username,
       name: user.name,
-      role: user.role,
+      role: user.roleRef?.name ?? user.role,
       sessionVersion: user.sessionVersion,
     };
 
@@ -194,23 +195,22 @@ async function handleAgentRequest(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  if (!canAccessApi(req.nextUrl.pathname, req.method, principal.role)) {
+  if (principal.permissionCodes.length === 0) {
     return jsonError("无权限", "FORBIDDEN", 403);
   }
 
   void touchAgentCredential(principal.credentialId, principal.lastUsedAt);
 
-  return NextResponse.next({
-    request: {
-      headers: requestWithIdentity(req, {
-        id: principal.userId,
-        username: principal.username,
-        name: principal.name,
-        role: principal.role,
-        sessionVersion: principal.sessionVersion,
-      }),
-    },
+  const headers = requestWithIdentity(req, {
+    id: principal.userId,
+    username: principal.username,
+    name: principal.name,
+    role: principal.role,
+    sessionVersion: principal.sessionVersion,
   });
+  headers.set("x-agent-credential-id", String(principal.credentialId));
+  headers.set("x-agent-credential-name", encodeURIComponent(principal.credentialName));
+  return NextResponse.next({ request: { headers } });
 }
 
 export async function proxy(req: NextRequest) {
@@ -253,10 +253,8 @@ export async function proxy(req: NextRequest) {
   }
 
   const { user } = result;
-  const isWrite = !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase());
-
   if (pathname.startsWith("/api/")) {
-    if (!canAccessApi(pathname, req.method, user.role) || (isWrite && !user.role)) {
+    if (!(await authorizeApi(user.id, pathname, req.method))) {
       return finalize(jsonError("无权限", "FORBIDDEN", 403), result);
     }
     return finalize(
@@ -265,7 +263,7 @@ export async function proxy(req: NextRequest) {
     );
   }
 
-  if (!canAccessPage(pathname, user.role)) {
+  if (!(await authorizePage(user.id, pathname))) {
     return finalize(NextResponse.rewrite(new URL("/forbidden", req.url)), result);
   }
 

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/server/prisma";
 import { isValidPurchaseCategory, PURCHASE_ORDER_STATUS } from "@/lib/shared/purchase";
 import { toDateInputValue } from "@/lib/shared/date-format";
-import { buildPurchaseOrderItemWhere } from "@/lib/server/purchase-order-utils";
+import { applyStoreScopeToPurchaseOrderItemWhere, buildPurchaseOrderItemWhere } from "@/lib/server/purchase-order-utils";
 
 type ExportQuery = z.infer<typeof purchaseOrderExportQuerySchema>;
 
@@ -13,14 +13,14 @@ const csvCell = (value: unknown) => {
   return `"${text.replaceAll('"', '""')}"`;
 };
 
-export async function buildPurchaseOrderExport(query: ExportQuery) {
-  const where = buildPurchaseOrderItemWhere({
+export async function buildPurchaseOrderExport(query: ExportQuery, storeIds?: number[]) {
+  const where = applyStoreScopeToPurchaseOrderItemWhere(buildPurchaseOrderItemWhere({
     startDate: query.startDate,
     endDate: query.endDate,
     storeId: query.storeId,
     supplierId: query.supplierId,
     q: query.q,
-  });
+  }), storeIds);
   if (query.status === "normal") {
     const orderFilter = where.order;
     where.order = { is: { ...(orderFilter && "is" in orderFilter ? orderFilter.is : {}), status: PURCHASE_ORDER_STATUS.NORMAL } };

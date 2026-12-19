@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { success, internalError } from "@/lib/server/api-response";
 import { validateQuery } from "@/lib/server/validate";
@@ -6,6 +6,8 @@ import { dashboardWeeklyQuerySchema } from "@/lib/server/schemas/dashboard";
 import { logger } from "@/lib/server/logger";
 import { round2 } from "@/lib/shared/prepped-stock";
 import { deriveNetIngredientPrices } from "@/lib/server/net-ingredient-utils";
+import { getUserFromRequest } from "@/lib/server/api-auth";
+import { AuthorizationError, getProductionPlanScopeFilter, getStoreScopeFilter } from "@/lib/server/authorization";
 
 /**
  * 工作台周视图：一周内的门店排程单与生产计划单。
@@ -18,13 +20,19 @@ export async function GET(req: NextRequest) {
     const validation = validateQuery(dashboardWeeklyQuerySchema, searchParams);
     if (!validation.success) return validation.response;
     const { startDate, endDate } = validation.data;
+    const user = getUserFromRequest(req);
+    if (!user) return NextResponse.json({ error: "未获取到当前用户" }, { status: 401 });
+    const [storeScope, planScope] = await Promise.all([
+      getStoreScopeFilter(user.userId),
+      getProductionPlanScopeFilter(user.userId),
+    ]);
 
     const start = new Date(`${startDate}T00:00:00.000Z`);
     const end = new Date(`${endDate}T23:59:59.999Z`);
 
     const [schedules, plans] = await Promise.all([
       prisma.schedule.findMany({
-        where: { scheduleDate: { gte: start, lte: end } },
+        where: { scheduleDate: { gte: start, lte: end }, ...storeScope },
         orderBy: [{ scheduleDate: "asc" }, { createdAt: "asc" }],
         include: {
           store: { select: { name: true } },
@@ -41,6 +49,7 @@ export async function GET(req: NextRequest) {
         where: {
           deletedAt: null,
           planDate: { gte: start, lte: end },
+          ...planScope,
         },
         orderBy: [{ planDate: "asc" }, { createdAt: "asc" }],
       }),
@@ -147,6 +156,7 @@ export async function GET(req: NextRequest) {
       }),
     });
   } catch (err) {
+    if (err instanceof AuthorizationError) return NextResponse.json({ success: false, error: err.message }, { status: err.status });
     logger.error({ err }, "GET /api/dashboard/weekly failed");
     return internalError("获取工作台周视图失败");
   }

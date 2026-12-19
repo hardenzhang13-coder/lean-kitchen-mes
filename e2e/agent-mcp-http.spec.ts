@@ -39,12 +39,29 @@ test("真实 HTTP MCP 完成三类原料建档并在对应清单可见", async (
   if (!admin) throw new Error("E2E 管理员不存在");
 
   const token = `kmes_${randomBytes(24).toString("base64url")}`;
+  const permissionRows = await e2ePrisma.permission.findMany({
+    where: {
+      code: {
+        in: [
+          "ingredient.view",
+          "ingredient.create",
+          "ingredient.update",
+          "ingredient_category.view",
+          "ingredient_type.view",
+        ],
+      },
+    },
+    select: { id: true },
+  });
   const credential = await e2ePrisma.agentCredential.create({
     data: {
       name: `E2E-MCP-${token.slice(5, 13)}`,
       tokenHash: createHash("sha256").update(token).digest("hex"),
       tokenPrefix: token.slice(0, 11),
       userId: admin.id,
+      permissions: {
+        create: permissionRows.map((permission) => ({ permissionId: permission.id })),
+      },
     },
   });
   credentialId = credential.id;
@@ -136,6 +153,24 @@ test("真实 HTTP MCP 完成三类原料建档并在对应清单可见", async (
     }
   } finally {
     await client.close();
+  }
+
+  await e2ePrisma.agentCredentialPermission.deleteMany({ where: { credentialId: credential.id } });
+  const viewPermission = await e2ePrisma.permission.findUnique({ where: { code: "ingredient.view" } });
+  if (!viewPermission) throw new Error("缺少 ingredient.view 权限");
+  await e2ePrisma.agentCredentialPermission.create({
+    data: { credentialId: credential.id, permissionId: viewPermission.id },
+  });
+  const readOnlyClient = new Client({ name: "kmes-e2e-readonly", version: "1.0.0" });
+  await readOnlyClient.connect(new StreamableHTTPClientTransport(new URL("/api/agent/mcp", baseURL), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }));
+  try {
+    const readOnlyTools = await readOnlyClient.listTools();
+    expect(readOnlyTools.tools.map((tool) => tool.name)).toContain("search_ingredients");
+    expect(readOnlyTools.tools.map((tool) => tool.name)).not.toContain("upsert_ingredient");
+  } finally {
+    await readOnlyClient.close();
   }
 
   await page.goto("/login");

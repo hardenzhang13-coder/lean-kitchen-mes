@@ -27,6 +27,9 @@ export interface AgentToolContext {
   userId: number;
   username: string;
   role: string | null;
+  permissionCodes: string[];
+  storeScopeMode?: "all" | "assigned";
+  storeIds?: number[];
   /** 操作日志：由路由层绑定真实请求（复用 logOperation），Agent 写入记在绑定用户名下 */
   logOperation?: (entry: AgentLogEntry) => Promise<void>;
 }
@@ -57,12 +60,13 @@ function errorResult(message: string): AgentToolResult {
  * 每个请求创建一个（无状态模式），不跨请求共享会话。
  */
 export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
+  const can = (permissionCode: string) => ctx.permissionCodes.includes(permissionCode);
   const server = new McpServer({
     name: "kmes-agent",
     version: "1.1.0",
   });
 
-  server.registerTool(
+  if (can("ingredient_category.view")) server.registerTool(
     "list_ingredient_categories",
     {
       title: "列出食材分类字典",
@@ -104,7 +108,7 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
     }
   );
 
-  server.registerTool(
+  if (can("ingredient_type.view")) server.registerTool(
     "list_ingredient_types",
     {
       title: "列出调味品或香料类型字典",
@@ -136,7 +140,7 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
     }
   );
 
-  server.registerTool(
+  if (can("ingredient.view")) server.registerTool(
     "search_ingredients",
     {
       title: "查原料（建档前查重）",
@@ -178,7 +182,7 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
     }
   );
 
-  server.registerTool(
+  if (can("ingredient.view")) server.registerTool(
     "get_ingredient_detail",
     {
       title: "读取原料档案全貌",
@@ -228,7 +232,7 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
     }
   );
 
-  server.registerTool(
+  if (can("ingredient.view") && (can("ingredient.create") || can("ingredient.update"))) server.registerTool(
     "upsert_ingredient",
     {
       title: "建档或更新原料",
@@ -272,6 +276,16 @@ export function createAgentMcpServer(ctx: AgentToolContext): McpServer {
     },
     async (args) => {
       try {
+        const requiredPermission = args.update_if_exists
+          ? "ingredient.update"
+          : "ingredient.create";
+        if (!can(requiredPermission)) {
+          return errorResult(JSON.stringify({
+            status: "error",
+            code: "FORBIDDEN",
+            message: "当前 Agent 令牌没有执行该操作的权限",
+          }));
+        }
         const outcome = await upsertIngredient(args, ctx.logOperation);
         if (outcome.status === "error") {
           return errorResult(JSON.stringify(outcome, null, 2));

@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/shared/utils";
 import { Logo } from "@/app/components/ui/logo";
-import { canAccessPage } from "@/lib/shared/access-control";
+import { getPagePermission } from "@/lib/shared/api-permissions";
 
 const navItems = [
   { href: "/", label: "工作台", icon: LayoutDashboard },
@@ -27,8 +27,20 @@ const navItems = [
   { href: "/settings", label: "设置", icon: Settings },
 ];
 
-export function Sidebar({ user }: { user: { username: string; name?: string | null; role?: string | null } | null }) {
+export function Sidebar({
+  user,
+  permissions = [],
+}: {
+  user: { username: string; name?: string | null; role?: string | null } | null;
+  permissions?: string[];
+}) {
   const pathname = usePathname();
+  const permissionSet = new Set(permissions);
+  const canVisit = (href: string) => {
+    if (!user) return false;
+    const required = getPagePermission(href);
+    return required == null || permissionSet.has(required);
+  };
 
   return (
     <aside className="fixed left-0 top-0 z-40 flex h-full w-20 flex-col items-center border-r border-skeu-border skeu-surface py-4 shadow-sk-raised">
@@ -40,7 +52,7 @@ export function Sidebar({ user }: { user: { username: string; name?: string | nu
       </div>
 
       <nav className="flex flex-1 flex-col gap-2">
-        {navItems.filter((item) => canAccessPage(item.href, user?.role)).map((item) => {
+        {navItems.filter((item) => canVisit(item.href)).map((item) => {
           const isActive = item.href === "/"
             ? pathname === "/"
             : pathname === item.href || pathname.startsWith(`${item.href}/`);

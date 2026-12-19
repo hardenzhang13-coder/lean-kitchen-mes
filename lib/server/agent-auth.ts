@@ -27,6 +27,9 @@ export interface AgentPrincipal {
   username: string;
   name: string | null;
   role: string | null;
+  permissionCodes: string[];
+  storeScopeMode: "all" | "assigned";
+  storeIds: number[];
   /** 绑定用户的会话版本，与 session 路径的身份头保持同一形状。 */
   sessionVersion: number;
   /** 上次使用时间，用于节流「最近使用」写入。 */
@@ -102,6 +105,7 @@ export async function resolveAgentPrincipal(
       expiresAt: true,
       revokedAt: true,
       lastUsedAt: true,
+      permissions: { select: { permission: { select: { code: true } } } },
       user: {
         select: {
           id: true,
@@ -111,6 +115,16 @@ export async function resolveAgentPrincipal(
           isActive: true,
           deletedAt: true,
           sessionVersion: true,
+          storeScopeMode: true,
+          storeScopes: { select: { storeId: true } },
+          roleRef: {
+            select: {
+              name: true,
+              isActive: true,
+              deletedAt: true,
+              permissions: { select: { permission: { select: { code: true } } } },
+            },
+          },
         },
       },
     },
@@ -124,6 +138,15 @@ export async function resolveAgentPrincipal(
   if (!credential.user.isActive || credential.user.deletedAt) {
     return "user_unavailable";
   }
+  const role = credential.user.roleRef;
+  const userPermissions = new Set(
+    role && role.isActive && role.deletedAt == null
+      ? (role.permissions ?? []).map((item) => item.permission.code)
+      : []
+  );
+  const permissionCodes = (credential.permissions ?? [])
+    .map((item) => item.permission.code)
+    .filter((code) => userPermissions.has(code));
 
   return {
     credentialId: credential.id,
@@ -131,7 +154,10 @@ export async function resolveAgentPrincipal(
     userId: credential.user.id,
     username: credential.user.username,
     name: credential.user.name,
-    role: credential.user.role,
+    role: role?.name ?? credential.user.role,
+    permissionCodes,
+    storeScopeMode: credential.user.storeScopeMode === "assigned" ? "assigned" : "all",
+    storeIds: (credential.user.storeScopes ?? []).map((item) => item.storeId),
     sessionVersion: credential.user.sessionVersion,
     lastUsedAt: credential.lastUsedAt,
   };

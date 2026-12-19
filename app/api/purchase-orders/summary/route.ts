@@ -1,17 +1,27 @@
 import { NextRequest } from "next/server";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/server/prisma";
-import { internalError, success } from "@/lib/server/api-response";
+import { error, internalError, success, unauthorized } from "@/lib/server/api-response";
 import { purchaseOrderSummaryQuerySchema } from "@/lib/server/schemas/purchase-order";
 import { validateQuery } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
-import { buildPurchaseOrderItemWhere } from "@/lib/server/purchase-order-utils";
+import { applyStoreScopeToPurchaseOrderItemWhere, buildPurchaseOrderItemWhere } from "@/lib/server/purchase-order-utils";
+import { getUserFromRequest } from "@/lib/server/api-auth";
+import { assertStoreAccess, AuthorizationError, getStoreScopeFilter } from "@/lib/server/authorization";
 
 export async function GET(req: NextRequest) {
   try {
     const validation = validateQuery(purchaseOrderSummaryQuerySchema, req.nextUrl.searchParams);
     if (!validation.success) return validation.response;
-    const where: Prisma.PurchaseOrderItemWhereInput = buildPurchaseOrderItemWhere(validation.data);
+    const user = getUserFromRequest(req);
+    if (!user) return unauthorized();
+    if (validation.data.storeId) {
+      await assertStoreAccess(user.userId, validation.data.storeId);
+    }
+    const scope = validation.data.storeId ? {} : await getStoreScopeFilter(user.userId);
+    const where = applyStoreScopeToPurchaseOrderItemWhere(
+      buildPurchaseOrderItemWhere(validation.data),
+      scope.storeId?.in
+    );
 
     const [categoryRows, orders] = await Promise.all([
       prisma.purchaseOrderItem.groupBy({
@@ -69,6 +79,7 @@ export async function GET(req: NextRequest) {
       suppliers,
     });
   } catch (err) {
+    if (err instanceof AuthorizationError) return error(err.message, err.status);
     logger.error({ err }, "GET /api/purchase-orders/summary failed");
     return internalError("获取采购汇总失败");
   }

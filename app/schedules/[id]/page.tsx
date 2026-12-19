@@ -36,8 +36,7 @@ import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { ScheduleCreateDialog } from "@/app/components/schedule/schedule-create-dialog";
 import { formatDate, getWeekDay } from "@/lib/shared/date-format";
-import { canAccessApi } from "@/lib/shared/access-control";
-import { useCurrentRole } from "@/lib/client/use-current-role";
+import { useCurrentAccess } from "@/lib/client/use-current-access";
 import {
   ScheduleCuttingTable,
   type CuttingOrderRow,
@@ -101,8 +100,8 @@ export default function ScheduleDetailPage() {
   const router = useRouter();
   const params = useParams();
   const id = Number(params.id);
-  const role = useCurrentRole();
-  const canWrite = canAccessApi("/api/schedules", "POST", role);
+  const { hasAnyPermission } = useCurrentAccess();
+  const canWrite = hasAnyPermission(["schedule.create", "schedule.update", "schedule.confirm"]);
 
   const [data, setData] = useState<ScheduleData | null>(null);
   const [loading, setLoading] = useState(true);

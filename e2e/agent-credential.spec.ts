@@ -12,7 +12,8 @@ test.afterAll(async () => {
   await e2ePrisma.$disconnect();
 });
 
-test("管理员可签发、查看并吊销 Agent 令牌", async ({ page }) => {
+test("管理员可签发、复制并吊销 Agent 令牌", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/login");
   await page.getByLabel("用户名", { exact: true }).fill("e2e-admin");
   await page.getByLabel("密码", { exact: true }).fill("e2e-password-2026");
@@ -27,6 +28,7 @@ test("管理员可签发、查看并吊销 Agent 令牌", async ({ page }) => {
   await createDialog.getByLabel(/^凭证名称/).fill(credentialName);
   await createDialog.getByRole("combobox").click();
   await page.getByRole("option", { name: /E2E 管理员/ }).click();
+  await createDialog.getByRole("checkbox").first().check();
 
   const createResponse = page.waitForResponse((response) =>
     response.url().endsWith("/api/agent/credentials") && response.request().method() === "POST"
@@ -42,6 +44,34 @@ test("管理员可签发、查看并吊销 Agent 令牌", async ({ page }) => {
   const tokenDialog = page.getByRole("dialog", { name: "令牌已签发" });
   await expect(tokenDialog).toBeVisible();
   await expect(tokenDialog.getByRole("textbox")).toHaveValue(createdBody.data.token);
+  await tokenDialog.getByRole("button", { name: "复制", exact: true }).click();
+  await expect(page.getByText("令牌已复制", { exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(createdBody.data.token);
+
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          throw new DOMException("Clipboard access denied", "NotAllowedError");
+        },
+      },
+    });
+  });
+  await tokenDialog.getByRole("button", { name: "复制", exact: true }).click();
+  await expect(tokenDialog.getByRole("alert")).toHaveText(
+    "自动复制失败，令牌已选中，请使用系统复制快捷键。"
+  );
+  await expect(tokenDialog.getByRole("textbox")).toBeFocused();
+  await expect
+    .poll(() =>
+      tokenDialog.getByRole("textbox").evaluate((input: HTMLInputElement) => ({
+        start: input.selectionStart,
+        end: input.selectionEnd,
+        length: input.value.length,
+      }))
+    )
+    .toEqual({ start: 0, end: createdBody.data.token.length, length: createdBody.data.token.length });
   await tokenDialog.getByRole("button", { name: "我已保存" }).click();
   await expect(tokenDialog).toBeHidden();
 

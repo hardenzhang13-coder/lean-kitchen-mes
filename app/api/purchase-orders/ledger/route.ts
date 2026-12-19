@@ -1,19 +1,29 @@
 import { NextRequest } from "next/server";
-import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/server/prisma";
-import { internalError, paginated } from "@/lib/server/api-response";
+import { error, internalError, paginated, unauthorized } from "@/lib/server/api-response";
 import { purchaseOrderQuerySchema } from "@/lib/server/schemas/purchase-order";
 import { validateQuery } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
-import { buildPurchaseOrderItemWhere } from "@/lib/server/purchase-order-utils";
+import { applyStoreScopeToPurchaseOrderItemWhere, buildPurchaseOrderItemWhere } from "@/lib/server/purchase-order-utils";
 import { serializePurchaseOrderItem } from "@/lib/server/purchase-order-serializer";
+import { getUserFromRequest } from "@/lib/server/api-auth";
+import { assertStoreAccess, AuthorizationError, getStoreScopeFilter } from "@/lib/server/authorization";
 
 export async function GET(req: NextRequest) {
   try {
     const validation = validateQuery(purchaseOrderQuerySchema, req.nextUrl.searchParams);
     if (!validation.success) return validation.response;
     const query = validation.data;
-    const where: Prisma.PurchaseOrderItemWhereInput = buildPurchaseOrderItemWhere(query);
+    const user = getUserFromRequest(req);
+    if (!user) return unauthorized();
+    if (query.storeId) {
+      await assertStoreAccess(user.userId, query.storeId);
+    }
+    const scope = query.storeId ? {} : await getStoreScopeFilter(user.userId);
+    const where = applyStoreScopeToPurchaseOrderItemWhere(
+      buildPurchaseOrderItemWhere(query),
+      scope.storeId?.in
+    );
     const skip = (query.page - 1) * query.pageSize;
 
     const [items, totalItems] = await Promise.all([
@@ -61,6 +71,7 @@ export async function GET(req: NextRequest) {
       totalPages: Math.ceil(totalItems / query.pageSize),
     });
   } catch (err) {
+    if (err instanceof AuthorizationError) return error(err.message, err.status);
     logger.error({ err }, "GET /api/purchase-orders/ledger failed");
     return internalError("获取采购流水失败");
   }

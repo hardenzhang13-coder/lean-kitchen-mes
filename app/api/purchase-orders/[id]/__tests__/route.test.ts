@@ -42,6 +42,17 @@ jest.mock("@/lib/server/purchase-order-service", () => ({
   PurchaseOrderConflictError: class extends Error {},
 }));
 
+jest.mock("@/lib/server/prisma", () => ({
+  prisma: {
+    purchaseOrder: { findFirst: jest.fn(async () => ({ storeId: 1 })) },
+  },
+}));
+
+jest.mock("@/lib/server/authorization", () => ({
+  assertStoreAccess: jest.fn(async () => undefined),
+  AuthorizationError: class extends Error {},
+}));
+
 const request = (method: string, body: unknown) => new NextRequest("http://localhost/api/purchase-orders/1", {
   method,
   headers: { "Content-Type": "application/json" },

@@ -25,6 +25,16 @@ const ACTIVE_USER = {
   isActive: true,
   deletedAt: null,
   sessionVersion: 3,
+  storeScopeMode: "all",
+  storeScopes: [],
+  roleRef: {
+    isActive: true,
+    deletedAt: null,
+    permissions: [
+      { permission: { code: "ingredient.view" } },
+      { permission: { code: "ingredient.create" } },
+    ],
+  },
 };
 
 function credentialFixture(overrides: Record<string, unknown> = {}) {
@@ -35,6 +45,11 @@ function credentialFixture(overrides: Record<string, unknown> = {}) {
     expiresAt: null,
     revokedAt: null,
     lastUsedAt: null,
+    permissions: [
+      { permission: { code: "ingredient.view" } },
+      { permission: { code: "ingredient.create" } },
+      { permission: { code: "purchase_order.view" } },
+    ],
     user: ACTIVE_USER,
     ...overrides,
   };
@@ -181,9 +196,27 @@ describe("令牌解析", () => {
       username: "zhang",
       name: "张运营",
       role: "operations",
+      permissionCodes: ["ingredient.view", "ingredient.create"],
+      storeScopeMode: "all",
+      storeIds: [],
       sessionVersion: 3,
       lastUsedAt: null,
     });
+  });
+
+  it("令牌作用域与用户权限取交集，不能扩大权限", async () => {
+    mockedPrisma.agentCredential.findUnique.mockResolvedValue(
+      credentialFixture({
+        permissions: [
+          { permission: { code: "ingredient.view" } },
+          { permission: { code: "purchase_order.view" } },
+        ],
+      })
+    );
+
+    const principal = await resolveAgentPrincipal("kmes_ok");
+
+    expect(typeof principal === "object" ? principal.permissionCodes : []).toEqual(["ingredient.view"]);
   });
 
   it("按令牌哈希查询，不落明文", async () => {

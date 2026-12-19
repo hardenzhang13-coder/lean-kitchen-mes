@@ -18,8 +18,7 @@ import { StatusColumnMenu } from "@/app/components/schedule/status-column-menu";
 import { ScheduleCreateDialog } from "@/app/components/schedule/schedule-create-dialog";
 import { useScheduleBoard } from "@/app/components/schedule/use-schedule-board";
 import { useStatusVisibility } from "@/app/components/schedule/use-status-visibility";
-import { canAccessApi } from "@/lib/shared/access-control";
-import { useCurrentRole } from "@/lib/client/use-current-role";
+import { useCurrentAccess } from "@/lib/client/use-current-access";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/client/api";
 
@@ -29,8 +28,8 @@ export default function SchedulesPage() {
     "lean-kms:schedules:visible-statuses"
   );
   const board = useScheduleBoard(visibleStatuses);
-  const role = useCurrentRole();
-  const canWrite = canAccessApi("/api/schedules", "POST", role);
+  const { hasAnyPermission } = useCurrentAccess();
+  const canWrite = hasAnyPermission(["schedule.create", "schedule.confirm"]);
 
   const [stores, setStores] = useState<Array<{ id: number; name: string }>>([]);
   const [actionId, setActionId] = useState<number | null>(null);

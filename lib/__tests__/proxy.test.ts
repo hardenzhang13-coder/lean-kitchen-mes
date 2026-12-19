@@ -32,6 +32,26 @@ jest.mock("@/lib/server/agent-auth", () => ({
   touchAgentCredential: jest.fn(async () => undefined),
 }));
 
+jest.mock("@/lib/server/authorization", () => {
+  const apiPerms = jest.requireActual("@/lib/shared/api-permissions");
+  const permsMod = jest.requireActual("@/lib/shared/permissions");
+  const chefSet = new Set(["dashboard.view", "profile.view", "schedule.view", "schedule.create", "ingredient.view"]);
+  const adminSet = new Set(permsMod.ALL_PERMISSION_CODES);
+  return {
+    authorizeApi: jest.fn(async (userId: number, pathname: string, method: string) => {
+      if (apiPerms.isLegacyReadOnlyWrite(pathname, method)) return false;
+      const set = userId === 2 ? chefSet : adminSet;
+      return set.has(apiPerms.getApiPermission(pathname, method));
+    }),
+    authorizePage: jest.fn(async (userId: number, pathname: string) => {
+      const required = apiPerms.getPagePermission(pathname);
+      if (required == null) return true;
+      const set = userId === 2 ? chefSet : adminSet;
+      return set.has(required);
+    }),
+  };
+});
+
 const mockedJwtVerify = jwtVerify as jest.MockedFunction<typeof jwtVerify>;
 const mockedPrisma = prisma as unknown as {
   user: { findUnique: jest.Mock };
@@ -72,7 +92,7 @@ function createRequest(path: string, cookie?: string, method = "GET"): NextReque
 
 function activeUser(role = "系统管理员") {
   return {
-    id: 1,
+    id: role === "厨师长" ? 2 : 1,
     username: "admin",
     name: "管理员",
     role,
@@ -189,6 +209,7 @@ describe("proxy", () => {
       username: "zhang",
       name: "张浩",
       role: "业务运营",
+      permissionCodes: ["ingredient.view"],
       sessionVersion: 2,
       lastUsedAt: null,
     });

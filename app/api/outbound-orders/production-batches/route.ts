@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/server/prisma";
-import { paginated, internalError } from "@/lib/server/api-response";
+import { error, paginated, internalError, unauthorized } from "@/lib/server/api-response";
+import { getUserFromRequest } from "@/lib/server/api-auth";
+import { AuthorizationError, getProductionPlanScopeFilter } from "@/lib/server/authorization";
 import { validateQuery } from "@/lib/server/validate";
 import { productionBatchQuerySchema } from "@/lib/server/schemas/prepped-stock";
 import { round2 } from "@/lib/shared/prepped-stock";
@@ -15,6 +17,9 @@ export async function GET(req: NextRequest) {
   const { page, pageSize } = validation.data;
 
   try {
+    const user = getUserFromRequest(req);
+    if (!user) return unauthorized();
+    const planScope = await getProductionPlanScopeFilter(user.userId);
     const batchGroups = await prisma.preppedStockBatch.groupBy({
       by: ["productionPlanId"],
       where: { currentPortions: { gt: 0 } },
@@ -36,6 +41,7 @@ export async function GET(req: NextRequest) {
       id: { in: planIds },
       deletedAt: null,
       status: SCHEDULE_STATUS.COMPLETED,
+      ...planScope,
     };
     const [rows, totalItems] = await Promise.all([
       prisma.productionPlan.findMany({
@@ -72,6 +78,7 @@ export async function GET(req: NextRequest) {
       totalPages: Math.max(1, Math.ceil(totalItems / pageSize)),
     });
   } catch (e) {
+    if (e instanceof AuthorizationError) return error(e.message, e.status);
     logger.error({ err: e }, "GET production outbound batches failed");
     return internalError("获取生产批次失败");
   }

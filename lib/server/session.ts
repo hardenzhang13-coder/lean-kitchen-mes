@@ -68,6 +68,7 @@ export async function getCurrentUser(): Promise<SessionPayload | null> {
       username: true,
       name: true,
       role: true,
+      roleRef: { select: { name: true } },
       isActive: true,
       sessionVersion: true,
       deletedAt: true,
@@ -86,7 +87,7 @@ export async function getCurrentUser(): Promise<SessionPayload | null> {
     userId: user.id,
     username: user.username,
     name: user.name,
-    role: user.role,
+    role: user.roleRef?.name ?? user.role,
     sessionVersion: user.sessionVersion,
   };
 }

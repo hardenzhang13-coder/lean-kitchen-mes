@@ -160,10 +160,15 @@ SauceIngredient / SauceRecipeDetail / DishSauceDetail（酱料配方机制，业
 
 | 模型 | 说明 |
 |------|------|
-| `User` | 用户，自研 JWT 认证 |
+| `User` | 用户，自研 JWT 认证；`roleId` 主角色、`storeScopeMode` 门店范围，旧 `role` 迁移期保留 |
+| `Role` | 数据库驱动角色；系统预置角色不可删除，`admin` 角色权限锁定 |
+| `Permission` | 功能权限目录，`code` 唯一 |
+| `RolePermission` | 角色与权限多对多 |
+| `UserStoreScope` | 用户门店数据范围 |
 | `OperationLog` | 操作日志，由 `logOperation()` 写入 |
 | `Unit` | 计量单位字典；重量类带 `gramsPerUnit`（1 单位合多少克），驱动全系统斤/克换算；`isActive` 停用后业务端下拉不再出现（设置页用 `?includeInactive=1` 查全量） |
 | `AgentCredential` | 外部 AI Agent 机器令牌（2026-12-14，迁移 20261214103000）；只存 SHA-256 哈希（`tokenHash` 唯一）+ 展示前缀；绑定 `userId` 复用身份注入管道；`isActive`/`revokedAt`/`expiresAt` 三态控制；`lastUsedAt` 节流回写（每分钟至多 1 次）；`tenantKey` 为 SaaS 多租户预留；令牌仅对 `/api/agent/*` 有效（proxy.ts 机器令牌通道） |
+| `AgentCredentialPermission` | Agent 令牌作用域；与绑定用户角色权限取交集，空作用域拒绝所有调用 |
 
 ## 软删除约定
 

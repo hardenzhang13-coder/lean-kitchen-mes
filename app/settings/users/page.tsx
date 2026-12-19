@@ -16,13 +16,17 @@ import {
   isRecordDirty,
 } from "@/app/components/ui/record-dialog";
 import { toast } from "sonner";
-import { ROLE_OPTIONS } from "@/lib/shared/roles";
+import { apiFetch, apiGetPaginated } from "@/lib/client/api";
 
 type User = {
   id: number;
   username: string;
   name: string;
   role: string;
+  roleId: number | null;
+  roleRef: { id: number; code: string; name: string } | null;
+  storeScopeMode: "all" | "assigned";
+  storeScopes: Array<{ storeId: number }>;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -35,20 +39,20 @@ type CurrentUser = {
   role?: string | null;
 };
 
-const emptyForm = { username: "", password: "", name: "", role: "" };
+type RoleOption = { id: number; code: string; name: string };
+type StoreOption = { id: number; name: string };
 
-const roleOptions: ChipOption[] = ROLE_OPTIONS.map((r) => ({
-  value: r.value,
-  label: r.label,
-  tone: r.tone,
-}));
+const emptyForm = {
+  username: "",
+  password: "",
+  name: "",
+  roleId: "",
+  storeScopeMode: "all" as "all" | "assigned",
+  storeIds: [] as number[],
+};
 
-function roleLabel(value: string) {
-  return roleOptions.find((r) => r.value === value)?.label || value;
-}
-
-function roleOption(value: string) {
-  return roleOptions.find((r) => r.value === value);
+function roleLabel(user: User) {
+  return user.roleRef?.name ?? user.role;
 }
 
 function formatDate(value: string) {
@@ -70,17 +74,43 @@ export default function UsersPage() {
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [roles, setRoles] = useState<RoleOption[]>([]);
+  const [stores, setStores] = useState<StoreOption[]>([]);
+
+  const roleOptions: ChipOption[] = roles.map((role) => ({
+    value: String(role.id),
+    label: role.name,
+    tone: role.code === "admin" ? "red" : role.code === "chef" ? "orange" : role.code === "purchase" ? "green" : "blue",
+  }));
 
   const loadUsers = useCallback(async (): Promise<User[]> => {
-    const res = await fetch("/api/users?page=1&pageSize=100");
-    const json = await res.json();
-    return json.data || [];
+    const result = await apiGetPaginated<User>("/api/users?page=1&pageSize=100");
+    return result.items;
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([
+      apiGetPaginated<RoleOption>("/api/roles?page=1&pageSize=100"),
+      apiGetPaginated<StoreOption>("/api/stores?page=1&pageSize=100"),
+    ])
+      .then(([roleResult, storeResult]) => {
+        if (!alive) return;
+        setRoles(roleResult.items);
+        setStores(storeResult.items);
+      })
+      .catch(() => {
+        if (alive) toast.error("获取角色或门店失败");
+      });
+    return () => {
+      alive = false;
+    };
   }, []);
 
   useEffect(() => {
     const loadMe = async () => {
       try {
-        const res = await fetch("/api/auth/me");
+        const res = await apiFetch("/api/auth/me");
         if (res.ok) {
           const json = await res.json();
           setCurrentUser(json.data?.user);
@@ -113,7 +143,9 @@ export default function UsersPage() {
       username: row.username,
       password: "",
       name: row.name,
-      role: row.role,
+      roleId: row.roleId ? String(row.roleId) : "",
+      storeScopeMode: row.storeScopeMode,
+      storeIds: row.storeScopes.map((item) => item.storeId),
     };
     setSelected(row);
     setRecordMode("edit");
@@ -123,7 +155,7 @@ export default function UsersPage() {
   };
 
   const handleSubmit = async (refresh: () => void) => {
-    if (!form.username.trim() || !form.name.trim() || !form.role) {
+    if (!form.username.trim() || !form.name.trim() || !form.roleId) {
       toast.error("账号、姓名和角色不能为空");
       return;
     }
@@ -141,15 +173,16 @@ export default function UsersPage() {
       const payload = {
         username: form.username.trim(),
         name: form.name.trim(),
-        role: form.role,
+        roleId: Number(form.roleId),
+        storeScopeMode: form.storeScopeMode,
+        storeIds: form.storeScopeMode === "assigned" ? form.storeIds : [],
         password: form.password.trim() || undefined,
       };
 
       if (selected) {
-        const res = await fetch(`/api/users/${selected.id}`, {
+        const res = await apiFetch(`/api/users/${selected.id}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: payload,
         });
         if (!res.ok) {
           const err = await res.json();
@@ -158,10 +191,9 @@ export default function UsersPage() {
         }
         toast.success("更新成功");
       } else {
-        const res = await fetch("/api/users", {
+        const res = await apiFetch("/api/users", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: payload,
         });
         if (!res.ok) {
           const err = await res.json();
@@ -187,7 +219,7 @@ export default function UsersPage() {
       return;
     }
     try {
-      const res = await fetch(`/api/users/${deleteTarget.id}`, { method: "DELETE" });
+      const res = await apiFetch(`/api/users/${deleteTarget.id}`, { method: "DELETE" });
       if (!res.ok) {
         const err = await res.json();
         toast.error(err.error || "删除失败");
@@ -207,10 +239,9 @@ export default function UsersPage() {
       return;
     }
     try {
-      const res = await fetch(`/api/users/${row.id}`, {
+      const res = await apiFetch(`/api/users/${row.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isActive: !row.isActive }),
+        body: { isActive: !row.isActive },
       });
       if (!res.ok) {
         const err = await res.json();
@@ -235,7 +266,7 @@ export default function UsersPage() {
       entityLabel="用户"
       loader={loadUsers}
       searchPlaceholder="搜索账号、姓名或角色..."
-      searchIn={(row) => [row.username, row.name, row.role, roleLabel(row.role)]}
+      searchIn={(row) => [row.username, row.name, row.role, roleLabel(row)]}
       createLabel="新增用户"
       onCreate={openCreate}
       columns={[
@@ -255,8 +286,8 @@ export default function UsersPage() {
           header: "角色",
           className: "w-[120px]",
           cell: (row) => (
-            <SkeuChipTag tone={roleOption(row.role)?.tone ?? "slate"}>
-              {roleLabel(row.role)}
+            <SkeuChipTag tone={roleOptions.find((role) => role.value === String(row.roleId))?.tone ?? "slate"}>
+              {roleLabel(row)}
             </SkeuChipTag>
           ),
         },
@@ -341,8 +372,8 @@ export default function UsersPage() {
               recordMode === "view" && selected ? (
                 <>
                   <span>{selected.username}</span>
-                  <SkeuChipTag tone={roleOption(selected.role)?.tone ?? "slate"}>
-                    {roleLabel(selected.role)}
+                  <SkeuChipTag tone={roleOptions.find((role) => role.value === String(selected.roleId))?.tone ?? "slate"}>
+                    {roleLabel(selected)}
                   </SkeuChipTag>
                   <StatusBadge
                     status={selected.isActive ? "启用" : "停用"}
@@ -357,13 +388,15 @@ export default function UsersPage() {
             dirty={recordMode !== "view" && isRecordDirty(form, baselineForm)}
             submitting={submitting}
             entityLabel="用户"
+            className="max-h-[90dvh] overflow-y-auto"
           >
             {recordMode === "view" && selected ? (
               <RecordView
                 items={[
                   { label: "账号", value: selected.username, emphasis: true },
                   { label: "姓名", value: selected.name },
-                  { label: "角色", value: roleLabel(selected.role) },
+                  { label: "角色", value: roleLabel(selected) },
+                  { label: "数据范围", value: selected.storeScopeMode === "all" ? "全部门店" : `${selected.storeScopes.length} 家门店` },
                   {
                     label: "创建时间",
                     value: formatDate(selected.createdAt),
@@ -391,10 +424,53 @@ export default function UsersPage() {
                 <FormField label="角色" required>
                   <SkeuChipSelect
                     ariaLabel="用户角色"
-                    value={form.role}
-                    onChange={(v) => setForm({ ...form, role: v })}
+                    value={form.roleId}
+                    onChange={(v) => setForm({ ...form, roleId: v })}
                     options={roleOptions}
                   />
+                </FormField>
+                <FormField label="数据范围" required hint="全部门店或指定门店；指定后服务端强制校验">
+                  <div className="flex flex-wrap gap-4">
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="store-scope"
+                        checked={form.storeScopeMode === "all"}
+                        onChange={() => setForm({ ...form, storeScopeMode: "all", storeIds: [] })}
+                      />
+                      全部门店
+                    </label>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="radio"
+                        name="store-scope"
+                        checked={form.storeScopeMode === "assigned"}
+                        onChange={() => setForm({ ...form, storeScopeMode: "assigned" })}
+                      />
+                      指定门店
+                    </label>
+                  </div>
+                  {form.storeScopeMode === "assigned" && (
+                    <div className="mt-3 grid gap-2 md:grid-cols-2">
+                      {stores.map((store) => (
+                        <label key={store.id} className="flex items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            checked={form.storeIds.includes(store.id)}
+                            onChange={() =>
+                              setForm({
+                                ...form,
+                                storeIds: form.storeIds.includes(store.id)
+                                  ? form.storeIds.filter((id) => id !== store.id)
+                                  : [...form.storeIds, store.id],
+                              })
+                            }
+                          />
+                          {store.name}
+                        </label>
+                      ))}
+                    </div>
+                  )}
                 </FormField>
                 <FormField
                   id="password"

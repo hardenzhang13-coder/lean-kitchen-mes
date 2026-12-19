@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
+import { prisma } from "@/lib/server/prisma";
 import { getUserFromRequest, logOperation } from "@/lib/server/api-auth";
-import { badRequest, conflict, internalError, success } from "@/lib/server/api-response";
+import { badRequest, conflict, error, internalError, notFound, success, unauthorized } from "@/lib/server/api-response";
 import { idParamSchema } from "@/lib/server/schemas/common";
 import { voidPurchaseOrderSchema } from "@/lib/server/schemas/purchase-order";
 import { validateBody } from "@/lib/server/validate";
@@ -8,6 +9,7 @@ import { logger } from "@/lib/server/logger";
 import { isRecordNotFoundError } from "@/lib/server/purchase-order-utils";
 import { PurchaseOrderConflictError, voidPurchaseOrder } from "@/lib/server/purchase-order-service";
 import { serializePurchaseOrder } from "@/lib/server/purchase-order-serializer";
+import { assertStoreAccess, AuthorizationError } from "@/lib/server/authorization";
 
 export async function POST(
   req: NextRequest,
@@ -21,7 +23,13 @@ export async function POST(
     const validation = validateBody(voidPurchaseOrderSchema, body);
     if (!validation.success) return validation.response;
     const user = getUserFromRequest(req);
-    if (!user) return badRequest("未获取到当前用户");
+    if (!user) return unauthorized();
+    const order = await prisma.purchaseOrder.findFirst({
+      where: { id: idValidation.data.id, deletedAt: null },
+      select: { storeId: true },
+    });
+    if (!order) return notFound("采购单不存在");
+    await assertStoreAccess(user.userId, order.storeId);
 
     const result = await voidPurchaseOrder(idValidation.data.id, validation.data, { userId: user.userId, username: user.username, name: user.name });
 
@@ -33,6 +41,7 @@ export async function POST(
     });
     return success(serializePurchaseOrder(result));
   } catch (err) {
+    if (err instanceof AuthorizationError) return error(err.message, err.status);
     if (err instanceof Error && err.name === "PurchaseOrderValidationError") return badRequest(err.message);
     if (err instanceof PurchaseOrderConflictError) return conflict(err.message);
     if (isRecordNotFoundError(err)) return conflict("采购单已被其他人修改，请刷新后重试");

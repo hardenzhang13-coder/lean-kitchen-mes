@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/server/prisma";
 import { logOperation, getUserFromRequest } from "@/lib/server/api-auth";
@@ -11,6 +11,7 @@ import { logger } from "@/lib/server/logger";
 import { DISH_STATUS, getDishStatusOption } from "@/lib/shared/dish-status";
 import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 import { buildScheduleTitle } from "@/lib/shared/schedule-title";
+import { assertStoreAccess, AuthorizationError, getStoreScopeFilter } from "@/lib/server/authorization";
 
 export async function GET(req: NextRequest) {
   try {
@@ -31,9 +32,14 @@ export async function GET(req: NextRequest) {
       pageSize,
     } = validation.data;
 
-    const where: Prisma.ScheduleWhereInput = {};
+    const user = getUserFromRequest(req);
+    if (!user) return badRequest("未获取到当前用户");
+    const where: Prisma.ScheduleWhereInput = { ...(await getStoreScopeFilter(user.userId)) };
     if (status) where.status = status;
-    if (storeId) where.storeId = storeId;
+    if (storeId) {
+      await assertStoreAccess(user.userId, storeId);
+      where.storeId = storeId;
+    }
     if (startDate || endDate) {
       where.scheduleDate = {};
       if (startDate) where.scheduleDate.gte = new Date(startDate);
@@ -158,6 +164,7 @@ export async function GET(req: NextRequest) {
     const totalPages = Math.ceil(totalItems / pageSize);
     return paginated(enriched, { page, pageSize, totalItems, totalPages });
   } catch (err) {
+    if (err instanceof AuthorizationError) return NextResponse.json({ error: err.message }, { status: err.status });
     logger.error({ err }, "GET /api/schedules failed");
     return internalError("获取排程失败");
   }
@@ -170,6 +177,9 @@ export async function POST(req: NextRequest) {
     if (!validation.success) return validation.response;
 
     const { scheduleDate, storeId, items } = validation.data;
+    const user = getUserFromRequest(req);
+    if (!user) return badRequest("未获取到当前用户");
+    await assertStoreAccess(user.userId, storeId);
 
     // 排程只能选择已发布菜品；停用/草稿不允许进入新排程
     const dishIds = [...new Set(items.map((item) => item.dishId))];
@@ -203,8 +213,7 @@ export async function POST(req: NextRequest) {
     // 标题是派生字段：由门店与售卖日期生成，不接受客户端传入
     const generatedTitle = buildScheduleTitle(store.name, scheduleDate);
 
-    const user = getUserFromRequest(req);
-    const operator = user?.username || null;
+    const operator = user.username;
 
     // 排程编号：SCH-生产日期-当日序号（如 SCH-20261107-001），唯一冲突重试
     const scheduleDateObj = new Date(scheduleDate);
@@ -268,6 +277,7 @@ export async function POST(req: NextRequest) {
 
     return created(result);
   } catch (err) {
+    if (err instanceof AuthorizationError) return NextResponse.json({ error: err.message }, { status: err.status });
     logger.error({ err }, "POST /api/schedules failed");
     return internalError("创建排程失败");
   }

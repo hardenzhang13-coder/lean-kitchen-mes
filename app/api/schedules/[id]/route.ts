@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/server/prisma";
-import { logOperation } from "@/lib/server/api-auth";
+import { getUserFromRequest, logOperation } from "@/lib/server/api-auth";
 import { success } from "@/lib/server/api-response";
 import { buildCuttingOrders, buildPurchasePlans } from "@/lib/server/schedule-utils";
 import { getScheduleDetail } from "@/lib/server/schedule-detail";
@@ -10,16 +10,29 @@ import { validateBody } from "@/lib/server/validate";
 import { DISH_STATUS, getDishStatusOption } from "@/lib/shared/dish-status";
 import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
 import { buildScheduleTitle } from "@/lib/shared/schedule-title";
+import { assertStoreAccess, AuthorizationError } from "@/lib/server/authorization";
 
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const scheduleId = Number(id);
-
-  const detail = await getScheduleDetail(scheduleId);
-  if (!detail) {
-    return NextResponse.json({ error: "排程不存在" }, { status: 404 });
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await params;
+    const scheduleId = Number(id);
+    const user = getUserFromRequest(req);
+    if (!user) return NextResponse.json({ error: "未获取到当前用户" }, { status: 400 });
+    const schedule = await prisma.schedule.findUnique({
+      where: { id: scheduleId },
+      select: { storeId: true },
+    });
+    if (!schedule) return NextResponse.json({ error: "排程不存在" }, { status: 404 });
+    await assertStoreAccess(user.userId, schedule.storeId);
+    const detail = await getScheduleDetail(scheduleId);
+    if (!detail) return NextResponse.json({ error: "排程不存在" }, { status: 404 });
+    return success(detail);
+  } catch (error) {
+    if (error instanceof AuthorizationError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    throw error;
   }
-  return success(detail);
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -30,8 +43,17 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   if (!validation.success) return validation.response;
 
   const { scheduleDate, storeId, items } = validation.data;
+  const user = getUserFromRequest(req);
+  if (!user) return NextResponse.json({ error: "未获取到当前用户" }, { status: 400 });
 
   try {
+    const accessSchedule = await prisma.schedule.findUnique({
+      where: { id: scheduleId },
+      select: { storeId: true },
+    });
+    if (!accessSchedule) return NextResponse.json({ error: "排程不存在" }, { status: 404 });
+    await assertStoreAccess(user.userId, accessSchedule.storeId);
+    await assertStoreAccess(user.userId, storeId ?? accessSchedule.storeId);
     const result = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw(
         Prisma.sql`SELECT id FROM schedules WHERE id = ${scheduleId} FOR UPDATE`
@@ -132,6 +154,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     return success(result);
   } catch (e: unknown) {
+    if (e instanceof AuthorizationError) return NextResponse.json({ error: e.message }, { status: e.status });
     const message = e instanceof Error ? e.message : String(e);
     return NextResponse.json(
       { error: message },
@@ -143,8 +166,16 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const scheduleId = Number(id);
+  const user = getUserFromRequest(req);
+  if (!user) return NextResponse.json({ error: "未获取到当前用户" }, { status: 400 });
 
   try {
+    const accessSchedule = await prisma.schedule.findUnique({
+      where: { id: scheduleId },
+      select: { storeId: true },
+    });
+    if (!accessSchedule) return NextResponse.json({ error: "排程不存在" }, { status: 404 });
+    await assertStoreAccess(user.userId, accessSchedule.storeId);
     const existing = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw(
         Prisma.sql`SELECT id FROM schedules WHERE id = ${scheduleId} FOR UPDATE`
@@ -172,6 +203,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
 
     return NextResponse.json({ success: true });
   } catch (e: unknown) {
+    if (e instanceof AuthorizationError) return NextResponse.json({ error: e.message }, { status: e.status });
     const message = e instanceof Error ? e.message : String(e);
     const status = message === "排程不存在" ? 404 : message.startsWith("只有") ? 409 : 400;
     return NextResponse.json({ error: message }, { status });
