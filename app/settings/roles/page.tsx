@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Pencil, Power, PowerOff, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Lock, Pencil, Plus, Power, PowerOff, RotateCcw, Save, Trash2, Users } from "lucide-react";
+import { PageShell } from "@/app/components/ui/page-shell";
+import { PageHeader } from "@/app/components/ui/page-header";
+import { SkeuButton } from "@/app/components/ui/skeu-button";
+import { StatusBadge } from "@/app/components/ui/status-badge";
 import { Input } from "@/app/components/ui/form-controls";
 import { FormField } from "@/app/components/ui/form-field";
-import { SkeuActionButton } from "@/app/components/ui/skeu-row-action";
-import { SkeuButton } from "@/app/components/ui/skeu-button";
-import { SimpleListPage } from "@/app/components/ui/simple-list-page";
-import { RecordDialog, SimpleForm } from "@/app/components/ui/record-dialog";
-import { StatusBadge } from "@/app/components/ui/status-badge";
+import { SelectField } from "@/app/components/ui/select-field";
 import { DeleteConfirmDialog } from "@/app/components/ui/delete-confirm-dialog";
 import { AppDialogContent } from "@/app/components/ui/app-dialog";
 import {
@@ -18,10 +18,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { apiFetch } from "@/lib/client/api";
+import { PermissionMatrix, type PermissionItem } from "@/app/components/settings/permission-matrix";
+import { apiFetch, apiGetPaginated } from "@/lib/client/api";
+import { cn } from "@/lib/shared/utils";
 import { toast } from "sonner";
 
-type Permission = { code: string; module: string; action: string; description: string | null };
 type RoleRow = {
   id: number;
   code: string;
@@ -33,113 +34,237 @@ type RoleRow = {
   _count: { users: number };
 };
 
-const emptyForm = { code: "", name: "", description: "", permissionCodes: [] as string[] };
+function sameCodeSet(a: string[], b: string[]) {
+  if (a.length !== b.length) return false;
+  const setA = new Set(a);
+  return b.every((code) => setA.has(code));
+}
 
 export default function RolesPage() {
-  const [permissions, setPermissions] = useState<Permission[]>([]);
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<RoleRow | null>(null);
-  const [form, setForm] = useState(emptyForm);
-  const [submitting, setSubmitting] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<RoleRow | null>(null);
+  const [roles, setRoles] = useState<RoleRow[]>([]);
+  const [permissions, setPermissions] = useState<PermissionItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [draftState, setDraftState] = useState<{ roleId: number; codes: string[] } | null>(null);
+  const [savingPerms, setSavingPerms] = useState(false);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState({ name: "", description: "", copyFromId: "" });
+  const [creating, setCreating] = useState(false);
+
+  const [metaOpen, setMetaOpen] = useState(false);
+  const [metaForm, setMetaForm] = useState({ name: "", description: "" });
+  const [savingMeta, setSavingMeta] = useState(false);
+
   const [toggleTarget, setToggleTarget] = useState<RoleRow | null>(null);
   const [toggling, setToggling] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<RoleRow | null>(null);
+
+  const fetchAll = useCallback(async () => {
+    const [roleResult, permRes] = await Promise.all([
+      apiGetPaginated<RoleRow>("/api/roles?page=1&pageSize=100"),
+      apiFetch("/api/permissions?all=1"),
+    ]);
+    if (!permRes.ok) throw new Error("permissions");
+    const permJson = await permRes.json();
+    const permItems: PermissionItem[] = Array.isArray(permJson.data) ? permJson.data : [];
+    return { items: roleResult.items, permItems };
+  }, []);
+
+  const loadData = useCallback(async (preferRoleId?: number) => {
+    try {
+      const { items, permItems } = await fetchAll();
+      setRoles(items);
+      setPermissions(permItems);
+      setSelectedId((prev) => {
+        const targetId = preferRoleId ?? prev;
+        const hit = items.find((r) => r.id === targetId);
+        return hit ? hit.id : (items[0]?.id ?? null);
+      });
+    } catch {
+      toast.error("获取角色或权限目录失败");
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchAll]);
 
   useEffect(() => {
     let alive = true;
-    apiFetch("/api/permissions?all=1")
-      .then(async (res) => {
-        if (!res.ok) throw new Error("failed");
-        const json = await res.json();
-        if (alive && Array.isArray(json.data)) setPermissions(json.data);
+    fetchAll()
+      .then(({ items, permItems }) => {
+        if (!alive) return;
+        setRoles(items);
+        setPermissions(permItems);
+        setSelectedId((prev) => {
+          const hit = items.find((r) => r.id === prev);
+          return hit ? hit.id : (items[0]?.id ?? null);
+        });
       })
       .catch(() => {
-        if (alive) toast.error("获取权限目录失败");
+        if (alive) toast.error("获取角色或权限目录失败");
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
       });
     return () => { alive = false; };
-  }, []);
+  }, [fetchAll]);
 
-  const grouped = useMemo(() => {
-    const map = new Map<string, Permission[]>();
-    for (const permission of permissions) {
-      map.set(permission.module, [...(map.get(permission.module) ?? []), permission]);
+  const selectedRole = useMemo(
+    () => roles.find((r) => r.id === selectedId) ?? null,
+    [roles, selectedId]
+  );
+
+  const savedCodes = useMemo(
+    () => (selectedRole ? selectedRole.permissions.map((p) => p.permission.code) : []),
+    [selectedRole]
+  );
+
+  const draftCodes = useMemo(
+    () => (draftState && draftState.roleId === selectedId ? draftState.codes : savedCodes),
+    [draftState, selectedId, savedCodes]
+  );
+
+  const setDraftCodes = useCallback((next: string[]) => {
+    if (selectedId != null) {
+      setDraftState({ roleId: selectedId, codes: next });
     }
-    return Array.from(map.entries());
-  }, [permissions]);
+  }, [selectedId]);
 
-  const openCreate = () => {
-    setEditing(null);
-    setForm(emptyForm);
-    setOpen(true);
-  };
+  const isAdminRole = selectedRole?.code === "admin";
+  const dirty = selectedRole != null && !isAdminRole && !sameCodeSet(draftCodes, savedCodes);
 
-  const openEdit = (row: RoleRow) => {
-    setEditing(row);
-    setForm({
-      code: row.code,
-      name: row.name,
-      description: row.description ?? "",
-      permissionCodes: row.permissions.map((item) => item.permission.code),
-    });
-    setOpen(true);
-  };
+  const changedCount = useMemo(() => {
+    if (!dirty) return 0;
+    const saved = new Set(savedCodes);
+    const draft = new Set(draftCodes);
+    let diff = 0;
+    for (const c of saved) if (!draft.has(c)) diff++;
+    for (const c of draft) if (!saved.has(c)) diff++;
+    return diff;
+  }, [dirty, savedCodes, draftCodes]);
 
-  const togglePermission = (code: string) => {
-    setForm((current) => ({
-      ...current,
-      permissionCodes: current.permissionCodes.includes(code)
-        ? current.permissionCodes.filter((item) => item !== code)
-        : [...current.permissionCodes, code],
-    }));
-  };
-
-  const handleSubmit = async (refresh: () => void) => {
-    if (!form.name.trim() || form.permissionCodes.length === 0) {
-      toast.error("请填写角色名称并至少选择一个权限");
+  const handleSelectRole = (role: RoleRow) => {
+    if (dirty && role.id !== selectedId) {
+      toast.warning("当前角色有未保存的权限改动，请先保存或还原");
       return;
     }
-    setSubmitting(true);
+    setSelectedId(role.id);
+  };
+
+  const handleSavePermissions = async () => {
+    if (!selectedRole || isAdminRole) return;
+    if (draftCodes.length === 0) {
+      toast.error("请至少保留一项权限");
+      return;
+    }
+    setSavingPerms(true);
     try {
-      const response = await apiFetch(editing ? `/api/roles/${editing.id}` : "/api/roles", {
-        method: editing ? "PUT" : "POST",
-        body: {
-          name: form.name.trim(),
-          description: form.description.trim() || undefined,
-          permissionCodes: form.permissionCodes,
-          ...(editing ? {} : { code: form.code.trim() }),
-        },
+      const res = await apiFetch(`/api/roles/${selectedRole.id}`, {
+        method: "PUT",
+        body: { permissionCodes: draftCodes },
       });
-      const json = await response.json();
-      if (!response.ok) {
-        toast.error(json.error || "保存失败");
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error || "保存权限失败");
         return;
       }
-      toast.success(editing ? "角色已更新" : "角色已创建");
-      setOpen(false);
-      refresh();
+      toast.success(`已保存「${selectedRole.name}」的权限配置`);
+      setDraftState(null);
+      await loadData(selectedRole.id);
     } catch {
       toast.error("保存失败，请稍后重试");
     } finally {
-      setSubmitting(false);
+      setSavingPerms(false);
     }
   };
 
-  const handleToggleActive = async (refresh: () => void) => {
+  const handleCreateRole = async () => {
+    const name = createForm.name.trim();
+    if (!name) {
+      toast.error("请输入角色名称");
+      return;
+    }
+    const sourceRole = roles.find((r) => String(r.id) === createForm.copyFromId);
+    const initialCodes = sourceRole
+      ? sourceRole.permissions.map((p) => p.permission.code)
+      : ["dashboard.view", "profile.view"];
+    if (initialCodes.length === 0) {
+      toast.error("来源角色无权限可复制");
+      return;
+    }
+    setCreating(true);
+    try {
+      const res = await apiFetch("/api/roles", {
+        method: "POST",
+        body: {
+          name,
+          description: createForm.description.trim() || undefined,
+          permissionCodes: initialCodes,
+        },
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error || "创建失败");
+        return;
+      }
+      toast.success(`已创建角色「${name}」，请在右侧继续微调权限`);
+      setCreateOpen(false);
+      setCreateForm({ name: "", description: "", copyFromId: "" });
+      setDraftState(null);
+      await loadData(json.data?.id);
+    } catch {
+      toast.error("创建失败，请稍后重试");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleSaveMeta = async () => {
+    if (!selectedRole) return;
+    if (!metaForm.name.trim()) {
+      toast.error("角色名称不能为空");
+      return;
+    }
+    setSavingMeta(true);
+    try {
+      const res = await apiFetch(`/api/roles/${selectedRole.id}`, {
+        method: "PUT",
+        body: {
+          name: metaForm.name.trim(),
+          description: metaForm.description.trim() || undefined,
+        },
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error || "保存失败");
+        return;
+      }
+      toast.success("角色信息已更新");
+      setMetaOpen(false);
+      await loadData(selectedRole.id);
+    } catch {
+      toast.error("保存失败，请稍后重试");
+    } finally {
+      setSavingMeta(false);
+    }
+  };
+
+  const handleToggleActive = async () => {
     if (!toggleTarget) return;
     setToggling(true);
     try {
-      const response = await apiFetch(`/api/roles/${toggleTarget.id}`, {
+      const res = await apiFetch(`/api/roles/${toggleTarget.id}`, {
         method: "PUT",
         body: { isActive: !toggleTarget.isActive },
       });
-      const json = await response.json();
-      if (!response.ok) {
+      const json = await res.json();
+      if (!res.ok) {
         toast.error(json.error || "操作失败");
         return;
       }
       toast.success(toggleTarget.isActive ? "角色已停用" : "角色已启用");
       setToggleTarget(null);
-      refresh();
+      await loadData(toggleTarget.id);
     } catch {
       toast.error("操作失败，请稍后重试");
     } finally {
@@ -147,215 +272,339 @@ export default function RolesPage() {
     }
   };
 
-  const handleDelete = async (refresh: () => void) => {
+  const handleDeleteRole = async () => {
     if (!deleteTarget) return;
     try {
-      const response = await apiFetch(`/api/roles/${deleteTarget.id}`, { method: "DELETE" });
-      const json = await response.json();
-      if (!response.ok) {
+      const res = await apiFetch(`/api/roles/${deleteTarget.id}`, { method: "DELETE" });
+      const json = await res.json();
+      if (!res.ok) {
         toast.error(json.error || "删除失败");
         return;
       }
       toast.success("角色已删除");
+      const nextId = roles.find((r) => r.id !== deleteTarget.id)?.id;
       setDeleteTarget(null);
-      refresh();
+      await loadData(nextId);
     } catch {
       toast.error("删除失败，请稍后重试");
     }
   };
 
   return (
-    <SimpleListPage<RoleRow>
-      title="角色权限"
-      description="按模块配置角色功能权限；用户门店范围在用户管理中配置"
-      entityLabel="角色"
-      listUrl="/api/roles?page=1&pageSize=100"
-      createLabel="新建角色"
-      onCreate={openCreate}
-      searchIn={(row) => [row.name, row.code, row.description]}
-      columns={[
-        {
-          header: "角色",
-          className: "w-[180px] max-w-[180px]",
-          cell: (row) => <span className="block truncate font-semibold" title={row.name}>{row.name}</span>,
-        },
-        {
-          header: "编码",
-          className: "w-[150px] max-w-[150px]",
-          cell: (row) => <span className="block truncate font-mono text-xs" title={row.code}>{row.code}</span>,
-        },
-        {
-          header: "说明",
-          className: "max-w-[320px]",
-          cell: (row) => <span className="block truncate" title={row.description || ""}>{row.description || "-"}</span>,
-        },
-        { header: "权限数", className: "w-[90px]", cell: (row) => row.permissions.length },
-        { header: "用户数", className: "w-[90px]", cell: (row) => row._count.users },
-        {
-          header: "状态",
-          className: "w-[100px]",
-          cell: (row) => <StatusBadge status={row.isActive ? "启用" : "停用"} variant={row.isActive ? "success" : "neutral"} />,
-        },
-      ]}
-      rowActions={(row) =>
-        row.code === "admin" ? null : (
-          <>
-            <SkeuActionButton
-              label="编辑"
-              icon={<Pencil className="h-3.5 w-3.5" />}
-              onClick={(event) => {
-                event.stopPropagation();
-                openEdit(row);
+    <PageShell
+      variant="panel"
+      header={
+        <PageHeader
+          variant="topbar"
+          title="角色权限"
+          actions={
+            <SkeuButton
+              onClick={() => {
+                setCreateForm({ name: "", description: "", copyFromId: "" });
+                setCreateOpen(true);
               }}
-            />
-            <SkeuActionButton
-              label={row.isActive ? "停用" : "启用"}
-              icon={row.isActive ? <PowerOff className="h-3.5 w-3.5" /> : <Power className="h-3.5 w-3.5" />}
-              onClick={(event) => {
-                event.stopPropagation();
-                setToggleTarget(row);
-              }}
-            />
-            {!row.isSystem && (
-              <SkeuActionButton
-                label="删除"
-                tone="danger"
-                icon={<Trash2 className="h-3.5 w-3.5" />}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setDeleteTarget(row);
-                }}
-              />
-            )}
-          </>
-        )
+            >
+              <Plus className="h-4 w-4" />
+              新建角色
+            </SkeuButton>
+          }
+        />
       }
     >
-      {({ refresh }) => (
-        <>
-          <RecordDialog
-            open={open}
-            onOpenChange={setOpen}
-            mode={editing ? "edit" : "create"}
-            title={editing ? "编辑角色" : "新建角色"}
-            onCancel={() => setOpen(false)}
-            onSubmit={() => handleSubmit(refresh)}
-            submitting={submitting}
-            entityLabel="角色"
-            size="wide"
-            className="max-h-[90dvh] overflow-y-auto"
-          >
-            <SimpleForm>
-              <FormField id="role-code" label="角色编码" required={!editing} hint="小写字母、数字和下划线，创建后不可修改">
-                <Input
-                  value={form.code}
-                  onChange={(event) => setForm({ ...form, code: event.target.value })}
-                  disabled={editing != null}
-                  placeholder="如 stockkeeper"
-                />
-              </FormField>
-              <FormField id="role-name" label="角色名称" required>
-                <Input
-                  value={form.name}
-                  onChange={(event) => setForm({ ...form, name: event.target.value })}
-                  placeholder="如 库管"
-                  maxLength={50}
-                />
-              </FormField>
-              <FormField id="role-description" label="说明">
-                <Input
-                  value={form.description}
-                  onChange={(event) => setForm({ ...form, description: event.target.value })}
-                  placeholder="岗位职责"
-                  maxLength={200}
-                />
-              </FormField>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="text-sm font-semibold">功能权限</div>
-                  <SkeuButton
-                    variant="outline"
-                    onClick={() =>
-                      setForm({
-                        ...form,
-                        permissionCodes:
-                          form.permissionCodes.length === permissions.length
-                            ? []
-                            : permissions.map((item) => item.code),
-                      })
-                    }
-                  >
-                    {form.permissionCodes.length === permissions.length ? "取消全选" : "全选"}
-                  </SkeuButton>
-                </div>
-                {grouped.map(([module, items]) => (
-                  <section key={module} className="rounded-md border border-border p-3">
-                    <div className="mb-2 flex items-center justify-between">
-                      <h3 className="text-sm font-semibold">{module}</h3>
-                      <SkeuButton
-                        variant="outline"
-                        onClick={() => {
-                          const codes = items.map((item) => item.code);
-                          const allChecked = codes.every((code) => form.permissionCodes.includes(code));
-                          setForm({
-                            ...form,
-                            permissionCodes: allChecked
-                              ? form.permissionCodes.filter((code) => !codes.includes(code))
-                              : Array.from(new Set([...form.permissionCodes, ...codes])),
-                          });
-                        }}
-                      >
-                        {items.every((item) => form.permissionCodes.includes(item.code)) ? "取消本组" : "选择本组"}
-                      </SkeuButton>
-                    </div>
-                    <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                      {items.map((permission) => (
-                        <label key={permission.code} className="flex items-start gap-2 text-sm">
-                          <input
-                            type="checkbox"
-                            checked={form.permissionCodes.includes(permission.code)}
-                            onChange={() => togglePermission(permission.code)}
-                            className="mt-0.5 h-4 w-4"
-                          />
-                          <span>
-                            <span className="font-medium">{permission.action}</span>
-                            <span className="ml-1 text-muted-foreground">{permission.description}</span>
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                  </section>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
+        <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-[14px] border border-skeu-border skeu-surface shadow-sk-raised lg:w-[272px]">
+          <div className="flex items-center justify-between border-b border-skeu-border px-4 py-3">
+            <span className="text-sm font-semibold text-foreground">岗位角色</span>
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+              {roles.length} 个
+            </span>
+          </div>
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 skeu-scroll">
+            {loading ? (
+              <div className="space-y-2">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="h-[76px] animate-pulse rounded-[10px] bg-muted/60" />
                 ))}
               </div>
-            </SimpleForm>
-          </RecordDialog>
-          <Dialog open={toggleTarget !== null} onOpenChange={(value) => !value && setToggleTarget(null)}>
-            <AppDialogContent size="compact">
-              <DialogHeader>
-                <DialogTitle>{toggleTarget?.isActive ? "确认停用角色" : "确认启用角色"}</DialogTitle>
-                <DialogDescription>
-                  {toggleTarget?.isActive
-                    ? `停用角色「${toggleTarget.name}」前请确认无在用用户绑定该角色。`
-                    : `启用后，绑定「${toggleTarget?.name ?? ""}」的用户将恢复对应权限。`}
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <SkeuButton variant="outline" onClick={() => setToggleTarget(null)}>取消</SkeuButton>
-                <SkeuButton variant="primary" disabled={toggling} onClick={() => handleToggleActive(refresh)}>
-                  {toggling ? "处理中..." : "确认"}
-                </SkeuButton>
-              </DialogFooter>
-            </AppDialogContent>
-          </Dialog>
-          <DeleteConfirmDialog
-            open={deleteTarget !== null}
-            onOpenChange={(value) => !value && setDeleteTarget(null)}
-            title="确认删除角色"
-            message={`确定删除角色「${deleteTarget?.name ?? ""}」吗？`}
-            onConfirm={() => handleDelete(refresh)}
-          />
-        </>
-      )}
-    </SimpleListPage>
+            ) : (
+              roles.map((role) => {
+                const active = role.id === selectedId;
+                const permCount = role.permissions.length;
+                const totalPerms = Math.max(permissions.length, 1);
+                const pct = Math.min(100, Math.round((permCount / totalPerms) * 100));
+                return (
+                  <button
+                    key={role.id}
+                    type="button"
+                    onClick={() => handleSelectRole(role)}
+                    className={cn(
+                      "w-full rounded-[10px] border p-3 text-left transition-all duration-150",
+                      active
+                        ? "border-primary/50 bg-[#fff5ee] shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_2px_6px_rgba(234,88,12,0.12)]"
+                        : "border-border/70 bg-white hover:border-border hover:bg-[#fcfaf6]"
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate text-sm font-semibold text-foreground">
+                          {role.name}
+                        </span>
+                        {role.code === "admin" && (
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        )}
+                      </div>
+                      <span
+                        className={cn(
+                          "shrink-0 rounded-full px-1.5 py-0.5 text-xs font-medium",
+                          !role.isActive
+                            ? "bg-muted text-muted-foreground"
+                            : role.isSystem
+                              ? "bg-primary/10 text-primary"
+                              : "bg-slate-100 text-slate-600"
+                        )}
+                      >
+                        {!role.isActive ? "停用" : role.isSystem ? "预置" : "自定义"}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Users className="h-3 w-3" />
+                        {role._count.users} 人
+                      </span>
+                      <span className="tabular-nums">
+                        {permCount} / {permissions.length} 项
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className={cn(
+                          "h-full rounded-full transition-all",
+                          active ? "bg-primary" : "bg-primary/50"
+                        )}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-skeu-border skeu-surface shadow-sk-raised">
+          {!selectedRole ? (
+            <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+              请从左侧选择一个角色查看或配置权限
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-skeu-border px-5 py-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="truncate text-lg font-bold text-foreground">
+                      {selectedRole.name}
+                    </h2>
+                    <StatusBadge
+                      status={selectedRole.isActive ? "启用" : "停用"}
+                      variant={selectedRole.isActive ? "success" : "neutral"}
+                    />
+                    <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">
+                      {selectedRole.code}
+                    </span>
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      绑定 {selectedRole._count.users} 人
+                    </span>
+                  </div>
+                  <p className="mt-1 truncate text-sm text-muted-foreground">
+                    {selectedRole.description || "暂未填写岗位说明"}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {dirty && (
+                    <>
+                      <span className="rounded-full bg-[#fff5ee] px-2.5 py-1 text-xs font-semibold text-primary">
+                        {changedCount} 项未保存
+                      </span>
+                      <SkeuButton type="button" variant="outline" size="sm" onClick={() => setDraftState(null)}>
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        还原
+                      </SkeuButton>
+                      <SkeuButton type="button" size="sm" disabled={savingPerms} onClick={handleSavePermissions}>
+                        <Save className="h-3.5 w-3.5" />
+                        {savingPerms ? "保存中..." : "保存权限"}
+                      </SkeuButton>
+                    </>
+                  )}
+                  {!isAdminRole && (
+                    <>
+                      <SkeuButton
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setMetaForm({ name: selectedRole.name, description: selectedRole.description ?? "" });
+                          setMetaOpen(true);
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        编辑信息
+                      </SkeuButton>
+                      <SkeuButton type="button" variant="outline" size="sm" onClick={() => setToggleTarget(selectedRole)}>
+                        {selectedRole.isActive ? <PowerOff className="h-3.5 w-3.5" /> : <Power className="h-3.5 w-3.5" />}
+                        {selectedRole.isActive ? "停用" : "启用"}
+                      </SkeuButton>
+                      {!selectedRole.isSystem && (
+                        <SkeuButton
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          onClick={() => setDeleteTarget(selectedRole)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          删除
+                        </SkeuButton>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {isAdminRole && (
+                <div className="mx-5 mt-4 flex items-center gap-2 rounded-[10px] border border-primary/25 bg-[#fff5ee] px-3.5 py-2.5 text-xs text-foreground">
+                  <Lock className="h-4 w-4 shrink-0 text-primary" />
+                  <span>
+                    <strong>系统管理员</strong>拥有全部 {permissions.length} 项权限，已锁定防止误操作锁死后台（不可改名、停用或删减权限）。
+                  </span>
+                </div>
+              )}
+
+              <div className="flex min-h-0 flex-1 flex-col p-5 pt-4">
+                <PermissionMatrix
+                  permissions={permissions}
+                  selectedCodes={draftCodes}
+                  onChange={setDraftCodes}
+                  readOnly={isAdminRole}
+                />
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <AppDialogContent size="form">
+          <DialogHeader>
+            <DialogTitle>新建角色</DialogTitle>
+            <DialogDescription className="pr-6">
+              填写名称即可创建，编码自动生成，创建后在右侧勾选权限。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <FormField id="create-role-name" label="角色名称" required>
+              <Input
+                id="create-role-name"
+                value={createForm.name}
+                onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+                placeholder="例如：切配主管、财务对账"
+                maxLength={50}
+              />
+            </FormField>
+            <FormField id="create-role-desc" label="岗位说明">
+              <Input
+                id="create-role-desc"
+                value={createForm.description}
+                onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
+                placeholder="选填：简要说明职责范围"
+                maxLength={200}
+              />
+            </FormField>
+            <FormField id="create-role-copy" label="复制已有角色权限" hint="选填：快速复用相近岗位的权限作为起点">
+              <SelectField
+                value={createForm.copyFromId}
+                onChange={(val) => setCreateForm({ ...createForm, copyFromId: val })}
+                placeholder="默认只给工作台与个人资料查看权"
+                options={[
+                  { value: "", label: "不复制（默认最小权限）" },
+                  ...roles
+                    .filter((r) => r.isActive)
+                    .map((r) => ({
+                      value: String(r.id),
+                      label: `${r.name}（${r.permissions.length} 项权限）`,
+                    })),
+                ]}
+              />
+            </FormField>
+          </div>
+          <DialogFooter>
+            <SkeuButton variant="outline" onClick={() => setCreateOpen(false)}>取消</SkeuButton>
+            <SkeuButton disabled={creating} onClick={handleCreateRole}>
+              {creating ? "创建中..." : "创建并配置权限"}
+            </SkeuButton>
+          </DialogFooter>
+        </AppDialogContent>
+      </Dialog>
+
+      <Dialog open={metaOpen} onOpenChange={setMetaOpen}>
+        <AppDialogContent size="form">
+          <DialogHeader>
+            <DialogTitle>编辑角色信息</DialogTitle>
+            <DialogDescription className="pr-6">修改岗位名称或职责说明，不影响已勾选的权限。</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <FormField id="meta-role-name" label="角色名称" required>
+              <Input
+                id="meta-role-name"
+                value={metaForm.name}
+                onChange={(e) => setMetaForm({ ...metaForm, name: e.target.value })}
+                maxLength={50}
+              />
+            </FormField>
+            <FormField id="meta-role-desc" label="岗位说明">
+              <Input
+                id="meta-role-desc"
+                value={metaForm.description}
+                onChange={(e) => setMetaForm({ ...metaForm, description: e.target.value })}
+                maxLength={200}
+              />
+            </FormField>
+          </div>
+          <DialogFooter>
+            <SkeuButton variant="outline" onClick={() => setMetaOpen(false)}>取消</SkeuButton>
+            <SkeuButton disabled={savingMeta} onClick={handleSaveMeta}>
+              {savingMeta ? "保存中..." : "保存"}
+            </SkeuButton>
+          </DialogFooter>
+        </AppDialogContent>
+      </Dialog>
+
+      <Dialog open={toggleTarget !== null} onOpenChange={(v) => !v && setToggleTarget(null)}>
+        <AppDialogContent size="compact">
+          <DialogHeader>
+            <DialogTitle>{toggleTarget?.isActive ? "确认停用角色" : "确认启用角色"}</DialogTitle>
+            <DialogDescription>
+              {toggleTarget?.isActive
+                ? `停用「${toggleTarget.name}」前请确认无在用用户绑定该角色。`
+                : `启用后，绑定「${toggleTarget?.name ?? ""}」的用户将恢复对应权限。`}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <SkeuButton variant="outline" onClick={() => setToggleTarget(null)}>取消</SkeuButton>
+            <SkeuButton disabled={toggling} onClick={handleToggleActive}>
+              {toggling ? "处理中..." : "确认"}
+            </SkeuButton>
+          </DialogFooter>
+        </AppDialogContent>
+      </Dialog>
+
+      <DeleteConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(v) => !v && setDeleteTarget(null)}
+        title="确认删除角色"
+        message={`确定删除角色「${deleteTarget?.name ?? ""}」吗？删除后不可恢复。`}
+        onConfirm={handleDeleteRole}
+      />
+    </PageShell>
   );
 }
