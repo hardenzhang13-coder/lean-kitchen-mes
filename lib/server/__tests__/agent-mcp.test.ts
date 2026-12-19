@@ -95,7 +95,18 @@ describe("MCP 协议集成", () => {
   });
 
   it("完成 initialize、tools/list 与 tools/call 闭环", async () => {
-    const server = createAgentMcpServer({ userId: 7, username: "zhang", role: "业务运营" });
+    const server = createAgentMcpServer({
+      userId: 7,
+      username: "zhang",
+      role: "业务运营",
+      permissionCodes: [
+        "ingredient_category.view",
+        "ingredient_type.view",
+        "ingredient.view",
+        "ingredient.create",
+        "ingredient.update",
+      ],
+    });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     const client = new Client({ name: "kmes-test-client", version: "1.0.0" });

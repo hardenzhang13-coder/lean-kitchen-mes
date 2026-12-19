@@ -7,6 +7,7 @@ import { createIngredientSchema, updateIngredientSchema } from "@/lib/server/sch
 import { calcPricePerJin } from "@/lib/shared/spec-parser";
 import { getJinFactors } from "@/lib/server/unit-factors";
 import { nextCode } from "@/lib/shared/code-gen";
+import { issuesFromZodError, type ValidationIssue } from "@/lib/server/validation-issues";
 
 export interface IngredientServiceLogEntry {
   action: string;
@@ -22,7 +23,8 @@ export class IngredientServiceError extends Error {
     message: string,
     public readonly status = 400,
     public readonly code = "INGREDIENT_ERROR",
-    public readonly field?: string
+    public readonly field?: string,
+    public readonly issues?: ValidationIssue[]
   ) {
     super(message);
     this.name = "IngredientServiceError";
@@ -41,7 +43,8 @@ export async function createIngredientRecord(
       issue?.message ?? "输入校验失败",
       400,
       "VALIDATION_FAILED",
-      issue?.path.map(String).join(".")
+      issue?.path.map(String).join("."),
+      issuesFromZodError(validation.error)
     );
   }
   const data = validation.data;
@@ -133,7 +136,8 @@ export async function updateIngredientRecord(
       issue?.message ?? "输入校验失败",
       400,
       "VALIDATION_FAILED",
-      issue?.path.map(String).join(".")
+      issue?.path.map(String).join("."),
+      issuesFromZodError(validation.error)
     );
   }
   const data = validation.data;

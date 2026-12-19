@@ -233,6 +233,7 @@ describe("upsertIngredient · 建档路径", () => {
     expect(outcome.status).toBe("created");
     if (outcome.status !== "created") return;
     expect(outcome.ingredient.code).toBe("ING-0008");
+    expect(outcome.guardrail).toMatchObject({ level: "green", ok: true, issues: [], warnings: [] });
 
     const createArg = mockedPrisma.ingredient.create.mock.calls[0][0];
     expect(createArg.data.code).toBe("ING-0008");
@@ -252,6 +253,7 @@ describe("upsertIngredient · 建档路径", () => {
     expect(outcome.status).toBe("error");
     if (outcome.status !== "error") return;
     expect(outcome.code).toBe("VALIDATION_FAILED");
+    expect(outcome.guardrail).toMatchObject({ level: "red", ok: false });
     const nameIssue = outcome.issues?.find((i) => i.path === "name");
     expect(nameIssue?.message).toContain("名称");
   });
@@ -274,6 +276,22 @@ describe("upsertIngredient · 建档路径", () => {
     if (outcome.status !== "error") throw new Error("应返回 error");
     const yieldIssue = outcome.issues?.find((i) => i.path === "yieldRate");
     expect(yieldIssue?.message).toContain("500");
+  });
+
+  it("出成率超过 100% 但合法时返回黄灯并正常建档", async () => {
+    mockedPrisma.ingredient.findMany.mockResolvedValueOnce([]);
+    mockedPrisma.ingredient.findFirst.mockResolvedValue({ code: "ING-0007" });
+    mockedPrisma.ingredient.create.mockResolvedValue({ ...ROW, id: 8, code: "ING-0008", yieldRate: 120 });
+
+    const outcome = await upsertIngredient({
+      name: "上浆肉片",
+      l2Code: "VEG-LEF",
+      yieldRate: 120,
+    });
+
+    if (outcome.status !== "created") throw new Error("应正常建档");
+    expect(outcome.guardrail.level).toBe("yellow");
+    expect(outcome.guardrail.warnings[0].code).toBe("HIGH_YIELD_RATE");
   });
 
   it("kind=seasoning 使用一级类型字典建档", async () => {
@@ -373,6 +391,7 @@ describe("upsertIngredient · 建档路径", () => {
 
     if (outcome.status !== "error") throw new Error("应返回 error");
     expect(outcome.code).toBe("INVALID_CATEGORY");
+    expect(outcome.guardrail.level).toBe("red");
     expect(outcome.message).toBe("二级分类不存在");
     expect(outcome.issues?.[0].path).toBe("l2Code");
   });

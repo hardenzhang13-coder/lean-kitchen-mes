@@ -8,6 +8,7 @@ import { validateQuery } from "@/lib/server/validate";
 import { logger } from "@/lib/server/logger";
 import { createIngredientRecord, IngredientServiceError } from "@/lib/server/ingredient-service";
 import { PURCHASE_ORDER_STATUS } from "@/lib/shared/purchase";
+import { guardrailFromServiceError, ingredientGuardrail } from "@/lib/server/guardrail";
 
 export async function GET(req: NextRequest) {
   try {
@@ -91,10 +92,20 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const row = await createIngredientRecord(body, (entry) => logOperation(req, entry));
-    return created(row);
+    return created({ ...row, guardrail: ingredientGuardrail(row) });
   } catch (err) {
     if (err instanceof IngredientServiceError) {
-      return NextResponse.json({ error: err.message }, { status: err.status });
+      const guardrail = guardrailFromServiceError(err);
+      return NextResponse.json(
+        {
+          success: false,
+          error: err.message,
+          code: err.code,
+          issues: guardrail.issues,
+          guardrail,
+        },
+        { status: err.status }
+      );
     }
     logger.error({ err }, "POST /api/ingredients failed");
     return internalError("创建食材失败");

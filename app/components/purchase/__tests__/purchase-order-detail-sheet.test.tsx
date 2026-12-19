@@ -10,8 +10,16 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn() }),
 }));
 
-jest.mock("@/lib/client/use-current-role", () => ({
-  useCurrentRole: () => mockRole,
+jest.mock("@/lib/client/use-current-access", () => ({
+  useCurrentAccess: () => ({
+    role: mockRole,
+    permissions: mockRole === "采购" ? ["purchase_order.view"] : ["purchase_order.view", "purchase_order.restore", "purchase_order.delete"],
+    loading: false,
+    hasPermission: (code: string) =>
+      mockRole !== "采购" || code === "purchase_order.view",
+    hasAnyPermission: (codes: readonly string[]) =>
+      mockRole !== "采购" || codes.includes("purchase_order.view"),
+  }),
 }));
 
 const order: PurchaseOrder = {

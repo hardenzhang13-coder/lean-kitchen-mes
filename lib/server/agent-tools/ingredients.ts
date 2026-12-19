@@ -3,7 +3,13 @@ import { prisma } from "@/lib/server/prisma";
 import { normalizeName } from "@/lib/shared/name-utils";
 import { checkDuplicateName } from "@/lib/server/duplicate-check";
 import { createIngredientSchema } from "@/lib/server/schemas/ingredient";
-import { issuesFromZodError, type AgentValidationIssue } from "@/lib/server/agent-errors";
+import type { AgentValidationIssue } from "@/lib/server/agent-errors";
+import { redGuardrail, type GuardrailResult } from "@/lib/shared/guardrail";
+import {
+  guardrailFromServiceError,
+  guardrailFromZodError,
+  ingredientGuardrail,
+} from "@/lib/server/guardrail";
 import { ingredientKindLabel } from "@/lib/shared/ingredient-type";
 import type { IngredientKind } from "@/lib/shared/ingredient-type";
 import { listIngredientTypes, type AgentTypeEntry } from "./types";
@@ -85,14 +91,15 @@ export interface AgentLogEntry {
 export type AgentLog = (entry: AgentLogEntry) => Promise<void>;
 
 export type AgentUpsertOutcome =
-  | { status: "created"; ingredient: AgentIngredientSummary }
-  | { status: "exists"; ingredient: AgentIngredientSummary; hint: string }
-  | { status: "updated"; ingredient: AgentIngredientSummary }
+  | { status: "created"; ingredient: AgentIngredientSummary; guardrail: GuardrailResult }
+  | { status: "exists"; ingredient: AgentIngredientSummary; hint: string; guardrail: GuardrailResult }
+  | { status: "updated"; ingredient: AgentIngredientSummary; guardrail: GuardrailResult }
   | {
       status: "error";
       code: string;
       message: string;
       issues?: AgentValidationIssue[];
+      guardrail: GuardrailResult;
       allowedCategories?: AgentAllowedCategory[];
       allowedTypes?: AgentTypeEntry[];
     };
@@ -297,58 +304,69 @@ async function missingL2Category(): Promise<AgentUpsertOutcome> {
     select: { code: true, name: true },
     orderBy: { code: "asc" },
   });
-  return {
-    status: "error",
-    code: "MISSING_L2_CATEGORY",
-    message: "食材必须选择二级分类（l2Code）",
-    issues: [
-      {
-        path: "l2Code",
-        message: "l2Code：不能为空，必须从 list_ingredient_categories 返回的编码中选择",
-        allowed: categories.map((c) => c.code),
-      },
-    ],
-    allowedCategories: categories,
-  };
+  return errorOutcome(
+    "MISSING_L2_CATEGORY",
+    "食材必须选择二级分类（l2Code）",
+    [{
+      path: "l2Code",
+      message: "l2Code：不能为空，必须从 list_ingredient_categories 返回的编码中选择",
+      allowed: categories.map((c) => c.code),
+    }],
+    { allowedCategories: categories }
+  );
 }
 
 async function missingTypeL1(kind: IngredientKind): Promise<AgentUpsertOutcome> {
   if (kind === "food") return missingL2Category();
   const types = await listIngredientTypes(kind);
   const allowed = types.filter((entry) => entry.level === 1);
-  return {
-    status: "error",
-    code: "MISSING_TYPE_L1",
-    message: `${ingredientKindLabel(kind)}必须选择一级分类（typeL1Id）`,
-    issues: [{
+  return errorOutcome(
+    "MISSING_TYPE_L1",
+    `${ingredientKindLabel(kind)}必须选择一级分类（typeL1Id）`,
+    [{
       path: "typeL1Id",
       message: "typeL1Id：不能为空，必须从 list_ingredient_types 返回的一级分类中选择",
       allowed: allowed.map((entry) => entry.id),
     }],
-    allowedTypes: allowed,
-  };
+    { allowedTypes: allowed }
+  );
 }
 
 function kindConflict(existing: IngredientRowLike, requestedKind: IngredientKind): AgentUpsertOutcome {
   const label = ingredientKindLabel(existing.kind);
   const requestedLabel = ingredientKindLabel(requestedKind);
+  return errorOutcome(
+    "KIND_CONFLICT",
+    `该名称已被${label}档案占用，当前${requestedLabel}不能改写${label}`,
+    [{ path: "name", message: `name：与既有${label}（${existing.code}）重名` }]
+  );
+}
+
+function errorOutcome(
+  code: string,
+  message: string,
+  issues: AgentValidationIssue[],
+  extra: { allowedCategories?: AgentAllowedCategory[]; allowedTypes?: AgentTypeEntry[] } = {}
+): AgentUpsertOutcome {
+  const guardrail = redGuardrail(issues);
   return {
     status: "error",
-    code: "KIND_CONFLICT",
-    message: `该名称已被${label}档案占用，当前${requestedLabel}不能改写${label}`,
-    issues: [{ path: "name", message: `name：与既有${label}（${existing.code}）重名` }],
+    code,
+    message,
+    issues: guardrail.issues,
+    guardrail,
+    ...extra,
   };
 }
 
 function serviceErrorOutcome(error: IngredientServiceError): AgentUpsertOutcome {
+  const guardrail = guardrailFromServiceError(error);
   return {
     status: "error",
     code: error.code,
     message: error.message,
-    issues: [{
-      path: error.field ?? "root",
-      message: `${error.field ?? "root"}：${error.message}`,
-    }],
+    issues: guardrail.issues,
+    guardrail,
   };
 }
 
@@ -367,43 +385,40 @@ export async function upsertIngredient(
   // 与人工建档同一 zod schema；唯一真源在 schemas/ingredient.ts
   const parsed = createIngredientSchema.safeParse(raw);
   if (!parsed.success) {
+    const guardrail = guardrailFromZodError(parsed.error);
     return {
       status: "error",
       code: "VALIDATION_FAILED",
       message: "输入校验失败，请按 issues 逐项修正后重试",
-      issues: issuesFromZodError(parsed.error),
+      issues: guardrail.issues,
+      guardrail,
     };
   }
   const data = parsed.data;
 
   if (raw.seasoningType) {
-    return {
-      status: "error",
-      code: "INVALID_FIELDS",
-      message: "请使用 typeL1Id 选择调味品 / 香料一级分类，不再使用旧字段 seasoningType",
-      issues: [{ path: "seasoningType", message: "seasoningType：请改用 typeL1Id" }],
-    };
+    return errorOutcome(
+      "INVALID_FIELDS",
+      "请使用 typeL1Id 选择调味品 / 香料一级分类，不再使用旧字段 seasoningType",
+      [{ path: "seasoningType", message: "seasoningType：请改用 typeL1Id" }]
+    );
   }
   if (data.kind === "food" && data.typeL1Id) {
-    return {
-      status: "error",
-      code: "INVALID_FIELDS",
-      message: "食材（food）不能设置调味品 / 香料的类型字段",
-      issues: [
-        { path: "typeL1Id", message: "typeL1Id：食材不需要此字段" },
-      ],
-    };
+    return errorOutcome(
+      "INVALID_FIELDS",
+      "食材（food）不能设置调味品 / 香料的类型字段",
+      [{ path: "typeL1Id", message: "typeL1Id：食材不需要此字段" }]
+    );
   }
   if (data.kind !== "food" && (data.l2Code || data.l3Code)) {
-    return {
-      status: "error",
-      code: "INVALID_FIELDS",
-      message: `${ingredientKindLabel(data.kind)}使用 typeL1Id 分类，不使用 l2Code / l3Code`,
-      issues: [
+    return errorOutcome(
+      "INVALID_FIELDS",
+      `${ingredientKindLabel(data.kind)}使用 typeL1Id 分类，不使用 l2Code / l3Code`,
+      [
         ...(data.l2Code ? [{ path: "l2Code", message: "l2Code：调味品 / 香料不需要此字段" }] : []),
         ...(data.l3Code ? [{ path: "l3Code", message: "l3Code：调味品 / 香料不需要此字段" }] : []),
-      ],
-    };
+      ]
+    );
   }
 
   const updateIfExists = raw.update_if_exists === true;
@@ -418,6 +433,7 @@ export async function upsertIngredient(
           status: "exists",
           ingredient: rowToSummary(existing),
           hint: "该名称已存在，未重复建档；确认要修改时请带 update_if_exists=true 重新调用",
+          guardrail: ingredientGuardrail(existing),
         };
       }
       const updateInput: Record<string, unknown> = {};
@@ -442,7 +458,7 @@ export async function upsertIngredient(
       try {
         const row = await updateIngredientRecord(existing.id, updateInput, agentLog);
         if (!row) return serviceErrorOutcome(new IngredientServiceError("食材不存在或已删除", 404, "NOT_FOUND"));
-        return { status: "updated", ingredient: rowToSummary(row) };
+        return { status: "updated", ingredient: rowToSummary(row), guardrail: ingredientGuardrail(row) };
       } catch (error) {
         if (error instanceof IngredientServiceError) {
           if (error.code === "MISSING_CATEGORY") return missingL2Category();
@@ -457,7 +473,7 @@ export async function upsertIngredient(
 
   try {
     const row = await createIngredientRecord(data, agentLog, { skipDuplicateCheck: true });
-    return { status: "created", ingredient: rowToSummary(row) };
+    return { status: "created", ingredient: rowToSummary(row), guardrail: ingredientGuardrail(row) };
   } catch (error) {
     if (error instanceof IngredientServiceError) {
       if (error.code === "MISSING_CATEGORY") return missingL2Category();

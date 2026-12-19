@@ -1,6 +1,6 @@
 # 项目当前状态 v1
 
-> 校准日期：2026-12-18
+> 校准日期：2026-12-19
 > 代码基线：`main`（以 `git log -1` 为准）
 > 本文只记录仓库当前事实，不替代生产部署结论；生产状态以 GitHub Actions `deploy` 成功记录和服务器只读复核为准。
 
@@ -10,16 +10,16 @@
 |---|---|
 | 运行时 | Node 24、Next.js 16.2.7、React 19.2.4 |
 | 数据层 | MySQL 8.4、Prisma 7、`@prisma/adapter-mariadb` |
-| Schema | 47 个 Prisma Model |
-| 迁移 | 60 个 `migration.sql` |
-| API | 81 个 `route.ts` |
-| 页面 | 41 个 `page.tsx` |
+| Schema | 52 个 Prisma Model |
+| 迁移 | 61 个 `migration.sql` |
+| API | 84 个 `route.ts` |
+| 页面 | 44 个 `page.tsx` |
 | 通用 UI | `app/components/ui` 与 `components/ui` 共 85 个非测试组件文件 |
 | 请求层 | 采购、食材、菜品、排程、生产计划与库存统一使用 `lib/client/api`，并由 ESLint 禁止直接 `fetch()` |
 | 状态常量 | 排程、采购单与菜品状态统一使用 `lib/shared` 常量 |
 | 浏览器测试 | Playwright 使用独立数据库和生产构建；以界面、HTTP 和数据库结果断言，截图仅用于失败诊断 |
 | 质量门禁 | `static`、`test`、`prisma`、`browser` 为 `main` 必需检查；`build` 在 `main` 推送和部署复用流程执行 |
-| 最近验证 | TypeScript 0 错误、ESLint 0 error / 0 warning、Jest 115 套件 / 654 用例、Playwright 11 项通过（含三类原料真实 HTTP MCP 与核心生产流端到端测试）、生产构建通过、Prisma 零差异通过 |
+| 最近验证 | TypeScript 0 错误、ESLint 0 error / 0 warning、Jest 122 套件 / 687 用例、Playwright 本轮 3/3（RBAC、令牌管理、真实 HTTP MCP）、生产构建通过、Prisma 零差异通过 |
 
 数量会随项目增长变化；新增模块时只更新本文，不在其他文档重复写死。
 
@@ -34,6 +34,7 @@
 | 库存与出库 | 已运行，净菜份/g 双单位、三种来源出库、作废回滚完整 | 端到端与视觉回归未自动化 |
 | 采购 | 已上线，实际采购单、台账、汇总、导出、修订与作废闭环完整；请求层、数值序列化、写接口实体响应与错误呈现已统一 | 三档宽度和一线现场验收仍需补强 |
 | 设置 | 已运行，分类、类别、单位、门店、供应商、用户、份量、包装完整 | 单位、门店、供应商、净菜包装已推广契约样板，其余设置页待推广 |
+| 权限中心 | 已实现数据库角色、功能权限、前后端权限码同源、用户门店范围全主链路校验与 Agent 令牌作用域；tsc / ESLint / 全量 Jest / Build / E2E 3/3 / Prisma 零差异均已通过 | 字段权限本期不做；待合入 main 与生产发布（部署须 migrate deploy + db seed 连跑） |
 | Agent 协作 | 已上线；MCP、令牌管理、食材/调味品/香料工具与操作日志已建立，本地自动验收、WorkBuddy 人工验收和生产未认证访问验收通过 | 生产环境真实用户签发令牌后的写入验收待按实际使用补做 |
 | CI 与部署 | 已上线；分层 CI、浏览器测试、分支保护、生产只读预检和安全部署顺序有效；服务器现场构建已稳定 | ACR 推送仍不稳定，当前发布使用 `build_mode=server`；浏览器端到端已覆盖登录、权限、设置 CRUD、UI-Kit、三类原料 MCP 与一条核心生产流 |
 
@@ -48,6 +49,9 @@
 | 页面路由 | `memory-bank/Router.md` | 页面入口、交互骨架、路由语义 |
 | 视觉交互 | `docs/interaction-visual-baseline-v1.md` | 页面骨架、组件契约、状态与尺寸 |
 | 工程架构 | `docs/system-iteration-foundation-v1.md` | 枚举、模块形态、复用边界、门禁 |
+| 产品蓝图 | `docs/kmes-product-blueprint-v1.md` | AI 时代顶层架构、三端边界、任务顺序与设计红线 |
+| 权限架构 | `docs/rbac-foundation-v1.md` | RBAC 功能权限、数据权限与 Agent 作用域当前实现；字段权限后期扩展 |
+| 守门员契约 | `docs/guardrail-foundation-v1.md` | 红黄绿校验结构；食材写入试点已实现，其他模块待扩展 |
 | 需求入口 | `docs/templates/requirement-card-v1.md` | 问题、场景、验收、范围、测试 |
 | 开发流程 | `docs/development-workflow-v1.md` | Ready/Done、小改动通道、WIP 与时间盒 |
 | 推进计划 | `docs/next-phase-plan-v1.md` | 当前阶段顺序、验收门禁、停止条件与明确不做 |

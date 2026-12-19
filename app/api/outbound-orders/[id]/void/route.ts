@@ -6,6 +6,7 @@ import { validateBody } from "@/lib/server/validate";
 import { voidOutboundSchema } from "@/lib/server/schemas/prepped-stock";
 import { applyStockChanges } from "@/lib/server/prepped-stock";
 import { logger } from "@/lib/server/logger";
+import { assertStoreAccess, AuthorizationError, getStoreScopeFilter } from "@/lib/server/authorization";
 
 /** 作废出库单：二次确认 + 必填原因；事务内回滚库存（份+g 双单位）并写作废回滚台账。作废 ≠ 删除。 */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -20,6 +21,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const operator = user?.username || null;
 
   try {
+    if (!user) return error("未获取到当前用户", 401);
+    const accessOrder = await prisma.outboundOrder.findUnique({
+      where: { id: orderId },
+      select: { storeId: true },
+    });
+    if (!accessOrder) return notFound("出库单不存在");
+    if (accessOrder.storeId != null) {
+      await assertStoreAccess(user.userId, accessOrder.storeId);
+    } else {
+      const scope = await getStoreScopeFilter(user.userId);
+      if (scope.storeId) throw new AuthorizationError("无权访问该门店数据");
+    }
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`
         SELECT id
@@ -80,6 +93,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     return success({ ok: true });
   } catch (e: unknown) {
+    if (e instanceof AuthorizationError) return error(e.message, e.status);
     const message = e instanceof Error ? e.message : String(e);
     if (message === "出库单不存在") return notFound(message);
     logger.warn({ err: e }, "POST outbound-void failed");

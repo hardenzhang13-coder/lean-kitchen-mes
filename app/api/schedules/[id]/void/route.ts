@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/server/prisma";
-import { logOperation } from "@/lib/server/api-auth";
+import { getUserFromRequest, logOperation } from "@/lib/server/api-auth";
 import { success } from "@/lib/server/api-response";
 import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
+import { assertStoreAccess, AuthorizationError } from "@/lib/server/authorization";
 
 /** 作废进行中的排程单：回退到待生效，恢复可编辑。有完成记录或已纳入切配计划单时拦截。 */
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -11,6 +12,14 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const scheduleId = Number(id);
 
   try {
+    const user = getUserFromRequest(req);
+    if (!user) return NextResponse.json({ error: "未获取到当前用户" }, { status: 400 });
+    const accessSchedule = await prisma.schedule.findUnique({
+      where: { id: scheduleId },
+      select: { storeId: true },
+    });
+    if (!accessSchedule) return NextResponse.json({ error: "排程不存在" }, { status: 404 });
+    await assertStoreAccess(user.userId, accessSchedule.storeId);
     const { title } = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw(
         Prisma.sql`SELECT id FROM schedules WHERE id = ${scheduleId} FOR UPDATE`
@@ -55,6 +64,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 
     return success({ ok: true });
   } catch (e: unknown) {
+    if (e instanceof AuthorizationError) return NextResponse.json({ error: e.message }, { status: e.status });
     const message = e instanceof Error ? e.message : String(e);
     const status =
       message === "排程不存在"

@@ -6,6 +6,8 @@ import { createAgentCredentialSchema, agentCredentialQuerySchema } from "@/lib/s
 import { validateBody, validateQuery } from "@/lib/server/validate";
 import { generateAgentToken } from "@/lib/server/agent-auth";
 import { logger } from "@/lib/server/logger";
+import { getAuthorizationContext } from "@/lib/server/authorization";
+import { isPermissionCode } from "@/lib/shared/permissions";
 
 const credentialSelect = {
   id: true,
@@ -18,6 +20,7 @@ const credentialSelect = {
   revokedAt: true,
   createdAt: true,
   user: { select: { id: true, username: true, name: true } },
+  permissions: { select: { permission: { select: { code: true } } } },
 } as const;
 
 export async function GET(req: NextRequest) {
@@ -50,7 +53,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const validation = validateBody(createAgentCredentialSchema, body);
     if (!validation.success) return validation.response;
-    const { name, userId, expiresAt } = validation.data;
+    const { name, userId, expiresAt, permissionCodes } = validation.data;
     if (expiresAt && expiresAt.getTime() <= Date.now()) return badRequest("过期时间必须晚于当前时间");
 
     const boundUser = await prisma.user.findFirst({
@@ -58,6 +61,23 @@ export async function POST(req: NextRequest) {
       select: { id: true },
     });
     if (!boundUser) return badRequest("绑定用户不存在或已停用");
+    if (permissionCodes.some((code) => !isPermissionCode(code))) return badRequest("包含无效 Agent 权限");
+    const authorization = await getAuthorizationContext(userId);
+    if (!authorization) return badRequest("绑定用户不可用");
+    const allowedCodes = permissionCodes.filter((code) => authorization.permissions.has(code));
+    if (allowedCodes.length !== new Set(permissionCodes).size) {
+      return badRequest("Agent 权限不能超过绑定用户权限");
+    }
+    const uniqueAllowed = [...new Set(allowedCodes)];
+    const permissionRows = await prisma.permission.findMany({
+      where: { code: { in: uniqueAllowed } },
+      select: { id: true, code: true },
+    });
+    if (permissionRows.length !== uniqueAllowed.length) {
+      const found = new Set(permissionRows.map((p) => p.code));
+      const missing = uniqueAllowed.filter((item) => !found.has(item));
+      return badRequest(`权限目录缺少以下权限，请先执行 seed：${missing.join(", ")}`);
+    }
 
     const token = generateAgentToken();
     const credential = await prisma.agentCredential.create({
@@ -67,6 +87,7 @@ export async function POST(req: NextRequest) {
         tokenHash: token.tokenHash,
         tokenPrefix: token.tokenPrefix,
         expiresAt,
+        permissions: { create: permissionRows.map((item) => ({ permissionId: item.id })) },
       },
       select: credentialSelect,
     });

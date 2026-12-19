@@ -82,6 +82,8 @@ describe("POST /api/ingredients（香料建档）", () => {
       createRequest({ ...spiceBody, l2Code: "SEA-SPC", l3Code: "X" })
     );
     expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.data.guardrail).toMatchObject({ level: "green", ok: true });
     expect(mockedPrisma.ingredient.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -139,8 +141,29 @@ describe("POST /api/ingredients（香料建档）", () => {
     const res = await POST(createRequest(spiceBody));
 
     expect(res.status).toBe(400);
-    await expect(res.json()).resolves.toEqual({ error: "食材名称已存在" });
+    const body = await res.json();
+    expect(body).toMatchObject({
+      success: false,
+      error: "食材名称已存在",
+      code: "DUPLICATE_NAME",
+      guardrail: {
+        level: "red",
+        ok: false,
+        issues: [expect.objectContaining({ path: "name" })],
+      },
+    });
     expect(mockedPrisma.ingredient.create).not.toHaveBeenCalled();
+  });
+
+  it("人工建档校验失败返回与 Agent 同源的红灯 issues", async () => {
+    const res = await POST(createRequest({}));
+
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.guardrail.level).toBe("red");
+    expect(body.issues).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: "name" })])
+    );
   });
 });
 

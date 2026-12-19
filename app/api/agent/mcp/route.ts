@@ -4,6 +4,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { getUserFromRequest, logOperation } from "@/lib/server/api-auth";
 import { createAgentMcpServer } from "@/lib/server/agent-tools";
 import { logger } from "@/lib/server/logger";
+import { getAgentPermissionCodes, getAuthorizationContext } from "@/lib/server/authorization";
 
 /**
  * KMES 的 Agent 对外接入端点（MCP over Streamable HTTP）。
@@ -30,12 +31,38 @@ export async function POST(req: NextRequest): Promise<Response> {
     );
   }
 
+  const credentialId = Number(req.headers.get("x-agent-credential-id"));
+  const rawCredentialName = req.headers.get("x-agent-credential-name");
+  const credentialName = rawCredentialName ? decodeURIComponent(rawCredentialName) : null;
+  const agentTag = credentialName ? `[Agent: ${credentialName} #${credentialId}]` : `[Agent: #${credentialId}]`;
+  const [context, permissionCodes] = await Promise.all([
+    getAuthorizationContext(user.userId),
+    credentialId > 0 ? getAgentPermissionCodes(user.userId, credentialId) : Promise.resolve([]),
+  ]);
+  if (!context || permissionCodes.length === 0) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: "Agent 令牌没有可用权限",
+        code: "AGENT_FORBIDDEN",
+      },
+      { status: 403 }
+    );
+  }
+
   const server = createAgentMcpServer({
     userId: user.userId,
     username: user.username,
     role: user.role,
+    permissionCodes,
+    storeScopeMode: context.storeScopeMode,
+    storeIds: context.storeIds,
     // Agent 的写入记在令牌绑定用户名下：与人工操作走同一个 logOperation
-    logOperation: (entry) => logOperation(req, entry),
+    logOperation: (entry) =>
+      logOperation(req, {
+        ...entry,
+        description: entry.description ? `${entry.description} ${agentTag}` : agentTag,
+      }),
   });
 
   const transport = new WebStandardStreamableHTTPServerTransport();

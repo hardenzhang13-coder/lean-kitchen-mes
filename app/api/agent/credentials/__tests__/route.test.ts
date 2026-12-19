@@ -15,12 +15,19 @@ jest.mock("@/lib/server/prisma", () => ({
       update: jest.fn(),
     },
     user: { findFirst: jest.fn() },
+    permission: { findMany: jest.fn() },
   },
 }));
 
 jest.mock("@/lib/server/api-auth", () => ({
   getUserFromRequest: jest.fn(() => ({ userId: 1, username: "admin", role: "系统管理员" })),
   logOperation: jest.fn(),
+}));
+
+jest.mock("@/lib/server/authorization", () => ({
+  getAuthorizationContext: jest.fn(async () => ({
+    permissions: new Set(["ingredient.view", "ingredient.create", "ingredient.update"]),
+  })),
 }));
 
 const mockedPrisma = prisma as unknown as {
@@ -32,6 +39,7 @@ const mockedPrisma = prisma as unknown as {
     update: jest.Mock;
   };
   user: { findFirst: jest.Mock };
+  permission: { findMany: jest.Mock };
 };
 
 function request(method: string, body?: unknown) {
@@ -51,6 +59,7 @@ describe("Agent 凭证 API", () => {
 
   it("签发时返回一次明文令牌，入库只保存哈希", async () => {
     mockedPrisma.user.findFirst.mockResolvedValue({ id: 7 });
+    mockedPrisma.permission.findMany.mockResolvedValue([{ id: 1, code: "ingredient.view" }, { id: 2, code: "ingredient.create" }]);
     mockedPrisma.agentCredential.create.mockImplementation(async ({ data }) => ({
       id: 1,
       name: data.name,
@@ -64,7 +73,11 @@ describe("Agent 凭证 API", () => {
       user: { id: 7, username: "zhang", name: "张浩" },
     }));
 
-    const response = await POST(request("POST", { name: "WorkBuddy", userId: 7 }));
+    const response = await POST(request("POST", {
+      name: "WorkBuddy",
+      userId: 7,
+      permissionCodes: ["ingredient.view", "ingredient.create"],
+    }));
     const body = await response.json();
 
     expect(response.status).toBe(201);
@@ -108,5 +121,32 @@ describe("Agent 凭证 API", () => {
       data: { isActive: false, revokedAt: expect.any(Date) },
     });
     expect(logOperation).toHaveBeenCalled();
+  });
+
+  it("Agent 权限超过绑定用户权限时拒绝签发并返回 400", async () => {
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: 7 });
+
+    const response = await POST(request("POST", {
+      name: "WorkBuddy-Over",
+      userId: 7,
+      permissionCodes: ["ingredient.view", "purchase_order.delete"],
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mockedPrisma.agentCredential.create).not.toHaveBeenCalled();
+  });
+
+  it("权限目录缺少对应记录时拒绝签发，避免静默丢权", async () => {
+    mockedPrisma.user.findFirst.mockResolvedValue({ id: 7 });
+    mockedPrisma.permission.findMany.mockResolvedValue([{ id: 1, code: "ingredient.view" }]);
+
+    const response = await POST(request("POST", {
+      name: "WorkBuddy-Missing",
+      userId: 7,
+      permissionCodes: ["ingredient.view", "ingredient.create"],
+    }));
+
+    expect(response.status).toBe(400);
+    expect(mockedPrisma.agentCredential.create).not.toHaveBeenCalled();
   });
 });

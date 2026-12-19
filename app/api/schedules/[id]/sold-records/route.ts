@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/server/prisma";
 import { logOperation, getUserFromRequest } from "@/lib/server/api-auth";
 import { success, notFound, badRequest, internalError } from "@/lib/server/api-response";
@@ -6,6 +6,7 @@ import { createSoldRecordsSchema } from "@/lib/server/schemas/sold-record";
 import { validateBody } from "@/lib/server/validate";
 import { resolveUsernameToName } from "@/lib/server/user-resolve";
 import { logger } from "@/lib/server/logger";
+import { assertStoreAccess, AuthorizationError } from "@/lib/server/authorization";
 
 /**
  * 批量写入销售回录（手动/CSV 导入共用）。
@@ -25,7 +26,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const schedule = await prisma.schedule.findUnique({
       where: { id: scheduleId },
-      select: { id: true, code: true, title: true, status: true },
+      select: { id: true, code: true, title: true, status: true, storeId: true },
     });
     if (!schedule) return notFound("排程不存在");
 
@@ -42,6 +43,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const user = getUserFromRequest(req);
+    if (!user) return badRequest("未获取到当前用户");
+    await assertStoreAccess(user.userId, schedule.storeId);
     const operatorName = user ? await resolveUsernameToName(user.username) : null;
 
     const now = new Date();
@@ -75,6 +78,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       recordedAt: now.toISOString(),
     });
   } catch (err) {
+    if (err instanceof AuthorizationError) return NextResponse.json({ error: err.message }, { status: err.status });
     logger.error({ err }, "POST /api/schedules/[id]/sold-records failed");
     return internalError("销售回录保存失败");
   }

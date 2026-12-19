@@ -19,8 +19,7 @@ import { SchedulePreviewDialog } from "@/app/components/schedule/schedule-previe
 import { ProductionPlanPreviewDialog } from "@/app/components/production-plan/production-plan-preview-dialog";
 import { ScheduleCreateDialog } from "@/app/components/schedule/schedule-create-dialog";
 import { parseObject } from "@/lib/client/api";
-import { canAccessApi } from "@/lib/shared/access-control";
-import { useCurrentRole } from "@/lib/client/use-current-role";
+import { useCurrentAccess } from "@/lib/client/use-current-access";
 import { SCHEDULE_STATUS_OPTIONS } from "@/lib/shared/schedule-status";
 import { formatPortionsValue } from "@/lib/shared/prepped-stock";
 import { cn } from "@/lib/shared/utils";
@@ -173,9 +172,9 @@ function HomeContent() {
   const [previewScheduleId, setPreviewScheduleId] = useState<number | null>(null);
   const [previewPlanId, setPreviewPlanId] = useState<number | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const role = useCurrentRole();
-  const canCreateSchedule = canAccessApi("/api/schedules", "POST", role);
-  const canCreatePlan = canAccessApi("/api/production-plans", "POST", role);
+  const { hasPermission } = useCurrentAccess();
+  const canCreateSchedule = hasPermission("schedule.create");
+  const canCreatePlan = hasPermission("production_plan.create");
 
   const weekDays = useMemo(() => getWeekDays(weekOffset), [weekOffset]);
   const startDate = formatDate(weekDays[0]);

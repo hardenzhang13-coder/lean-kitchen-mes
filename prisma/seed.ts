@@ -2,11 +2,81 @@ import "dotenv/config";
 import { PrismaMariaDb } from "@prisma/adapter-mariadb";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { PERMISSION_DEFINITIONS, ROLE_PRESETS } from "../lib/shared/permissions";
 
 const adapter = new PrismaMariaDb(process.env.DATABASE_URL || "");
 const prisma = new PrismaClient({ adapter });
 
 async function main() {
+  // 0. RBAC 基线：权限目录只补缺失；预置角色只在不存在时创建。
+  //    已存在角色的权限矩阵是运营配置，seed 不得覆盖。
+  await prisma.permission.createMany({
+    data: PERMISSION_DEFINITIONS.map((item) => ({
+      code: item.code,
+      module: item.module,
+      action: item.action,
+      description: item.description,
+    })),
+    skipDuplicates: true,
+  });
+  const permissionRows = await prisma.permission.findMany({
+    select: { id: true, code: true },
+  });
+  const permissionIdByCode = new Map(permissionRows.map((row) => [row.code, row.id]));
+
+  for (const preset of ROLE_PRESETS) {
+    const existing = await prisma.role.findUnique({ where: { code: preset.code } });
+    if (existing) continue;
+    const role = await prisma.role.create({
+      data: {
+        code: preset.code,
+        name: preset.name,
+        description: preset.description,
+        isSystem: preset.isSystem,
+      },
+    });
+    const rows = preset.permissions
+      .map((code) => permissionIdByCode.get(code))
+      .filter((id): id is number => id != null)
+      .map((permissionId) => ({ roleId: role.id, permissionId }));
+    if (rows.length > 0) await prisma.rolePermission.createMany({ data: rows, skipDuplicates: true });
+  }
+
+  // 旧用户角色回填：只写 role_id，不改旧 role 快照，也不覆盖已有 roleId。
+  const legacyRoleNames = new Map<string, string>(ROLE_PRESETS.map((role) => [role.name, role.code]));
+  const usersNeedingRole = await prisma.user.findMany({
+    where: { roleId: null, role: { not: null } },
+    select: { id: true, role: true },
+  });
+  for (const user of usersNeedingRole) {
+    const roleCode = user.role ? legacyRoleNames.get(user.role) : null;
+    if (!roleCode) continue;
+    const role = await prisma.role.findUnique({ where: { code: roleCode }, select: { id: true } });
+    if (role) await prisma.user.update({ where: { id: user.id }, data: { roleId: role.id } });
+  }
+
+  // 存量 Agent 令牌回填当前已开放能力；新令牌必须显式选择作用域。
+  const legacyAgentPermissions = [
+    "ingredient.view",
+    "ingredient.create",
+    "ingredient.update",
+    "ingredient_category.view",
+    "ingredient_type.view",
+  ];
+  const credentials = await prisma.agentCredential.findMany({
+    select: { id: true, permissions: { select: { permissionId: true }, take: 1 } },
+  });
+  for (const credential of credentials) {
+    if (credential.permissions.length > 0) continue;
+    const rows = legacyAgentPermissions
+      .map((code) => permissionIdByCode.get(code))
+      .filter((id): id is number => id != null)
+      .map((permissionId) => ({ credentialId: credential.id, permissionId }));
+    if (rows.length > 0) {
+      await prisma.agentCredentialPermission.createMany({ data: rows, skipDuplicates: true });
+    }
+  }
+
   // 1. 菜品类别（仅空表初始化——类别是运营数据，设置页增删改；
   //     skipDuplicates 会在业务删除后每次部署重建旧行，2026-12-01 收敛）
   const dishCategoryCount = await prisma.dishCategory.count();
@@ -205,12 +275,14 @@ async function main() {
     if (!password || password.length < 10) {
       throw new Error("空库首次部署必须设置至少 10 位的 INITIAL_ADMIN_PASSWORD");
     }
+    const adminRole = await prisma.role.findUnique({ where: { code: "admin" }, select: { id: true } });
     await prisma.user.create({
       data: {
         username,
         password: await bcrypt.hash(password, 10),
         name,
         role: "系统管理员",
+        roleId: adminRole?.id,
       },
     });
   }

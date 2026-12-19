@@ -22,8 +22,7 @@ import { apiDelete, apiGetPaginated, apiPost } from "@/lib/client/api";
 import { PURCHASE_ORDER_STATUS, PURCHASE_REVISION_ACTION_LABELS } from "@/lib/shared/purchase";
 import { formatDateTime, formatMoney } from "@/lib/shared/display-format";
 import { getErrorMessage } from "@/lib/shared/error-utils";
-import { canAccessApi } from "@/lib/shared/access-control";
-import { useCurrentRole } from "@/lib/client/use-current-role";
+import { useCurrentAccess } from "@/lib/client/use-current-access";
 import { toast } from "sonner";
 import type { PurchaseOrder, PurchaseOrderRevision } from "./purchase-types";
 
@@ -64,8 +63,9 @@ export function PurchaseOrderDetailSheet({
   loading?: boolean;
 }) {
   const router = useRouter();
-  const role = useCurrentRole();
-  const canManageVoided = canAccessApi("/api/purchase-orders/1/restore", "POST", role);
+  const { hasPermission } = useCurrentAccess();
+  const canRestore = hasPermission("purchase_order.restore");
+  const canDelete = hasPermission("purchase_order.delete");
   const [tab, setTab] = useState<"items" | "revisions">("items");
   const [action, setAction] = useState<DetailAction | null>(null);
   const [reason, setReason] = useState("");
@@ -167,7 +167,7 @@ export function PurchaseOrderDetailSheet({
                 <Trash2 className="h-4 w-4" />
                 作废
               </SkeuButton>
-            ) : canManageVoided ? (
+            ) : canDelete ? (
               <SkeuButton variant="danger" onClick={() => setAction("delete")}>
                 <Trash2 className="h-4 w-4" />
                 删除
@@ -181,7 +181,7 @@ export function PurchaseOrderDetailSheet({
                 <Pencil className="h-4 w-4" />
                 编辑
               </SkeuButton>
-            ) : canManageVoided ? (
+            ) : canRestore ? (
               <SkeuButton variant="outline" onClick={() => setAction("restore")}>
                 <RotateCcw className="h-4 w-4" />
                 撤销作废

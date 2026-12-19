@@ -166,7 +166,17 @@ describe("PUT /api/ingredients/[id]", () => {
     const res = await PUT(createRequest({ name: "带皮五花肉" }), params());
 
     expect(res.status).toBe(400);
-    await expect(res.json()).resolves.toEqual({ error: "食材名称已存在" });
+    const body = await res.json();
+    expect(body).toMatchObject({
+      success: false,
+      error: "食材名称已存在",
+      code: "DUPLICATE_NAME",
+      guardrail: {
+        level: "red",
+        ok: false,
+        issues: [expect.objectContaining({ path: "name" })],
+      },
+    });
     expect(mockedPrisma.$transaction).not.toHaveBeenCalled();
   });
 

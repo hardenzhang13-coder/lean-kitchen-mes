@@ -181,3 +181,16 @@ export function buildPurchaseOrderItemWhere(
     ...(conditions.length ? { AND: conditions } : {}),
   };
 }
+
+export function applyStoreScopeToPurchaseOrderItemWhere(
+  where: Prisma.PurchaseOrderItemWhereInput,
+  storeIds?: number[]
+): Prisma.PurchaseOrderItemWhereInput {
+  if (!storeIds) return where;
+  const orderFilter = where.order;
+  const existing = orderFilter && "is" in orderFilter && orderFilter.is ? orderFilter.is : {};
+  return {
+    ...where,
+    order: { is: { ...existing, storeId: { in: storeIds } } },
+  };
+}

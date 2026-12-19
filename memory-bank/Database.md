@@ -177,9 +177,14 @@
 
 | 表 | 作用 |
 |---|---|
-| `users` | 用户、角色、启用状态与会话版本 |
+| `users` | 用户、主角色 `role_id`、门店范围模式 `store_scope_mode`、启用状态与会话版本；旧 `role` 字段迁移期保留 |
+| `roles` | 数据库驱动角色；`code` 稳定，`is_system` 角色不可删除，管理员角色锁定 |
+| `permissions` | 功能权限目录，统一 `module.action` 权限码 |
+| `role_permissions` | 角色与功能权限多对多 |
+| `user_store_scopes` | 用户与门店数据范围多对多；`all` 模式忽略关联行 |
 | `operation_logs` | 关键操作审计日志 |
 | `agent_credentials` | 外部 AI Agent 机器令牌（2026-12-14）：只存 SHA-256 哈希 + 展示前缀，绑定用户复用身份注入；启用/撤销/过期三态控制；令牌仅对 `/api/agent/*` 有效；`tenant_key` 为多租户预留 |
+| `agent_credential_permissions` | Agent 令牌作用域；实际权限 = 用户角色权限 ∩ 令牌权限 ∩ 用户门店范围 |
 
 ## 八、软删除与历史数据
 

@@ -22,8 +22,7 @@ import type {
   ProductionPlanPreview,
 } from "@/app/components/production-docs/list-types";
 import type { PlanCuttingRow } from "@/lib/shared/prepped-stock";
-import { canAccessApi } from "@/lib/shared/access-control";
-import { useCurrentRole } from "@/lib/client/use-current-role";
+import { useCurrentAccess } from "@/lib/client/use-current-access";
 import { apiFetch, parseObject } from "@/lib/client/api";
 import { toast } from "sonner";
 
@@ -53,8 +52,8 @@ export default function ProductionPlansPage() {
     "lean-kms:production-plans:visible-statuses"
   );
   const board = useProductionPlanBoard(visibleStatuses);
-  const role = useCurrentRole();
-  const canWrite = canAccessApi("/api/production-plans", "POST", role);
+  const { hasAnyPermission } = useCurrentAccess();
+  const canWrite = hasAnyPermission(["production_plan.create", "production_plan.confirm"]);
 
   const [actionId, setActionId] = useState<number | null>(null);
   const [previewId, setPreviewId] = useState<number | null>(null);

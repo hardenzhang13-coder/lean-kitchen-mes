@@ -24,8 +24,7 @@ import type {
   ScheduleQuickDetail,
 } from "@/app/components/production-docs/list-types";
 import { formatDate, getWeekDay } from "@/lib/shared/date-format";
-import { canAccessApi } from "@/lib/shared/access-control";
-import { useCurrentRole } from "@/lib/client/use-current-role";
+import { useCurrentAccess } from "@/lib/client/use-current-access";
 import { apiFetch, parseObject } from "@/lib/client/api";
 import { toast } from "sonner";
 import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
@@ -45,8 +44,8 @@ export function SchedulePreviewDialog({
   onClose,
 }: SchedulePreviewDialogProps) {
   const router = useRouter();
-  const role = useCurrentRole();
-  const canWrite = canAccessApi("/api/schedules", "POST", role);
+  const { hasPermission } = useCurrentAccess();
+  const canWrite = hasPermission("schedule.confirm");
   const [detail, setDetail] = useState<ScheduleQuickDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);

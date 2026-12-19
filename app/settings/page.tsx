@@ -8,6 +8,7 @@ import {
   Tags,
   Truck,
   UserCog,
+  ShieldCheck,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -15,7 +16,7 @@ import { PageShell } from "@/app/components/ui/page-shell";
 import { PageHeader } from "@/app/components/ui/page-header";
 import { EntryCard } from "@/app/components/ui/entry-card";
 import { getCurrentUser } from "@/lib/server/session";
-import { isAdmin } from "@/lib/shared/roles";
+import { getAuthorizationContext } from "@/lib/server/authorization";
 
 type SettingsItem = {
   href: string;
@@ -24,8 +25,7 @@ type SettingsItem = {
   icon: LucideIcon;
   /** iOS 风格磁贴：渐变底 + 彩色柔影（静置 / hover 增强） */
   tileClass: string;
-  /** 仅管理员可见 */
-  adminOnly?: boolean;
+  permission?: string;
 };
 
 type SettingsGroup = {
@@ -118,7 +118,7 @@ const SETTING_GROUPS: SettingsGroup[] = [
         icon: Users,
         tileClass:
           "bg-[linear-gradient(180deg,#8E9BFF_0%,#5B6BE8_100%)] shadow-[0_2px_5px_rgba(91,107,232,0.40),0_5px_14px_rgba(15,23,42,0.10)] group-hover:shadow-[0_4px_10px_rgba(91,107,232,0.48),0_9px_24px_rgba(15,23,42,0.12)]",
-        adminOnly: true,
+        permission: "user.view",
       },
       {
         href: "/settings/profile",
@@ -141,7 +141,16 @@ const SETTING_GROUPS: SettingsGroup[] = [
         icon: Bot,
         tileClass:
           "bg-[linear-gradient(180deg,#8FA3B8_0%,#5C738C_100%)] shadow-[0_2px_5px_rgba(92,115,140,0.40),0_5px_14px_rgba(15,23,42,0.10)] group-hover:shadow-[0_4px_10px_rgba(92,115,140,0.48),0_9px_24px_rgba(15,23,42,0.16)]",
-        adminOnly: true,
+        permission: "agent_credential.view",
+      },
+      {
+        href: "/settings/roles",
+        label: "角色权限",
+        desc: "角色功能权限与模块动作矩阵",
+        icon: ShieldCheck,
+        tileClass:
+          "bg-[linear-gradient(180deg,#8E9BFF_0%,#5B6BE8_100%)] shadow-[0_2px_5px_rgba(91,107,232,0.40),0_5px_14px_rgba(15,23,42,0.10)] group-hover:shadow-[0_4px_10px_rgba(91,107,232,0.48),0_9px_24px_rgba(15,23,42,0.12)]",
+        permission: "role.view",
       },
     ],
   },
@@ -149,11 +158,13 @@ const SETTING_GROUPS: SettingsGroup[] = [
 
 export default async function SettingsPage() {
   const user = await getCurrentUser();
-  const admin = isAdmin(user?.role);
+  const authorization = user ? await getAuthorizationContext(user.userId) : null;
 
   const groups = SETTING_GROUPS.map((group) => ({
     ...group,
-    items: group.items.filter((item) => !item.adminOnly || admin),
+    items: group.items.filter((item) =>
+      item.permission ? authorization?.permissions.has(item.permission) ?? false : true
+    ),
   })).filter((group) => group.items.length > 0);
 
   return (

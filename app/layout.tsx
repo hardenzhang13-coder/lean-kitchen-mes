@@ -3,6 +3,7 @@ import { Toaster } from "@/app/components/ui/app-toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LayoutWrapper } from "@/app/components/ui/layout-wrapper";
 import { getCurrentUser } from "@/lib/server/session";
+import { getAuthorizationContext } from "@/lib/server/authorization";
 import "./globals.css";
 import { cn } from "@/lib/shared/utils";
 
@@ -22,6 +23,8 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const user = await getCurrentUser();
+  const authorization = user ? await getAuthorizationContext(user.userId) : null;
+  const permissions = authorization ? Array.from(authorization.permissions) : [];
 
   return (
     <html
@@ -31,7 +34,7 @@ export default async function RootLayout({
     >
       <body className="min-h-full flex bg-background">
         <TooltipProvider>
-          <LayoutWrapper user={user}>
+          <LayoutWrapper user={user} permissions={permissions}>
             {children}
           </LayoutWrapper>
         </TooltipProvider>

@@ -21,6 +21,7 @@ import { round2, calcPortionAmount, CUTTING_CENTER_NAME } from "@/lib/shared/pre
 import { z } from "zod";
 import { logger } from "@/lib/server/logger";
 import { SCHEDULE_STATUS } from "@/lib/shared/schedule-status";
+import { assertProductionPlanAccess, assertStoreAccess, AuthorizationError, getStoreScopeFilter } from "@/lib/server/authorization";
 
 type CreateOutboundItem = {
   sourceType: "net";
@@ -125,7 +126,13 @@ export async function GET(req: NextRequest) {
   if (searchParams.has("productionPlanId")) {
     const v = validateQuery(batchOutboundQuoteSchema, searchParams);
     if (!v.success) return v.response;
+    const user = getUserFromRequest(req);
+    if (!user) return error("未获取到当前用户", 401);
     try {
+      if (v.data.storeId != null) {
+        await assertStoreAccess(user.userId, v.data.storeId);
+      }
+      await assertProductionPlanAccess(user.userId, v.data.productionPlanId);
       const lines = await getProductionBatchOutboundLines(
         prisma,
         v.data.productionPlanId,
@@ -133,6 +140,7 @@ export async function GET(req: NextRequest) {
       );
       return success({ lines });
     } catch (e) {
+      if (e instanceof AuthorizationError) return error(e.message, e.status);
       logger.error({ err: e }, "GET production batch outbound lines failed");
       return internalError("获取生产批次出库明细失败");
     }
@@ -144,7 +152,20 @@ export async function GET(req: NextRequest) {
     if ((v.data.scheduleId == null) === (v.data.selfOrderId == null)) {
       return error("请选择排程单或内部生产单（二选一）");
     }
+    const user = getUserFromRequest(req);
+    if (!user) return error("未获取到当前用户", 401);
     try {
+      if (v.data.scheduleId != null) {
+        const schedule = await prisma.schedule.findUnique({
+          where: { id: v.data.scheduleId },
+          select: { storeId: true },
+        });
+        if (!schedule) return error("排程单不存在", 404);
+        await assertStoreAccess(user.userId, schedule.storeId);
+      } else {
+        const scope = await getStoreScopeFilter(user.userId);
+        if (scope.storeId) throw new AuthorizationError("无权访问内部生产单数据");
+      }
       // 2026-12-02 口径：排程出库可用量直接取净菜总库存，不再被关联切配计划的批次余量限制
       const lines =
         v.data.scheduleId != null
@@ -152,6 +173,7 @@ export async function GET(req: NextRequest) {
           : await getSelfOrderOutboundLines(prisma, v.data.selfOrderId as number);
       return success({ lines });
     } catch (e) {
+      if (e instanceof AuthorizationError) return error(e.message, e.status);
       logger.error({ err: e }, "GET outbound quote failed");
       return internalError("获取出库明细失败");
     }
@@ -159,7 +181,9 @@ export async function GET(req: NextRequest) {
 
   if (!listValidation.success) return listValidation.response;
   const { status, page, pageSize } = listValidation.data;
-  const where = status ? { status } : {};
+  const user = getUserFromRequest(req);
+  if (!user) return error("未获取到当前用户", 401);
+  const where = { ...(status ? { status } : {}), ...(await getStoreScopeFilter(user.userId)) };
   const [rows, total] = await Promise.all([
     prisma.outboundOrder.findMany({
       where,
@@ -220,9 +244,22 @@ export async function POST(req: NextRequest) {
   const scheduleMode = scheduleId != null;
 
   const user = getUserFromRequest(req);
-  const operator = user?.username || null;
+  if (!user) return error("未获取到当前用户", 401);
+  const operator = user.username;
 
   try {
+    await assertStoreAccess(user.userId, storeId);
+    if (batchMode && productionPlanId != null) {
+      await assertProductionPlanAccess(user.userId, productionPlanId);
+    }
+    if (scheduleMode && scheduleId != null) {
+      const targetSchedule = await prisma.schedule.findUnique({
+        where: { id: scheduleId },
+        select: { storeId: true },
+      });
+      if (!targetSchedule) return error("排程单不存在", 404);
+      await assertStoreAccess(user.userId, targetSchedule.storeId);
+    }
     const sourceCount = [scheduleId, productionPlanId].filter(
       (source) => source != null
     ).length;
@@ -457,6 +494,7 @@ export async function POST(req: NextRequest) {
 
     return created(result);
   } catch (e: unknown) {
+    if (e instanceof AuthorizationError) return error(e.message, e.status);
     const message = e instanceof Error ? e.message : String(e);
     logger.warn({ err: e }, "POST outbound-order failed");
     return error(message);

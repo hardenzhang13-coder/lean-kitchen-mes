@@ -2,6 +2,16 @@
 
 > 按日期记录核心推进过程，包括技术决策、问题解决、功能交付。
 
+## 2026-12-19 — RBAC 权限地基 v1 首次迭代审计验收
+
+- 审计对象：`codex/rbac-foundation` 分支全部未提交改动（53 个已跟踪文件 + 一批新增）。完整结论、分级清单与修复批次建议见 **`docs/rbac-acceptance-review-2026-12-19.md`**。
+- **结论：核心引擎合格，不放行生产。** 权限码判定、Agent 用户∩令牌交集五连闸、admin 防锁死、会话失效联动、操作日志、迁移 + seed 幂等全部本地真机实测通过（tsc / ESLint / Prisma 零差异 / Jest 668 过 3 挂——3 个挂的全是既有组件 flake）。
+- **P0 × 3（已真机复现跨店越权，放行前置条件）**：`GET /api/schedules/active`、`GET /api/outbound-orders` 报价分支（`scheduleId`/`productionPlanId`）、`GET /api/purchase-orders/[id]/revisions`——同模块主路由已接门店范围，兄弟端点漏接。
+- **P1**：旧 `access-control.ts` 中文名判断残留 7 个前端调用点（侧边栏为空断链）；users API 内层 `isAdmin` 架空权限码 + `PUT /api/roles/[id]` 允许改 admin 角色名（实测改名后 users API 全 403，已改回）；批次出库只校验收货门店不校验计划单门店集合。
+- **部署红线**：迁移只建表，角色/权限/`roleId` 回填全在 seed——生产必须 `migrate deploy` + `db seed` 连跑，漏 seed 全站 403（含管理员）。
+- 工作区混入第二套主题（Agent 校验错误 guardrail 化），提交时需按语义拆分。
+- 本地实测探针数据（1 角色 / 3 用户 / 2 凭证）已清理复原；铸 session 临时脚本已删。
+
 ## 2026-12-18 — 采购契约样板生产部署
 
 - 发布 SHA：`a0427434e6ea6f296205b8e573b6e5c3e07c3c26`；PR #23 已合并。
