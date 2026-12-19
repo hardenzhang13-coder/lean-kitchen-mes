@@ -49,6 +49,7 @@
 | 页面路由 | `memory-bank/Router.md` | 页面入口、交互骨架、路由语义 |
 | 视觉交互 | `docs/interaction-visual-baseline-v1.md` | 页面骨架、组件契约、状态与尺寸 |
 | 工程架构 | `docs/system-iteration-foundation-v1.md` | 枚举、模块形态、复用边界、门禁 |
+| 产品蓝图 | `docs/kmes-product-blueprint-v1.md` | AI 时代顶层架构、三端边界、任务顺序与设计红线 |
 | 权限架构 | `docs/rbac-foundation-v1.md` | RBAC 功能权限、数据权限与 Agent 作用域当前实现；字段权限后期扩展 |
 | 守门员契约 | `docs/guardrail-foundation-v1.md` | 红黄绿校验结构；食材写入试点已实现，其他模块待扩展 |
 | 需求入口 | `docs/templates/requirement-card-v1.md` | 问题、场景、验收、范围、测试 |
