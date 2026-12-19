@@ -4,6 +4,7 @@ import { logOperation } from "@/lib/server/api-auth";
 import { success } from "@/lib/server/api-response";
 import { IngredientServiceError, updateIngredientRecord } from "@/lib/server/ingredient-service";
 import { serializeNetIngredient } from "@/lib/server/net-ingredient-utils";
+import { guardrailFromServiceError, ingredientGuardrail } from "@/lib/server/guardrail";
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -46,10 +47,20 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     const { id } = await params;
     const body = await req.json();
     const row = await updateIngredientRecord(Number(id), body, (entry) => logOperation(req, entry));
-    return success(row);
+    return success({ ...row, guardrail: ingredientGuardrail(row) });
   } catch (e: unknown) {
     if (e instanceof IngredientServiceError) {
-      return NextResponse.json({ error: e.message }, { status: e.status });
+      const guardrail = guardrailFromServiceError(e);
+      return NextResponse.json(
+        {
+          success: false,
+          error: e.message,
+          code: e.code,
+          issues: guardrail.issues,
+          guardrail,
+        },
+        { status: e.status }
+      );
     }
     return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 400 });
   }
