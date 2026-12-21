@@ -28,6 +28,20 @@ const bom: Record<BomType, BomItem[]> = {
 };
 
 describe("菜品用料模块", () => {
+  it("BOM 分组提供可访问名称", () => {
+    render(
+      <BomEditor
+        bom={bom}
+        onChange={jest.fn()}
+        refs={{ ingredientCategories: [] }}
+        onLoadItems={async () => []}
+      />
+    );
+
+    expect(screen.getByRole("group", { name: "主料 BOM" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "调味品 BOM" })).toBeInTheDocument();
+  });
+
   it("估算成本在模块标题处以主题色加粗展示", () => {
     render(
       <BomEditor

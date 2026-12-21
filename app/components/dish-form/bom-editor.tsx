@@ -148,7 +148,11 @@ function BomSection({
   readOnly?: boolean;
 }) {
   return (
-    <div className="skeu-surface-muted rounded-lg border border-skeu-border p-3 space-y-2">
+    <div
+      role="group"
+      aria-label={`${BOM_TYPE_LABELS[type]} BOM`}
+      className="skeu-surface-muted rounded-lg border border-skeu-border p-3 space-y-2"
+    >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold">{BOM_TYPE_LABELS[type]}</span>
