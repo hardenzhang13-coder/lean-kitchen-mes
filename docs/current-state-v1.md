@@ -17,7 +17,7 @@
 | 通用 UI | `app/components/ui` 与 `components/ui` 共 85 个非测试组件文件 |
 | 请求层 | 采购、食材、菜品、排程、生产计划与库存统一使用 `lib/client/api`，并由 ESLint 禁止直接 `fetch()` |
 | 状态常量 | 排程、采购单与菜品状态统一使用 `lib/shared` 常量 |
-| 浏览器测试 | Playwright 使用独立数据库和生产构建；以界面、HTTP 和数据库结果断言，截图仅用于失败诊断 |
+| 浏览器测试 | Playwright 使用独立数据库和生产构建；以界面、HTTP 和数据库结果断言；核心流覆盖生产出入库回滚、采购结算，以及菜品发布 → 排程 → 净料/调料产物转化与派生需求 |
 | 质量门禁 | `static`、`test`、`prisma`、`browser` 为 `main` 必需检查；`build` 在 `main` 推送和部署复用流程执行 |
 | 最近验证 | TypeScript 0 错误、ESLint 0 error / 0 warning、本轮相关 Jest 17/17、Playwright RBAC 1/1、生产构建通过；角色权限页 1280 / 1440 / 1920 实机无页面级横向溢出 |
 
