@@ -119,6 +119,52 @@ describe("roles API 防护", () => {
     expect(createdArgs.data.name).toBe("切配主管");
   });
 
+  it("创建角色未传权限时应用服务端默认最小权限", async () => {
+    mockedPrisma.role.findUnique.mockResolvedValue(null);
+    mockedPrisma.permission.findMany.mockResolvedValue([
+      { id: 1, code: "dashboard.view" },
+      { id: 2, code: "profile.view" },
+    ]);
+    mockedPrisma.role.create.mockImplementation(async ({ data }: { data: { code: string; name: string } }) => ({
+      id: 9,
+      code: data.code,
+      name: data.name,
+      description: null,
+      isSystem: false,
+      isActive: true,
+      permissions: [],
+      _count: { users: 0 },
+    }));
+    const res = await POST(req("POST", { name: "测试默认权限" }));
+    expect(res.status).toBe(201);
+    const createdArgs = mockedPrisma.role.create.mock.calls[0][0] as {
+      data: { permissions: { create: Array<{ permissionId: number }> } };
+    };
+    expect(createdArgs.data.permissions.create).toHaveLength(2);
+  });
+
+  it("创建角色权限组合缺少模块查看时返回 400", async () => {
+    mockedPrisma.role.findUnique.mockResolvedValue(null);
+    const res = await POST(req("POST", {
+      name: "坏组合",
+      permissionCodes: ["dish.view", "dish.update", "schedule.create"],
+    }));
+    expect(res.status).toBe(400);
+    expect(mockedPrisma.role.create).not.toHaveBeenCalled();
+  });
+
+  it("更新角色权限组合缺少模块查看时返回 400", async () => {
+    mockedPrisma.role.findUnique.mockResolvedValue({
+      id: 3, code: "custom", name: "测试", description: null, isSystem: false, isActive: true, deletedAt: null, _count: { users: 0 },
+    });
+    mockedPrisma.permission.findMany.mockResolvedValue([{ id: 1, code: "dish.update" }]);
+    const res = await PUT(req("PUT", { permissionCodes: ["dish.update"] }), {
+      params: Promise.resolve({ id: "3" }),
+    });
+    expect(res.status).toBe(400);
+    expect(mockedPrisma.role.update).not.toHaveBeenCalled();
+  });
+
   it("重命名非 admin 角色时同步更新 users.role 快照", async () => {
     mockedPrisma.role.findUnique
       .mockResolvedValueOnce({

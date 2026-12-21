@@ -39,7 +39,7 @@ test("管理员配置角色后，新用户按功能权限访问侧边栏与页�
   await page.getByRole("button", { name: "新建角色", exact: true }).click();
   const roleDialog = page.getByRole("dialog", { name: "新建角色" });
   await roleDialog.getByLabel(/^角色名称/).fill(roleName);
-  await roleDialog.getByRole("button", { name: "创建并配置权限", exact: true }).click();
+  await roleDialog.getByRole("button", { name: "创建", exact: true }).click();
 
   await expect(page.locator("aside").getByRole("button", { name: new RegExp(roleName) })).toBeVisible();
   const scheduleRow = page.getByRole("row").filter({ hasText: "菜品排程" });

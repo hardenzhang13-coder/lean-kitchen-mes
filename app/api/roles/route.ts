@@ -4,7 +4,7 @@ import { prisma } from "@/lib/server/prisma";
 import { badRequest, conflict, created, internalError, paginated } from "@/lib/server/api-response";
 import { createRoleSchema, roleQuerySchema } from "@/lib/server/schemas/rbac";
 import { validateBody, validateQuery } from "@/lib/server/validate";
-import { isPermissionCode } from "@/lib/shared/permissions";
+import { DEFAULT_NEW_ROLE_PERMISSIONS, findPermissionConsistencyIssues, isPermissionCode } from "@/lib/shared/permissions";
 import { getUserFromRequest, logOperation } from "@/lib/server/api-auth";
 import { logger } from "@/lib/server/logger";
 
@@ -51,10 +51,14 @@ export async function POST(req: NextRequest) {
     if (!validation.success) return validation.response;
     const { code: rawCode, name, description, permissionCodes } = validation.data;
     const code = rawCode?.trim() || `role_${randomBytes(4).toString("hex")}`;
-    const uniqueCodes = [...new Set(permissionCodes)];
+    const uniqueCodes = [...new Set(permissionCodes ?? DEFAULT_NEW_ROLE_PERMISSIONS)];
     const invalidCodes = uniqueCodes.filter((item) => !isPermissionCode(item));
     if (invalidCodes.length > 0) {
       return badRequest(`包含无效权限：${invalidCodes.join(", ")}`);
+    }
+    const inconsistentModules = findPermissionConsistencyIssues(uniqueCodes);
+    if (inconsistentModules.length > 0) {
+      return badRequest(`以下模块勾选了写权限但缺少「查看」：${inconsistentModules.join("、")}`);
     }
     const existing = await prisma.role.findUnique({ where: { code } });
     if (existing) return conflict("角色编码已存在");

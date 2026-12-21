@@ -73,6 +73,7 @@
 | 看板 | `panel + topbar` → 列 / 卡片；不使用行高 |
 | 单据 / 详情 | `WorkbenchDialog` 或 `panel + topbar` 内容区 |
 | 设置 | `panel + topbar` → `DataTable skeu`；简单表不点行查看 |
+| 双栏工作台 | `panel + topbar` → 左选择卡列（280px）+ 右配置区；保存走吸底保存条（基线 §6.5） |
 | 工作台 / 总览 | `panel + topbar` → 卡片 / 周历 |
 | 打印 | 平面：无阴影、无渐变，仅字体 / 橙色 / Logo |
 

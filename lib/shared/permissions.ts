@@ -206,6 +206,35 @@ export const ROLE_PRESETS = [
   },
 ] as const;
 
+/** 新建角色未指定权限时的默认最小集（工作台 + 个人资料）；前后端唯一真源 */
+export const DEFAULT_NEW_ROLE_PERMISSIONS: readonly string[] = [
+  "dashboard.view",
+  "profile.view",
+] as const;
+
+/**
+ * 权限一致性规则：查看以外的动作（新增 / 编辑 / 删除 / 专项）必须连同所属模块的「查看」一起授予。
+ * 没有「查看」动作的模块（如「系统」）不参与约束。返回存在问题的模块名列表（空数组 = 一致）。
+ * 前端矩阵按同规则做勾选联动，服务端 PUT / POST 按本函数硬校验。
+ */
+export function findPermissionConsistencyIssues(
+  codes: readonly string[],
+  catalog: ReadonlyArray<{ code: string; module: string; action: string }> = PERMISSION_DEFINITIONS
+): string[] {
+  const moduleView = new Map<string, string>();
+  for (const item of catalog) {
+    if (item.action === "查看") moduleView.set(item.module, item.code);
+  }
+  const selected = new Set(codes);
+  const issues = new Set<string>();
+  for (const item of catalog) {
+    if (item.action === "查看" || !selected.has(item.code)) continue;
+    const viewCode = moduleView.get(item.module);
+    if (viewCode && !selected.has(viewCode)) issues.add(item.module);
+  }
+  return [...issues];
+}
+
 export function isPermissionCode(value: string): value is PermissionCode {
   return (ALL_PERMISSION_CODES as readonly string[]).includes(value);
 }

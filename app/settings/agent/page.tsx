@@ -20,7 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PermissionMatrix, type PermissionItem } from "@/app/components/settings/permission-matrix";
+import { PermissionMatrix, type PermissionItem } from "@/app/components/ui/permission-matrix";
 import { apiFetch, apiGetPaginated } from "@/lib/client/api";
 import { formatDate } from "@/lib/shared/date-format";
 import { toast } from "sonner";

@@ -3,13 +3,43 @@ import { prisma } from "@/lib/server/prisma";
 import { badRequest, internalError, notFound, success } from "@/lib/server/api-response";
 import { updateRoleSchema } from "@/lib/server/schemas/rbac";
 import { validateBody } from "@/lib/server/validate";
-import { isPermissionCode } from "@/lib/shared/permissions";
+import { findPermissionConsistencyIssues, isPermissionCode } from "@/lib/shared/permissions";
 import { getUserFromRequest, logOperation } from "@/lib/server/api-auth";
 import { logger } from "@/lib/server/logger";
 
 function parseId(value: string): number | null {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** 角色详情：含绑定用户清单（停用 / 删除前的核对与右栏「绑定 N 人」弹窗共用） */
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const { id } = await params;
+    const roleId = parseId(id);
+    if (!roleId) return badRequest("角色 ID 无效");
+    const role = await prisma.role.findFirst({
+      where: { id: roleId, deletedAt: null },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        description: true,
+        isSystem: true,
+        isActive: true,
+        users: {
+          where: { deletedAt: null },
+          select: { id: true, username: true, name: true, isActive: true },
+          orderBy: { id: "asc" },
+        },
+      },
+    });
+    if (!role) return notFound("角色不存在");
+    return success(role);
+  } catch (err) {
+    logger.error({ err }, "GET /api/roles/[id] failed");
+    return internalError("获取角色详情失败");
+  }
 }
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -55,6 +85,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         const found = new Set(permissions.map((p) => p.code));
         const missing = uniqueCodes.filter((item) => !found.has(item));
         return badRequest(`权限目录缺少以下权限，请先执行 seed：${missing.join(", ")}`);
+      }
+      const inconsistentModules = findPermissionConsistencyIssues(uniqueCodes);
+      if (inconsistentModules.length > 0) {
+        return badRequest(`以下模块勾选了写权限但缺少「查看」：${inconsistentModules.join("、")}`);
       }
       resolvedPermissionIds = permissions.map((item) => item.id);
     }

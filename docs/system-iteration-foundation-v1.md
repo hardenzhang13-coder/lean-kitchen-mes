@@ -210,6 +210,7 @@ lib/server/            服务端 —— 与数据库交互
 | 详情抽屉 | `RecordSheet` + `RecordActions` | 半屏 50vw |
 | 详情信息分组 | `DetailSection` + `InfoCell` | 双列信息单元 |
 | 简单记录三态 | `RecordDialog`（`RecordView` / `SimpleForm`） | 查看 / 新增 / 编辑；删除可放列表操作列（二次确认），编辑态不放 |
+| 权限矩阵 | `PermissionMatrix` | 模块 × 动作勾选；勾写自动带查看、取消查看连带移除写权限（服务端 `findPermissionConsistencyIssues` 同规则硬校验）；Agent 作用域复用并支持 `highlightCodes` 标注 |
 | 未保存拦截 | `useRecordGuard` + `DiscardChangesDialog` | 关闭前拦截 |
 | 表单字段 | `FormField` / `FormSection` | 标签、必填、帮助、错误 |
 | 可清空数字/金额输入 | `BusinessNumberInputWithSuffix` | 0 与空值均显示为空；支持“元”等单位后缀，聚焦时不被父组件回写 0 打断 |

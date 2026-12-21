@@ -13,6 +13,7 @@ import {
   History,
   Inbox,
   Layers3,
+  Lock,
   Minus,
   PackageOpen,
   Pencil,
@@ -20,7 +21,10 @@ import {
   PlusCircle,
   Power,
   PowerOff,
+  RotateCcw,
+  Save,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -111,6 +115,11 @@ import {
   CategoryCascadeSelect,
   type CascadeCategory,
 } from "@/app/components/ui/category-cascade-select";
+import {
+  PermissionMatrix,
+  countPermissionsByDomain,
+  type PermissionItem,
+} from "@/app/components/ui/permission-matrix";
 
 type KitTab = "patterns" | "forms" | "feedback" | "materials";
 
@@ -837,6 +846,28 @@ export default function UiKitPage() {
             </div>
           </section>
 
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-lg font-semibold">双栏权限工作台（2026-12-20）</h2>
+              <p className="text-sm text-muted-foreground">
+                设置域页面模式（当前用例：角色权限 <code className="text-xs">/settings/roles</code>）。
+                左栏为选择卡列（名称 + 状态徽章 + 绑定人数），不承载管理操作；右栏信息头只放身份与
+                低频管理动作，保存收敛为矩阵底部的吸底保存条；勾选写权限自动带上「查看」、
+                取消「查看」连带移除写权限；锁定角色（系统管理员）显示摘要卡，不渲染只读矩阵。
+                样张可交互：切换左侧角色、勾选矩阵、观察底部保存条。
+              </p>
+            </div>
+            <WorkbenchSample />
+            <div>
+              <h3 className="text-sm font-semibold">Agent 作用域用法（highlight 标注）</h3>
+              <p className="text-sm text-muted-foreground">
+                Agent 接入页复用同一矩阵，用 <code className="text-xs">highlightCodes</code>{" "}
+                标出当前已接入 MCP 工具的权限。
+              </p>
+            </div>
+            <AgentScopeSample />
+          </section>
+
         </div>
       )}
 
@@ -1401,5 +1432,236 @@ function CascadeSelectSample({
       onChange={(l1, l2, l3) => setValue({ l1, l2, l3 })}
       placeholder="请选择分类"
     />
+  );
+}
+
+// ── 双栏权限工作台样张（与 app/settings/roles 同构，改版需两处同步）──────────────
+
+const RBAC_SAMPLE_PERMISSIONS: PermissionItem[] = [
+  { code: "dashboard.view", module: "工作台", action: "查看", description: "查看工作台与周计划" },
+  { code: "schedule.view", module: "菜品排程", action: "查看", description: "查看排程" },
+  { code: "schedule.create", module: "菜品排程", action: "新增", description: "新增排程" },
+  { code: "schedule.confirm", module: "菜品排程", action: "确认", description: "确认或作废排程" },
+  { code: "inventory.view", module: "净菜库存", action: "查看", description: "查看库存与台账" },
+  { code: "dish.view", module: "菜品档案", action: "查看", description: "查看菜品" },
+  { code: "dish.update", module: "菜品档案", action: "编辑", description: "编辑菜品" },
+  { code: "dish.publish", module: "菜品档案", action: "发布", description: "发布、停用菜品" },
+  { code: "ingredient.view", module: "原料档案", action: "查看", description: "查看食材" },
+  { code: "store.view", module: "门店", action: "查看", description: "查看门店" },
+  { code: "user.view", module: "用户管理", action: "查看", description: "查看用户" },
+  { code: "role.view", module: "角色权限", action: "查看", description: "查看角色与权限矩阵" },
+  { code: "system.admin", module: "系统", action: "管理", description: "未登记路由与系统级能力" },
+];
+
+const RBAC_SAMPLE_ALL_CODES = RBAC_SAMPLE_PERMISSIONS.map((item) => item.code);
+
+const RBAC_SAMPLE_ROLES = [
+  {
+    id: 1,
+    code: "admin",
+    name: "系统管理员",
+    description: "系统最高权限，角色锁定不可降权",
+    isSystem: true,
+    isActive: true,
+    users: 1,
+    codes: RBAC_SAMPLE_ALL_CODES,
+  },
+  {
+    id: 2,
+    code: "purchase",
+    name: "采购",
+    description: "采购录入、食材与供应商补全",
+    isSystem: true,
+    isActive: true,
+    users: 2,
+    codes: ["dashboard.view", "ingredient.view", "store.view"],
+  },
+  {
+    id: 3,
+    code: "store_manager",
+    name: "店长",
+    description: "门店排程与销售查看",
+    isSystem: false,
+    isActive: false,
+    users: 0,
+    codes: ["dashboard.view", "dish.view", "schedule.view"],
+  },
+];
+
+function WorkbenchSample() {
+  const [selectedId, setSelectedId] = useState(2);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const selected = RBAC_SAMPLE_ROLES.find((role) => role.id === selectedId) ?? RBAC_SAMPLE_ROLES[0];
+  const isAdmin = selected.code === "admin";
+  const draftCodes = draft ?? selected.codes;
+  const dirty =
+    !isAdmin &&
+    draft !== null &&
+    [...new Set(draftCodes)].sort().join(",") !== [...new Set(selected.codes)].sort().join(",");
+  const domainCounts = countPermissionsByDomain(RBAC_SAMPLE_PERMISSIONS);
+
+  const handleSelect = (id: number) => {
+    // 样张简化：切换角色直接放弃未保存改动（真实页面经 DiscardChangesDialog 确认）
+    setSelectedId(id);
+    setDraft(null);
+  };
+
+  return (
+    <div className="flex h-[520px] min-h-0 flex-col gap-4 lg:flex-row">
+      <aside className="flex w-full shrink-0 flex-col overflow-hidden rounded-[14px] border border-skeu-border skeu-surface shadow-sk-raised lg:w-[280px]">
+        <div className="flex items-center justify-between border-b border-skeu-border px-4 py-3">
+          <span className="text-sm font-semibold text-foreground">岗位角色</span>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+            {RBAC_SAMPLE_ROLES.length} 个
+          </span>
+        </div>
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 skeu-scroll">
+          {RBAC_SAMPLE_ROLES.map((role) => {
+            const active = role.id === selectedId;
+            return (
+              <button
+                key={role.id}
+                type="button"
+                onClick={() => handleSelect(role.id)}
+                aria-pressed={active}
+                className={`w-full rounded-[10px] border p-3 text-left transition-all duration-150 ${
+                  active
+                    ? "border-primary/50 bg-[var(--sk-primary-soft-solid)] shadow-sk-inset"
+                    : "border-border/70 skeu-surface hover:border-skeu-border-strong"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate text-sm font-semibold text-foreground">{role.name}</span>
+                    {role.code === "admin" && <Lock className="h-3.5 w-3.5 shrink-0 text-primary" aria-label="系统预置" />}
+                  </div>
+                  <StatusBadge size="sm" status={role.isActive ? "启用" : "停用"} variant={role.isActive ? "success" : "neutral"} />
+                </div>
+                <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span>{role.isSystem ? "预置" : "自定义"}</span>
+                  <span aria-hidden>·</span>
+                  <span className="inline-flex items-center gap-1 tabular-nums">
+                    <Users className="h-3 w-3" />
+                    {role.users} 人
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </aside>
+
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[14px] border border-skeu-border skeu-surface shadow-sk-raised">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-skeu-border px-5 py-4">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="truncate text-lg font-bold text-foreground">{selected.name}</h3>
+              <StatusBadge size="sm" status={selected.isActive ? "启用" : "停用"} variant={selected.isActive ? "success" : "neutral"} />
+              <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">{selected.code}</span>
+              <span className="inline-flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+                <Users className="h-3.5 w-3.5" />
+                绑定 {selected.users} 人
+              </span>
+            </div>
+            <p className="mt-1 truncate text-sm text-muted-foreground">{selected.description}</p>
+          </div>
+          {!isAdmin && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <SkeuButton type="button" variant="outline" size="sm">
+                <Pencil className="h-3.5 w-3.5" />
+                编辑信息
+              </SkeuButton>
+              <SkeuButton type="button" variant="outline" size="sm">
+                <PowerOff className="h-3.5 w-3.5" />
+                停用
+              </SkeuButton>
+              {!selected.isSystem && (
+                <SkeuButton type="button" variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+                  <Trash2 className="h-3.5 w-3.5" />
+                  删除
+                </SkeuButton>
+              )}
+            </div>
+          )}
+        </div>
+
+        {isAdmin ? (
+          <div className="flex min-h-0 flex-1 items-center justify-center p-5">
+            <div className="w-full max-w-[560px] rounded-[14px] border border-skeu-border skeu-surface p-6 shadow-sk-inset">
+              <div className="flex items-center gap-2.5">
+                <Lock className="h-5 w-5 shrink-0 text-primary" />
+                <h4 className="text-lg font-bold text-foreground">系统管理员</h4>
+              </div>
+              <p className="mt-2.5 text-sm text-muted-foreground">
+                拥有全部 {RBAC_SAMPLE_PERMISSIONS.length} 项功能权限，已锁定。
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">为防止误操作锁死后台，该角色不可改名、停用或删减权限。</p>
+              <div className="mt-4 flex flex-wrap gap-1.5">
+                {domainCounts.map((domain) => (
+                  <span key={domain.key} className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground">
+                    {domain.label}
+                    <span className="font-medium tabular-nums text-foreground">{domain.count}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex min-h-0 flex-1 flex-col p-4 pt-3">
+              <PermissionMatrix
+                permissions={RBAC_SAMPLE_PERMISSIONS}
+                selectedCodes={draftCodes}
+                onChange={(next) => setDraft(next)}
+              />
+            </div>
+            {dirty && (
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-skeu-border bg-[var(--sk-primary-soft-solid)] px-5 py-3">
+                <span className="inline-flex items-center gap-2 text-sm font-medium text-foreground">
+                  <span className="size-2 rounded-full bg-primary" aria-hidden />
+                  权限改动未保存（样张不落库）
+                </span>
+                <div className="flex items-center gap-2">
+                  <SkeuButton type="button" variant="outline" size="sm" onClick={() => setDraft(null)}>
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    还原
+                  </SkeuButton>
+                  <SkeuButton type="button" size="sm" onClick={() => setDraft(null)}>
+                    <Save className="h-3.5 w-3.5" />
+                    保存权限
+                  </SkeuButton>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function AgentScopeSample() {
+  const [codes, setCodes] = useState<string[]>([
+    "ingredient.view",
+    "ingredient.create",
+    "ingredient.update",
+    "ingredient_category.view",
+  ]);
+  return (
+    <div className="flex h-[420px] min-h-0 flex-col rounded-[12px] border border-skeu-border bg-white p-4 pt-3">
+      <PermissionMatrix
+        compact
+        permissions={RBAC_SAMPLE_PERMISSIONS}
+        selectedCodes={codes}
+        onChange={setCodes}
+        highlightCodes={new Set([
+          "ingredient.view",
+          "ingredient.create",
+          "ingredient.update",
+          "ingredient_category.view",
+        ])}
+        highlightLabel="当前 MCP 工具可用"
+      />
+    </div>
   );
 }

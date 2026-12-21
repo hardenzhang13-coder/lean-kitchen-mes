@@ -1,9 +1,18 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Lock, Minus, Shield } from "lucide-react";
+import { Check, Lock, Minus, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/shared/utils";
-import { SkeuButton } from "@/app/components/ui/skeu-button";
+import { SectionTabs } from "@/app/components/ui/section-tabs";
+import { EmptyState } from "@/app/components/ui/empty-state";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 export type PermissionItem = {
   code: string;
@@ -14,6 +23,7 @@ export type PermissionItem = {
 
 export type PermissionDomainKey = "all" | "operations" | "master" | "dictionary" | "governance";
 
+/** 权限域分组：页签顺序 = 展示顺序；modules 内顺序 = 域内行顺序 */
 const DOMAIN_META: Array<{
   key: Exclude<PermissionDomainKey, "all">;
   label: string;
@@ -107,17 +117,35 @@ function buildRows(items: PermissionItem[]): ModuleMatrixRow[] {
   });
 }
 
+/** 锁定角色摘要卡用：各权限域的权限条目数 */
+export function countPermissionsByDomain(
+  permissions: PermissionItem[]
+): Array<{ key: Exclude<PermissionDomainKey, "all">; label: string; count: number }> {
+  const rows = buildRows(permissions);
+  return DOMAIN_META.map((domain) => ({
+    key: domain.key,
+    label: domain.label,
+    count: rows
+      .filter((row) => row.domain === domain.key)
+      .reduce((sum, row) => sum + row.allCodes.length, 0),
+  })).filter((entry) => entry.count > 0);
+}
+
 function MatrixCheck({
   checked,
   disabled,
   label,
+  ariaLabel,
   title,
   highlight,
   onToggle,
 }: {
   checked: boolean;
   disabled?: boolean;
+  /** 渲染在控件内的文字（专项操作等）；方格勾选不传 */
   label?: string;
+  /** 无障碍名称，如「菜品排程·查看」；缺省回落 label / title */
+  ariaLabel?: string;
   title?: string;
   highlight?: boolean;
   onToggle: () => void;
@@ -127,7 +155,7 @@ function MatrixCheck({
       type="button"
       role="checkbox"
       aria-checked={checked}
-      aria-label={label}
+      aria-label={ariaLabel ?? label ?? title ?? "权限项"}
       title={title}
       disabled={disabled}
       onClick={onToggle}
@@ -136,19 +164,20 @@ function MatrixCheck({
         label ? "h-8 px-2.5 whitespace-nowrap" : "h-7 w-7",
         checked
           ? disabled
-            ? "border-primary/30 bg-primary/15 text-primary/80"
-            : "border-primary/80 bg-[linear-gradient(180deg,#ff8b4a_0%,#ea580c_100%)] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_1px_3px_rgba(234,88,12,0.32)] hover:brightness-105"
+            ? "border-primary/30 bg-[var(--sk-primary-soft-solid)] text-[var(--sk-primary-ink)]"
+            : "border-transparent text-white"
           : disabled
             ? "border-border/70 bg-muted/40 text-muted-foreground/50"
             : highlight
-              ? "border-primary/40 bg-primary/5 text-primary hover:border-primary/70 hover:bg-primary/10"
-              : "border-border bg-white text-muted-foreground shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] hover:border-primary/50 hover:text-foreground",
+              ? "border-primary/40 bg-[var(--sk-primary-soft-solid)] text-[var(--sk-primary-ink)] hover:border-primary/70"
+              : "border-skeu-border skeu-surface text-muted-foreground shadow-sk-inset hover:border-primary/50 hover:text-foreground",
         disabled ? "cursor-not-allowed" : "cursor-pointer active:translate-y-px"
       )}
+      style={checked && !disabled ? { backgroundImage: "var(--sk-primary-surface)", boxShadow: "var(--sk-brand-shadow)" } : undefined}
     >
       <span
         className={cn(
-          "flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px]",
+          "flex size-4 shrink-0 items-center justify-center rounded-[4px]",
           !label && "h-full w-full",
           checked && label && "bg-white/25",
           !checked && label && "border border-current/25"
@@ -175,6 +204,13 @@ interface PermissionMatrixProps {
   className?: string;
 }
 
+/**
+ * 权限矩阵唯一入口：模块 × 动作勾选矩阵。
+ *
+ * - 域页签走 `SectionTabs`；批量操作收敛到组级（全选 / 清空本组）与行级（N/M 切换），不设页级批量按钮。
+ * - 一致性联动：勾选写权限自动带上该模块「查看」；取消「查看」同步移除该模块写权限。
+ *   与服务端 `findPermissionConsistencyIssues` 同规则（目录缺失查看项的模块不联动）。
+ */
 export function PermissionMatrix({
   permissions,
   selectedCodes,
@@ -190,8 +226,13 @@ export function PermissionMatrix({
 
   const selectedSet = useMemo(() => new Set(selectedCodes), [selectedCodes]);
   const allRows = useMemo(() => buildRows(permissions), [permissions]);
+  const rowsByCode = useMemo(() => {
+    const map = new Map<string, ModuleMatrixRow>();
+    allRows.forEach((row) => row.allCodes.forEach((code) => map.set(code, row)));
+    return map;
+  }, [allRows]);
 
-  const tabItems: Array<{ value: PermissionDomainKey; label: string; count: number }> = useMemo(() => {
+  const tabItems = useMemo(() => {
     const items: Array<{ value: PermissionDomainKey; label: string; count: number }> = [
       { value: "all", label: "全部", count: permissions.filter((p) => selectedSet.has(p.code)).length },
     ];
@@ -225,156 +266,104 @@ export function PermissionMatrix({
       .filter((group) => group.rows.length > 0);
   }, [allRows, domainTab, onlySelected, selectedSet]);
 
+  /** 单格勾选：含查看一致性联动（目录中存在该模块查看项时生效） */
   const toggleCode = (code: string) => {
     if (readOnly) return;
-    if (selectedSet.has(code)) {
-      onChange(selectedCodes.filter((item) => item !== code));
+    const row = rowsByCode.get(code);
+    if (!row) return;
+    const next = new Set(selectedCodes);
+    if (next.has(code)) {
+      next.delete(code);
+      if (row.view && code === row.view.code) {
+        row.allCodes.forEach((item) => next.delete(item));
+      }
     } else {
-      onChange([...selectedCodes, code]);
+      next.add(code);
+      if (row.view && code !== row.view.code && !next.has(row.view.code)) {
+        next.add(row.view.code);
+      }
     }
+    onChange([...next]);
   };
 
-  const applyBatch = (codes: string[], mode: "add" | "remove" | "replace_add") => {
+  const applyBatch = (codes: string[], mode: "add" | "remove") => {
     if (readOnly || codes.length === 0) return;
     const next = new Set(selectedCodes);
     if (mode === "remove") {
       codes.forEach((code) => next.delete(code));
-    } else if (mode === "replace_add") {
-      codes.forEach((code) => next.add(code));
     } else {
-      const allOn = codes.every((code) => next.has(code));
-      codes.forEach((code) => {
-        if (allOn) next.delete(code);
-        else next.add(code);
-      });
+      codes.forEach((code) => next.add(code));
     }
-    onChange(Array.from(next));
+    onChange([...next]);
   };
 
-  const activeScopeCodes = useMemo(
-    () => visibleGroups.flatMap((group) => group.rows.flatMap((row) => row.allCodes)),
-    [visibleGroups]
-  );
-
-  const activeScopeViewCodes = useMemo(
-    () => visibleGroups.flatMap((group) => group.rows.map((row) => row.view?.code).filter((c): c is string => Boolean(c))),
-    [visibleGroups]
-  );
-
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col gap-3", className)}>
-      {/* 顶部域页签与快捷操作栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="权限域筛选" className="flex flex-wrap items-center gap-1">
-          {tabItems.map((tab) => {
-            const active = tab.value === domainTab;
-            return (
-              <button
-                key={tab.value}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setDomainTab(tab.value)}
-                className={cn(
-                  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-[10px] border px-2.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap",
-                  active
-                    ? "border-[#f5b48d] bg-primary/10 text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_2px_6px_rgba(234,88,12,0.14)]"
-                    : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={cn(
-                    "inline-grid h-5 min-w-[20px] place-items-center rounded-full px-1.5 text-xs font-medium tabular-nums",
-                    active ? "bg-white/80 text-primary" : "bg-muted text-muted-foreground"
-                  )}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {highlightLabel ? (
-            <span className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-primary/35 bg-primary/5 px-2.5 text-xs font-medium text-primary">
-              <span className="h-3 w-3 rounded-[3px] border border-primary/60 bg-white" aria-hidden />
-              {highlightLabel}
-            </span>
-          ) : null}
-          <button
-            type="button"
-            aria-pressed={onlySelected}
-            onClick={() => setOnlySelected((prev) => !prev)}
-            className={cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-2.5 text-xs font-medium transition-colors whitespace-nowrap",
-              onlySelected
-                ? "border-primary/50 bg-primary/10 text-primary"
-                : "border-border bg-white text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <Shield className="h-3.5 w-3.5" />
-            仅看已授权
-          </button>
-          {!readOnly && activeScopeCodes.length > 0 && (
-            <>
-              <SkeuButton
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => applyBatch(activeScopeViewCodes, "replace_add")}
-              >
-                一键只读
-              </SkeuButton>
-              <SkeuButton
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => applyBatch(activeScopeCodes, "replace_add")}
-              >
-                全选
-              </SkeuButton>
-              <SkeuButton
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => applyBatch(activeScopeCodes, "remove")}
-              >
-                清空
-              </SkeuButton>
-            </>
+    <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
+      {/* 域页签 + 工具行 */}
+      <SectionTabs
+        className="px-2"
+        ariaLabel="权限域筛选"
+        tabs={tabItems}
+        value={domainTab}
+        onChange={(value) => setDomainTab(value)}
+      />
+      <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-2.5">
+        {highlightLabel ? (
+          <span className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-primary/35 bg-[var(--sk-primary-soft-solid)] px-2.5 text-xs font-medium text-[var(--sk-primary-ink)]">
+            <span className="h-3 w-3 rounded-[3px] border border-primary/60 bg-white" aria-hidden />
+            {highlightLabel}
+          </span>
+        ) : readOnly ? null : (
+          <p className="text-xs text-muted-foreground">
+            勾选写权限会自动带上「查看」；取消「查看」会同步移除该模块的写权限。
+          </p>
+        )}
+        <button
+          type="button"
+          aria-pressed={onlySelected}
+          onClick={() => setOnlySelected((prev) => !prev)}
+          className={cn(
+            "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-xs font-medium transition-colors whitespace-nowrap",
+            onlySelected
+              ? "border-primary/50 bg-[var(--sk-primary-soft-solid)] text-[var(--sk-primary-ink)]"
+              : "border-skeu-border skeu-surface text-muted-foreground hover:text-foreground"
           )}
-        </div>
+        >
+          <ShieldCheck className="h-3.5 w-3.5" />
+          仅看已授权
+        </button>
       </div>
 
       {/* 模块 × 动作矩阵表 */}
       <div
         className={cn(
-          "min-h-0 flex-1 overflow-auto rounded-[12px] border border-skeu-border bg-white skeu-scroll",
+          "min-h-0 flex-1 overflow-auto skeu-scroll [&_[data-slot=table-container]]:overflow-visible",
           compact ? "max-h-[420px]" : ""
         )}
       >
         {visibleGroups.length === 0 ? (
-          <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-            {onlySelected ? "当前筛选下暂无已授权权限" : "暂无可配置的权限项"}
-          </div>
+          <EmptyState
+            className="py-12"
+            title={onlySelected ? "当前筛选下暂无已授权权限" : "暂无可配置的权限项"}
+          />
         ) : (
-          <table className="w-full min-w-[680px] border-collapse text-sm">
-            <thead className="sticky top-0 z-10 border-b border-skeu-border bg-[#f6f3ee] text-xs font-semibold text-muted-foreground">
-              <tr>
-                <th className="w-[170px] px-4 py-2.5 text-left">业务模块</th>
-                <th className="w-[68px] px-2 py-2.5 text-center">查看</th>
-                <th className="w-[68px] px-2 py-2.5 text-center">新增</th>
-                <th className="w-[68px] px-2 py-2.5 text-center">编辑</th>
-                <th className="w-[68px] px-2 py-2.5 text-center">删除</th>
-                <th className="px-3 py-2.5 text-left">专项操作</th>
-                <th className="w-[72px] px-3 py-2.5 text-center">本行</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table className="w-full min-w-[680px]">
+            <TableHeader className="sticky top-0 z-20 bg-background">
+              <TableRow>
+                <TableHead className="w-[170px] px-4 py-2.5 text-left">业务模块</TableHead>
+                <TableHead className="w-[68px] px-2 py-2.5 text-center">查看</TableHead>
+                <TableHead className="w-[68px] px-2 py-2.5 text-center">新增</TableHead>
+                <TableHead className="w-[68px] px-2 py-2.5 text-center">编辑</TableHead>
+                <TableHead className="w-[68px] px-2 py-2.5 text-center">删除</TableHead>
+                <TableHead className="px-3 py-2.5 text-left">专项操作</TableHead>
+                <TableHead className="w-[72px] px-3 py-2.5 text-center">本行</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {visibleGroups.map(({ domain, rows }) => {
                 const groupCodes = rows.flatMap((r) => r.allCodes);
                 const groupSelected = groupCodes.filter((c) => selectedSet.has(c)).length;
+                const allChecked = groupSelected === groupCodes.length && groupCodes.length > 0;
                 return (
                   <DomainGroupRows
                     key={domain.key}
@@ -387,12 +376,12 @@ export function PermissionMatrix({
                     highlightCodes={highlightCodes}
                     onToggleCode={toggleCode}
                     onToggleRow={(codes) => applyBatch(codes, "add")}
-                    onToggleGroup={(codes, mode) => applyBatch(codes, mode)}
+                    onToggleGroup={(codes) => applyBatch(codes, allChecked ? "remove" : "add")}
                   />
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
       </div>
     </div>
@@ -420,33 +409,33 @@ function DomainGroupRows({
   highlightCodes?: Set<string>;
   onToggleCode: (code: string) => void;
   onToggleRow: (codes: string[]) => void;
-  onToggleGroup: (codes: string[], mode: "replace_add" | "remove") => void;
+  onToggleGroup: (codes: string[]) => void;
 }) {
   const groupCodes = rows.flatMap((r) => r.allCodes);
   const allChecked = groupSelected === groupTotal && groupTotal > 0;
   return (
     <>
-      <tr className="border-y border-border/70 bg-[#faf7f2]">
-        <td colSpan={7} className="px-4 py-2">
+      <TableRow className="bg-muted/40 hover:bg-muted/40">
+        <TableCell colSpan={7} className="px-4 py-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-bold tracking-wide text-foreground">{domainLabel}</span>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
+              <span className="rounded-full bg-white px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
                 {groupSelected} / {groupTotal}
               </span>
             </div>
             {!readOnly && (
               <button
                 type="button"
-                onClick={() => onToggleGroup(groupCodes, allChecked ? "remove" : "replace_add")}
+                onClick={() => onToggleGroup(groupCodes)}
                 className="text-xs font-medium text-primary hover:underline"
               >
                 {allChecked ? "清空本组" : "全选本组"}
               </button>
             )}
           </div>
-        </td>
-      </tr>
+        </TableCell>
+      </TableRow>
       {rows.map((row) => {
         const rowSelected = row.allCodes.filter((c) => selectedSet.has(c)).length;
         const rowAll = rowSelected === row.allCodes.length;
@@ -458,24 +447,22 @@ function DomainGroupRows({
               checked={selectedSet.has(item.code)}
               disabled={readOnly}
               title={item.description || item.action}
+              ariaLabel={`${item.module}·${item.action}`}
               highlight={highlightCodes?.has(item.code)}
               onToggle={() => onToggleCode(item.code)}
             />
           );
         };
         return (
-          <tr
-            key={row.module}
-            className="border-b border-border/60 transition-colors hover:bg-[#fcfaf6]"
-          >
-            <td className="px-4 py-2.5 font-medium text-foreground whitespace-nowrap">
+          <TableRow key={row.module} className="transition-colors hover:bg-muted/20">
+            <TableCell className="px-4 py-2.5 font-medium whitespace-nowrap text-foreground">
               {row.module}
-            </td>
-            <td className="px-2 py-2.5 text-center">{renderCell(row.view)}</td>
-            <td className="px-2 py-2.5 text-center">{renderCell(row.create)}</td>
-            <td className="px-2 py-2.5 text-center">{renderCell(row.update)}</td>
-            <td className="px-2 py-2.5 text-center">{renderCell(row.delete)}</td>
-            <td className="px-3 py-2.5">
+            </TableCell>
+            <TableCell className="px-2 py-2.5 text-center">{renderCell(row.view)}</TableCell>
+            <TableCell className="px-2 py-2.5 text-center">{renderCell(row.create)}</TableCell>
+            <TableCell className="px-2 py-2.5 text-center">{renderCell(row.update)}</TableCell>
+            <TableCell className="px-2 py-2.5 text-center">{renderCell(row.delete)}</TableCell>
+            <TableCell className="px-3 py-2.5">
               {row.extras.length === 0 ? (
                 <span className="text-xs text-muted-foreground/40">—</span>
               ) : (
@@ -486,6 +473,7 @@ function DomainGroupRows({
                       checked={selectedSet.has(extra.code)}
                       disabled={readOnly}
                       label={extra.action}
+                      ariaLabel={`${extra.module}·${extra.action}`}
                       title={extra.description || extra.action}
                       highlight={highlightCodes?.has(extra.code)}
                       onToggle={() => onToggleCode(extra.code)}
@@ -493,8 +481,8 @@ function DomainGroupRows({
                   ))}
                 </div>
               )}
-            </td>
-            <td className="px-3 py-2.5 text-center">
+            </TableCell>
+            <TableCell className="px-3 py-2.5 text-center">
               {readOnly ? (
                 <span className="text-xs tabular-nums text-muted-foreground">
                   {rowSelected}/{row.allCodes.length}
@@ -507,18 +495,18 @@ function DomainGroupRows({
                   className={cn(
                     "inline-flex h-7 items-center gap-1 rounded-[6px] border px-2 text-xs font-medium tabular-nums transition-colors",
                     rowAll
-                      ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
+                      ? "border-primary/40 bg-[var(--sk-primary-soft-solid)] text-[var(--sk-primary-ink)] hover:bg-[var(--sk-primary-soft)]"
                       : rowPartial
-                        ? "border-border bg-[#faf7f2] text-foreground hover:border-primary/40"
-                        : "border-transparent text-muted-foreground hover:border-border hover:bg-muted/50"
+                        ? "border-skeu-border skeu-surface text-foreground hover:border-primary/40"
+                        : "border-transparent text-muted-foreground hover:border-skeu-border hover:bg-muted/50"
                   )}
                 >
                   {rowPartial ? <Minus className="h-3 w-3" /> : null}
                   {rowSelected}/{row.allCodes.length}
                 </button>
               )}
-            </td>
-          </tr>
+            </TableCell>
+          </TableRow>
         );
       })}
     </>

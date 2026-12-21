@@ -61,8 +61,10 @@
 │   ├── /settings/units            单位
 │   ├── /settings/stores           门店管理
 │   ├── /settings/suppliers        供应商
-│   ├── /settings/users            用户管理（仅管理员）
-│   └── /settings/profile          个人资料
+│   ├── /settings/users            用户管理（user.view；账号启停、绑定角色与门店范围）
+│   ├── /settings/roles            角色权限（role.view；双栏工作台：左角色卡 + 右权限矩阵，吸底保存条）
+│   ├── /settings/profile          个人资料
+│   └── /settings/agent            Agent 接入（agent_credential.view；令牌签发、启停与作用域）
 │
 ├── /ui-kit                        交互视觉基线可视验收页
 ├── /forbidden                     无权限页
