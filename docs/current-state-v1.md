@@ -19,7 +19,7 @@
 | 状态常量 | 排程、采购单与菜品状态统一使用 `lib/shared` 常量 |
 | 浏览器测试 | Playwright 使用独立数据库和生产构建；以界面、HTTP 和数据库结果断言，截图仅用于失败诊断 |
 | 质量门禁 | `static`、`test`、`prisma`、`browser` 为 `main` 必需检查；`build` 在 `main` 推送和部署复用流程执行 |
-| 最近验证 | TypeScript 0 错误、ESLint 0 error / 0 warning、Jest 124 套件 / 701 用例、Playwright RBAC 1/1、生产构建通过；角色权限页 1280 / 1440 / 1920 实机无页面级横向溢出 |
+| 最近验证 | TypeScript 0 错误、ESLint 0 error / 0 warning、本轮相关 Jest 17/17、Playwright RBAC 1/1、生产构建通过；角色权限页 1280 / 1440 / 1920 实机无页面级横向溢出 |
 
 数量会随项目增长变化；新增模块时只更新本文，不在其他文档重复写死。
 

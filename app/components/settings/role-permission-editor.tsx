@@ -23,16 +23,29 @@ interface RolePermissionEditorProps {
   readOnly?: boolean;
 }
 
+type ResponsibilitySummary =
+  | "未授权"
+  | "只读"
+  | "部分授权"
+  | "全部授权";
+
+const SUMMARY_CLASS: Record<ResponsibilitySummary, string> = {
+  未授权: "text-muted-foreground",
+  只读: "text-foreground",
+  部分授权: "font-medium text-foreground",
+  全部授权: "font-medium text-primary",
+};
+
 function summarizeGroup(
   group: PermissionResponsibilityGroup,
   selectedSet: Set<string>
-): string {
-  const selected = group.items.filter(
-    (item) => !item.hidden && selectedSet.has(item.code)
-  );
-  if (selected.length === 0) return "未配置";
+): ResponsibilitySummary {
+  const visibleItems = group.items.filter((item) => !item.hidden);
+  const selected = visibleItems.filter((item) => selectedSet.has(item.code));
+  if (selected.length === 0) return "未授权";
+  if (selected.length === visibleItems.length) return "全部授权";
   if (selected.every((item) => item.code.endsWith(".view"))) return "只读";
-  return "已配置";
+  return "部分授权";
 }
 
 export function RolePermissionEditor({
@@ -117,13 +130,7 @@ export function RolePermissionEditor({
             </span>
           </span>
           <span className="hidden text-right text-xs text-muted-foreground sm:block">
-            <span
-              className={cn(
-                summary === "已配置" && "font-medium text-foreground"
-              )}
-            >
-              {summary}
-            </span>
+            <span className={SUMMARY_CLASS[summary]}>{summary}</span>
           </span>
           <ChevronRight
             aria-hidden

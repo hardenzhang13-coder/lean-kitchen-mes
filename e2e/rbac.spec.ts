@@ -51,8 +51,14 @@ test("管理员配置角色后，新用户按功能权限访问侧边栏与页�
   const saveBar = page.getByLabel("权限保存操作");
   await expect(saveBar).toBeVisible();
   const cleanSaveBarBounds = await saveBar.boundingBox();
-  await page.getByRole("button", { name: /排程与生产/ }).click();
+  const scheduleGroup = page.getByRole("button", { name: /排程与生产/ });
+  await scheduleGroup.click();
   await page.getByRole("checkbox", { name: "查看排程" }).check();
+  await expect(scheduleGroup.getByText("只读", { exact: true })).toBeVisible();
+  await page.getByRole("checkbox", { name: "新增排程" }).check();
+  await expect(
+    scheduleGroup.getByText("部分授权", { exact: true })
+  ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "保存更改", exact: true })
   ).toBeVisible();

@@ -22,9 +22,16 @@
 
 ### 3. 职责摘要重复动作信息，扫描噪声偏高
 
-- **问题**：每个分组右侧重复罗列“查看、新增、修改…”等动作，与分组说明和展开内容重复；“未授权”也偏技术化。
-- **处理**：摘要收敛为“已配置 / 只读 / 未配置”，保留快速扫读能力，不再重复权限动作。
+- **问题**：每个分组右侧重复罗列“查看、新增、修改…”等动作，与分组说明和展开内容重复；早期“已配置”口径也无法区分部分与全部授权。
+- **处理**：摘要统一为“未授权 / 只读 / 部分授权 / 全部授权”，按组内可见权限判定，不展示数量、百分比或权限码。
 - **文件**：`app/components/settings/role-permission-editor.tsx`、组件测试、静态线框。
+
+### 6. 授权状态二次收口（2026-12-21）
+
+- **判定**：未勾选可见权限为“未授权”；只勾选 `.view` 且未全选为“只读”；至少勾选一项非 `.view` 且未全选为“部分授权”；可见权限全部勾选为“全部授权”。
+- **样式**：未授权保持弱化；只读使用正文色；部分授权加粗；全部授权使用主题色加粗。
+- **测试**：组件测试覆盖四种状态，RBAC E2E 覆盖“只读 → 部分授权”的实时变化。
+- **文件**：`app/components/settings/role-permission-editor.tsx`、`app/components/settings/__tests__/role-permission-editor.test.tsx`、`e2e/rbac.spec.ts`、需求卡、线框与本报告。
 
 ### 4. 只读状态的可感知性不足
 
@@ -58,6 +65,8 @@
 ### 打磨后
 
 - [1440 默认态](screenshots/rbac-role-permission/after/1440-default.png)
+- [1440 部分授权态](screenshots/rbac-role-permission/after/1440-partial-authorized.png)
+- [1440 全部授权态](screenshots/rbac-role-permission/after/1440-full-authorized.png)
 - [1440 未保存态](screenshots/rbac-role-permission/after/1440-dirty.png)
 - [1280 默认态](screenshots/rbac-role-permission/after/1280-default.png)
 - [1920 默认态](screenshots/rbac-role-permission/after/1920-default.png)
@@ -66,6 +75,14 @@
 
 完整状态截图位于 `docs/screenshots/rbac-role-permission/`，另含展开、长角色名/长说明、空数据和加载失败态。
 
+### 用户管理页补充截图
+
+- [1440 默认态](screenshots/settings-users/1440-default.png)
+- [1440 角色分配弹窗](screenshots/settings-users/1440-role-assignment-dialog.png)
+- [1440 保存后角色展示](screenshots/settings-users/1440-saved-role.png)
+- **观察**：角色列、关键词搜索和保存后的角色胶囊展示清晰；新增/编辑用户通过弹窗内的彩色角色片完成分配，选中态可见。
+- **交互缺口**：用户页目前只有关键词搜索，没有独立角色筛选器；角色较多时不能按角色快速过滤。本任务仅记录，不扩大修改范围。
+
 ## 4. 验证
 
 ### 命令与结果
@@ -73,10 +90,12 @@
 | 命令 | 结果 |
 |---|---|
 | `npx tsc --noEmit` | 0 错误；后续 `npm run verify` 内再次通过 |
-| `npx jest app/components/settings/__tests__/role-permission-editor.test.tsx lib/shared/__tests__/permission-presentation.test.ts --runInBand` | 2 套件 / 13 用例通过 |
-| `npm run build` | 通过；77 个静态页面生成完成 |
+| `npm run lint` | 本轮 0 error / 0 warning |
+| `npx jest app/components/settings/__tests__/role-permission-editor.test.tsx lib/shared/__tests__/permission-presentation.test.ts --runInBand` | 2 套件 / 17 用例通过，覆盖四种授权状态 |
+| `npm run build` | 本轮为 RBAC Playwright 重建生产包并通过；77 个静态页面生成完成 |
 | `npx prisma migrate diff --from-migrations prisma/migrations --to-schema prisma/schema.prisma --script` | 退出码 0，输出 `-- This is an empty migration.` |
-| `npm run test:e2e -- e2e/rbac.spec.ts` | RBAC Playwright 1/1 通过；使用名称包含 `e2e` 的独立 MySQL 数据库 |
+| `npm run test:e2e -- e2e/rbac.spec.ts` | 本轮 RBAC Playwright 1/1 通过，覆盖“只读 → 部分授权”实时判定；使用名称包含 `e2e` 的独立 MySQL 数据库 |
+| `npx playwright test rbac-status-screenshots.spec.ts` | 2/2 通过：角色四种状态与用户角色分配截图、线框四档截图；临时用例已删除 |
 | `npx playwright test rbac-visual-audit.spec.ts` | 打磨前 / 后各 1/1 通过；临时用例已删除 |
 | `npm run verify` | 第一次 123/124 套件、700/701 用例，无关菜品转化弹窗异步等待失败 |
 | `npx jest app/components/dishes/__tests__/dish-scale-dialog.test.tsx --runInBand` | 单独复跑 1/1 通过 |

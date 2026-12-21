@@ -1,6 +1,6 @@
 /** @jest-environment jsdom */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { PERMISSION_DEFINITIONS } from "@/lib/shared/permissions";
 import {
   RolePermissionEditor,
@@ -30,8 +30,16 @@ describe("RolePermissionEditor", () => {
     expect(
       screen.getByRole("checkbox", { name: "查看采购单、台账与汇总" })
     ).toBeChecked();
-    expect(screen.getByText("已配置")).toBeInTheDocument();
-    expect(screen.getAllByText("未配置").length).toBeGreaterThan(0);
+    expect(
+      within(screen.getByRole("button", { name: /采购工作/ })).getByText(
+        "部分授权"
+      )
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("button", { name: /库存与出库/ })).getByText(
+        "未授权"
+      )
+    ).toBeInTheDocument();
     expect(screen.queryByText("专项操作")).not.toBeInTheDocument();
     expect(screen.queryByText("权限域")).not.toBeInTheDocument();
   });
@@ -49,6 +57,44 @@ describe("RolePermissionEditor", () => {
     expect(purchaseGroup).toBeInTheDocument();
     expect(screen.getByText("只读")).toBeInTheDocument();
     expect(screen.queryByText("查看、新增、修改 等")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      label: "未授权",
+      selectedCodes: [],
+    },
+    {
+      label: "只读",
+      selectedCodes: ["purchase_order.view"],
+    },
+    {
+      label: "部分授权",
+      selectedCodes: ["purchase_order.view", "purchase_order.create"],
+    },
+    {
+      label: "全部授权",
+      selectedCodes: [
+        "purchase_order.view",
+        "purchase_order.create",
+        "purchase_order.update",
+        "purchase_order.export",
+      ],
+    },
+  ])("renders the $label responsibility summary", ({ label, selectedCodes }) => {
+    render(
+      <RolePermissionEditor
+        permissions={permissions}
+        selectedCodes={selectedCodes}
+        onChange={jest.fn()}
+      />
+    );
+
+    const purchaseGroup = screen.getByRole("button", { name: /采购工作/ });
+    expect(within(purchaseGroup).getByText(label)).toBeInTheDocument();
+    expect(
+      within(purchaseGroup).queryByText(/已配置|未配置|可操作/)
+    ).not.toBeInTheDocument();
   });
 
   it("does not render the hidden system administrator capability", () => {
