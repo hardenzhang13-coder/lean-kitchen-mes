@@ -1,8 +1,8 @@
 # RBAC 权限地基 v1
 
-> **状态：核心与审计 P0/P1 收尾已完成并通过本地完整门禁（待合入 main 及生产部署前盘点）**
-> 日期：2026-12-19
-> 本文是第一阶段权限地基的设计与实施输入，不改变当前权限事实。当前角色与接口边界仍以 `memory-bank/Product.md`、`lib/shared/access-control.ts` 和各 API 路由为准。
+> **状态：核心引擎已上线；角色权限页体验重做已完成本地实现，待发布**
+> 日期：2026-12-21
+> 本文是第一阶段权限地基的设计与实施输入，不改变当前权限事实。当前角色与接口边界以 `memory-bank/Product.md`、`lib/server/authorization.ts`、`lib/shared/api-permissions.ts` 和各 API 路由为准。
 
 ## 1. 目标与范围
 
