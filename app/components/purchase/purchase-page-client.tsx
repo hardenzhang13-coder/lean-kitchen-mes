@@ -14,6 +14,7 @@ import { PurchaseOrderDetailSheet } from "./purchase-order-detail-sheet";
 import { PurchaseLedgerDetailDialog } from "./purchase-ledger-detail-dialog";
 import { PurchaseExportDialog } from "./purchase-export-dialog";
 import { apiGet } from "@/lib/client/api";
+import { useCurrentAccess } from "@/lib/client/use-current-access";
 import { toast } from "sonner";
 import { getErrorMessage } from "@/lib/shared/error-utils";
 import type { PurchaseExportFilters, PurchaseLedgerRow, PurchaseOrder } from "./purchase-types";
@@ -29,6 +30,9 @@ const TABS = [
 export function PurchasePageClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { hasPermission } = useCurrentAccess();
+  const canCreate = hasPermission("purchase_order.create");
+  const canExport = hasPermission("purchase_order.export");
   const requestedTab = searchParams.get("tab");
   const tab: TabKey = requestedTab === "ledger" || requestedTab === "summary" ? requestedTab : "orders";
   const [stores, setStores] = useState<Array<{ id: number; name: string }>>([]);
@@ -94,16 +98,22 @@ export function PurchasePageClient() {
           title="采购管理"
           description="记录实际采购流水，补全原料与供应商数据"
           actions={
-            <div className="flex items-center gap-2">
-              <SkeuButton variant="outline" onClick={() => setExportOpen(true)}>
-                <Download className="h-4 w-4" />
-                导出数据
-              </SkeuButton>
-              <SkeuButton onClick={() => router.push("/purchases/new")}>
-                <Plus className="h-4 w-4" />
-                新增采购单
-              </SkeuButton>
-            </div>
+            canExport || canCreate ? (
+              <div className="flex items-center gap-2">
+                {canExport ? (
+                  <SkeuButton variant="outline" onClick={() => setExportOpen(true)}>
+                    <Download className="h-4 w-4" />
+                    导出数据
+                  </SkeuButton>
+                ) : null}
+                {canCreate ? (
+                  <SkeuButton onClick={() => router.push("/purchases/new")}>
+                    <Plus className="h-4 w-4" />
+                    新增采购单
+                  </SkeuButton>
+                ) : null}
+              </div>
+            ) : undefined
           }
         />
       }

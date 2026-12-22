@@ -46,12 +46,18 @@ export type PurchaseOrderRevision = {
     purchaseDate: string;
     storeName: string;
     supplierName: string;
+    documentNo?: string | null;
+    purchaserName?: string | null;
+    payerName?: string | null;
+    remark?: string | null;
     status: string;
     totalAmount: number;
     itemCount: number;
     version: number;
+    voidedReason?: string | null;
     items: Array<{
-      id: number;
+      id?: number;
+      ingredientId?: number | null;
       ingredientName: string;
       expenseCategory: PurchaseCategory;
       spec: string;

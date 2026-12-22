@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,17 +9,24 @@ import { WorkbenchDialog } from "@/app/components/ui/workbench-dialog";
 import { RecordActions } from "@/app/components/ui/record-sheet";
 import { DetailSection, InfoCell } from "@/app/components/ui/detail-section";
 import { SectionTabs } from "@/app/components/ui/section-tabs";
-import { DataTable } from "@/app/components/ui/data-table";
+import { DataTable, type ColumnDef } from "@/app/components/ui/data-table";
 import { EmptyState } from "@/app/components/ui/empty-state";
 import { EmptyValue } from "@/app/components/ui/empty-value";
 import { LoadingState } from "@/app/components/ui/loading-state";
 import { PurchaseCategoryTag } from "@/app/components/ui/purchase-category-tag";
 import { PurchaseOrderStatusTag } from "@/app/components/ui/purchase-order-status-tag";
 import { SkeuButton } from "@/app/components/ui/skeu-button";
+import { SkeuSegmented } from "@/app/components/ui/skeu-segmented";
 import { FormField } from "@/app/components/ui/form-field";
 import { Textarea } from "@/app/components/ui/form-controls";
 import { apiDelete, apiGetPaginated, apiPost } from "@/lib/client/api";
 import { PURCHASE_ORDER_STATUS, PURCHASE_REVISION_ACTION_LABELS } from "@/lib/shared/purchase";
+import {
+  diffPurchaseOrderRevisions,
+  type PurchaseRevisionHeaderDiff,
+  type PurchaseRevisionItemChangeKind,
+  type PurchaseRevisionItemDiff,
+} from "@/lib/shared/purchase-revision-diff";
 import { formatDateTime, formatMoney } from "@/lib/shared/display-format";
 import { getErrorMessage } from "@/lib/shared/error-utils";
 import { useCurrentAccess } from "@/lib/client/use-current-access";
@@ -27,6 +34,36 @@ import { toast } from "sonner";
 import type { PurchaseOrder, PurchaseOrderRevision } from "./purchase-types";
 
 type DetailAction = "void" | "restore" | "delete";
+
+const DIFF_KIND_META: Record<
+  PurchaseRevisionItemChangeKind,
+  { label: string; className: string }
+> = {
+  added: {
+    label: "新增",
+    className: "bg-[var(--status-success-bg)] text-[var(--status-success-text)]",
+  },
+  removed: {
+    label: "删除",
+    className: "bg-[var(--status-danger-bg)] text-[var(--status-danger-text)]",
+  },
+  modified: {
+    label: "修改",
+    className: "bg-[var(--status-warning-bg)] text-[var(--status-warning-text)]",
+  },
+  unchanged: {
+    label: "未变",
+    className: "bg-[var(--status-neutral-bg)] text-[var(--status-neutral-text)]",
+  },
+};
+
+function formatHeaderDiffValue(field: PurchaseRevisionHeaderDiff, side: "before" | "after"): string {
+  const val = field[side];
+  if (val == null || val === "") return "空";
+  if (field.format === "money") return formatMoney(Number(val));
+  if (field.format === "count") return `${val} 项`;
+  return String(val);
+}
 
 const ACTION_COPY: Record<DetailAction, { title: string; description: string; confirmLabel: string; variant: "danger" | "primary" }> = {
   void: {
@@ -64,6 +101,8 @@ export function PurchaseOrderDetailSheet({
 }) {
   const router = useRouter();
   const { hasPermission } = useCurrentAccess();
+  const canUpdate = hasPermission("purchase_order.update");
+  const canVoid = hasPermission("purchase_order.void");
   const canRestore = hasPermission("purchase_order.restore");
   const canDelete = hasPermission("purchase_order.delete");
   const [tab, setTab] = useState<"items" | "revisions">("items");
@@ -72,7 +111,136 @@ export function PurchaseOrderDetailSheet({
   const [submitting, setSubmitting] = useState(false);
   const [revisions, setRevisions] = useState<PurchaseOrderRevision[]>([]);
   const [selectedRevision, setSelectedRevision] = useState<PurchaseOrderRevision | null>(null);
+  const [diffMode, setDiffMode] = useState<"changes" | "full">("changes");
   const [revisionLoading, setRevisionLoading] = useState(false);
+
+  const selectedDiff = useMemo(() => {
+    if (!selectedRevision) return null;
+    const previous = revisions.find((revision) => revision.version < selectedRevision.version);
+    return diffPurchaseOrderRevisions(selectedRevision.snapshot, previous?.snapshot ?? null);
+  }, [revisions, selectedRevision]);
+
+  const visibleDiffItems = useMemo<PurchaseRevisionItemDiff[]>(() => {
+    if (!selectedDiff) return [];
+    if (selectedDiff.isInitial || diffMode === "full") return selectedDiff.items;
+    return selectedDiff.items.filter((item) => item.kind !== "unchanged");
+  }, [selectedDiff, diffMode]);
+
+  const diffColumns = useMemo<ColumnDef<PurchaseRevisionItemDiff>[]>(() => {
+    const baseCols: ColumnDef<PurchaseRevisionItemDiff>[] = [
+      {
+        header: "序号",
+        cell: (_item, index) => <span className="text-muted-foreground">{index + 1}</span>,
+        className: "w-[52px]",
+      },
+    ];
+    if (selectedDiff && !selectedDiff.isInitial) {
+      baseCols.push({
+        header: "变更",
+        cell: (item) => {
+          const meta = DIFF_KIND_META[item.kind];
+          return (
+            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ${meta.className}`}>
+              {meta.label}
+            </span>
+          );
+        },
+        className: "w-[74px]",
+      });
+    }
+    baseCols.push(
+      {
+        header: "原料",
+        cell: (item) => (
+          <div className="min-w-0">
+            <span
+              className={
+                item.kind === "removed"
+                  ? "block truncate text-muted-foreground line-through"
+                  : "block truncate font-medium text-foreground"
+              }
+              title={item.ingredientName}
+            >
+              {item.ingredientName}
+            </span>
+            {item.kind === "modified" && item.expenseCategory.changed ? (
+              <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs">
+                <span className="text-muted-foreground line-through">{item.expenseCategory.before}</span>
+                <span className="text-muted-foreground">→</span>
+                <span className="font-medium text-primary">{item.expenseCategory.after}</span>
+              </div>
+            ) : null}
+          </div>
+        ),
+        className: "min-w-[150px]",
+      },
+      {
+        header: "单价",
+        cell: (item) => {
+          if (item.kind === "removed") {
+            return <span className="tabular-nums text-muted-foreground line-through">{formatMoney(item.unitPrice.before)}</span>;
+          }
+          if (item.kind === "added") {
+            return <span className="font-semibold tabular-nums text-[var(--status-success-text)]">{formatMoney(item.unitPrice.after)}</span>;
+          }
+          if (item.kind === "modified" && item.unitPrice.changed) {
+            return (
+              <div className="flex flex-col items-end tabular-nums leading-tight">
+                <span className="text-xs text-muted-foreground line-through">{formatMoney(item.unitPrice.before)}</span>
+                <span className="font-semibold text-primary">{formatMoney(item.unitPrice.after)}</span>
+              </div>
+            );
+          }
+          return <span className="tabular-nums">{formatMoney(item.unitPrice.after)}</span>;
+        },
+        className: "w-[136px] text-right",
+      },
+      {
+        header: "数量",
+        cell: (item) => {
+          const unit = item.purchaseUnit ? ` ${item.purchaseUnit}` : "";
+          if (item.kind === "removed") {
+            return <span className="tabular-nums text-muted-foreground line-through">{item.qty.before}{unit}</span>;
+          }
+          if (item.kind === "added") {
+            return <span className="font-semibold tabular-nums text-[var(--status-success-text)]">{item.qty.after}{unit}</span>;
+          }
+          if (item.kind === "modified" && item.qty.changed) {
+            return (
+              <div className="flex flex-col items-end tabular-nums leading-tight">
+                <span className="text-xs text-muted-foreground line-through">{item.qty.before}{unit}</span>
+                <span className="font-semibold text-primary">{item.qty.after}{unit}</span>
+              </div>
+            );
+          }
+          return <span className="tabular-nums">{item.qty.after}{unit}</span>;
+        },
+        className: "w-[130px] text-right",
+      },
+      {
+        header: "金额",
+        cell: (item) => {
+          if (item.kind === "removed") {
+            return <span className="tabular-nums text-muted-foreground line-through">{formatMoney(item.amount.before)}</span>;
+          }
+          if (item.kind === "added") {
+            return <span className="font-semibold tabular-nums text-[var(--status-success-text)]">{formatMoney(item.amount.after)}</span>;
+          }
+          if (item.kind === "modified" && item.amount.changed) {
+            return (
+              <div className="flex flex-col items-end tabular-nums leading-tight">
+                <span className="text-xs text-muted-foreground line-through">{formatMoney(item.amount.before)}</span>
+                <span className="font-semibold text-primary">{formatMoney(item.amount.after)}</span>
+              </div>
+            );
+          }
+          return <span className="font-semibold tabular-nums">{formatMoney(item.amount.after)}</span>;
+        },
+        className: "w-[144px] text-right",
+      }
+    );
+    return baseCols;
+  }, [selectedDiff]);
 
   const loadRevisions = useCallback(async () => {
     if (!order) return;
@@ -163,10 +331,12 @@ export function PurchaseOrderDetailSheet({
         footer={order ? (
           <RecordActions
             destructive={!isVoided ? (
-              <SkeuButton variant="danger" onClick={() => setAction("void")}>
-                <Trash2 className="h-4 w-4" />
-                作废
-              </SkeuButton>
+              canVoid ? (
+                <SkeuButton variant="danger" onClick={() => setAction("void")}>
+                  <Trash2 className="h-4 w-4" />
+                  作废
+                </SkeuButton>
+              ) : undefined
             ) : canDelete ? (
               <SkeuButton variant="danger" onClick={() => setAction("delete")}>
                 <Trash2 className="h-4 w-4" />
@@ -174,13 +344,15 @@ export function PurchaseOrderDetailSheet({
               </SkeuButton>
             ) : undefined}
             secondary={!isVoided ? (
-              <SkeuButton variant="outline" onClick={() => {
-                onOpenChange(false);
-                router.push(`/purchases/${order.id}/edit`);
-              }}>
-                <Pencil className="h-4 w-4" />
-                编辑
-              </SkeuButton>
+              canUpdate ? (
+                <SkeuButton variant="outline" onClick={() => {
+                  onOpenChange(false);
+                  router.push(`/purchases/${order.id}/edit`);
+                }}>
+                  <Pencil className="h-4 w-4" />
+                  编辑
+                </SkeuButton>
+              ) : undefined
             ) : canRestore ? (
               <SkeuButton variant="outline" onClick={() => setAction("restore")}>
                 <RotateCcw className="h-4 w-4" />
@@ -242,41 +414,121 @@ export function PurchaseOrderDetailSheet({
                   loading={revisionLoading}
                   data={revisions}
                   fillHeight={!selectedRevision}
-                  tableClassName="w-full table-fixed"
-                  onRowClick={(revision) => setSelectedRevision(revision)}
+                  tableClassName="w-full min-w-[640px]"
+                  onRowClick={(revision) => {
+                    setSelectedRevision(revision);
+                    setDiffMode("changes");
+                  }}
                   isRowSelected={(revision) => selectedRevision?.id === revision.id}
                   columns={[
-                    { header: "序号", cell: (_row, index) => <span className="text-muted-foreground">{index + 1}</span>, className: "w-[6%]" },
-                    { header: "版本", cell: (row) => <span className="font-mono text-xs">v{row.version}</span>, className: "w-[8%]" },
-                    { header: "动作", cell: (row) => PURCHASE_REVISION_ACTION_LABELS[row.action], className: "w-[10%]" },
-                    { header: "操作人", cell: (row) => row.actorName || <EmptyValue />, className: "w-[14%]" },
-                    { header: "时间", cell: (row) => formatDateTime(row.createdAt), className: "w-[20%]" },
-                    { header: "原因", cell: (row) => <span className="block truncate" title={row.reason ?? undefined}>{row.reason || <EmptyValue />}</span>, className: "w-[42%]" },
+                    { header: "序号", cell: (_row, index) => <span className="text-muted-foreground">{index + 1}</span>, className: "w-[52px]" },
+                    { header: "版本", cell: (row) => <span className="font-mono text-xs">v{row.version}</span>, className: "w-[68px]" },
+                    { header: "动作", cell: (row) => PURCHASE_REVISION_ACTION_LABELS[row.action], className: "w-[88px]" },
+                    { header: "操作人", cell: (row) => row.actorName || <EmptyValue />, className: "w-[110px]" },
+                    { header: "时间", cell: (row) => formatDateTime(row.createdAt), className: "w-[164px]" },
+                    { header: "原因", cell: (row) => <span className="block truncate" title={row.reason ?? undefined}>{row.reason || <EmptyValue />}</span>, className: "min-w-[160px]" },
                   ]}
                   emptyState={{ title: "暂无修订记录", description: "创建、修改、作废、撤销作废和删除会自动留下版本快照" }}
                 />
-                {selectedRevision ? (
-                  <DetailSection title={`版本快照 v${selectedRevision.version}`}>
-                    <InfoCell label="采购单号" value={selectedRevision.snapshot.code} />
-                    <InfoCell label="门店" value={selectedRevision.snapshot.storeName} />
-                    <InfoCell label="供应商" value={selectedRevision.snapshot.supplierName} />
-                    <InfoCell label="总金额" value={formatMoney(selectedRevision.snapshot.totalAmount)} emphasis />
-                    <div className="col-span-2">
-                      <DataTable
-                        variant="skeu"
-                        data={selectedRevision.snapshot.items}
-                        tableClassName="w-full table-fixed"
-                        columns={[
-                          { header: "序号", cell: (_item, index) => <span className="text-muted-foreground">{index + 1}</span>, className: "w-[8%]" },
-                          { header: "原料", cell: (item) => <span className="block truncate" title={item.ingredientName}>{item.ingredientName}</span>, className: "w-[32%]" },
-                          { header: "单价", cell: (item) => <span className="tabular-nums">{formatMoney(item.unitPrice)}</span>, className: "w-[18%] text-right" },
-                          { header: "数量", cell: (item) => <span className="tabular-nums">{item.qty} {item.purchaseUnit}</span>, className: "w-[18%] text-right" },
-                          { header: "金额", cell: (item) => <span className="font-semibold tabular-nums">{formatMoney(item.amount)}</span>, className: "w-[24%] text-right" },
-                        ]}
-                        emptyState={{ title: "暂无明细快照", description: "该版本没有采购明细" }}
-                      />
+                {selectedRevision && selectedDiff ? (
+                  <section className="overflow-hidden rounded-xl border border-skeu-border bg-card skeu-surface shadow-sk-raised">
+                    <div className="skeu-surface-muted flex flex-wrap items-center justify-between gap-2 border-b border-skeu-border px-4 py-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-semibold">
+                          {selectedDiff.isInitial
+                            ? `初始快照 v${selectedDiff.toVersion}`
+                            : `版本对比 v${selectedDiff.fromVersion} → v${selectedDiff.toVersion}`}
+                        </h3>
+                        {selectedDiff.isInitial ? (
+                          <span className="inline-flex items-center rounded-full bg-[var(--status-neutral-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--status-neutral-text)]">
+                            初始创建
+                          </span>
+                        ) : selectedDiff.summary.totalChangeCount === 0 ? (
+                          <span className="inline-flex items-center rounded-full bg-[var(--status-neutral-bg)] px-2.5 py-0.5 text-xs font-medium text-[var(--status-neutral-text)]">
+                            无字段变更
+                          </span>
+                        ) : (
+                          <>
+                            {selectedDiff.summary.headerChangedCount > 0 ? (
+                              <span className="inline-flex items-center rounded-full bg-[var(--status-info-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-info-text)]">
+                                单头变更 {selectedDiff.summary.headerChangedCount} 项
+                              </span>
+                            ) : null}
+                            {selectedDiff.summary.modifiedCount > 0 ? (
+                              <span className="inline-flex items-center rounded-full bg-[var(--status-warning-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-warning-text)]">
+                                明细修改 {selectedDiff.summary.modifiedCount} 项
+                              </span>
+                            ) : null}
+                            {selectedDiff.summary.addedCount > 0 ? (
+                              <span className="inline-flex items-center rounded-full bg-[var(--status-success-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-success-text)]">
+                                新增 {selectedDiff.summary.addedCount} 项
+                              </span>
+                            ) : null}
+                            {selectedDiff.summary.removedCount > 0 ? (
+                              <span className="inline-flex items-center rounded-full bg-[var(--status-danger-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-danger-text)]">
+                                删除 {selectedDiff.summary.removedCount} 项
+                              </span>
+                            ) : null}
+                          </>
+                        )}
+                      </div>
+                      {!selectedDiff.isInitial ? (
+                        <SkeuSegmented
+                          value={diffMode}
+                          onChange={(value) => setDiffMode(value as "changes" | "full")}
+                          options={[
+                            { value: "changes", label: "仅看变更" },
+                            { value: "full", label: "完整快照" },
+                          ]}
+                          ariaLabel="修订对比视图"
+                        />
+                      ) : null}
                     </div>
-                  </DetailSection>
+
+                    <div className="space-y-4 p-4">
+                      {!selectedDiff.isInitial && selectedDiff.headerChanges.length > 0 ? (
+                        <div className="grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2">
+                          {selectedDiff.headerChanges.map((field) => (
+                            <div key={field.key} className="flex items-baseline gap-2 text-sm">
+                              <span className="w-20 shrink-0 text-xs text-muted-foreground">{field.label}</span>
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <span className="text-muted-foreground line-through">
+                                  {formatHeaderDiffValue(field, "before")}
+                                </span>
+                                <span className="text-muted-foreground" aria-hidden>→</span>
+                                <span className="font-semibold text-primary">
+                                  {formatHeaderDiffValue(field, "after")}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
+
+                      {selectedDiff.isInitial || diffMode === "full" ? (
+                        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 lg:grid-cols-4">
+                          <InfoCell label="采购单号" value={selectedRevision.snapshot.code} layout="inline" />
+                          <InfoCell label="门店" value={selectedRevision.snapshot.storeName} layout="inline" />
+                          <InfoCell label="供应商" value={selectedRevision.snapshot.supplierName} layout="inline" />
+                          <InfoCell label="总金额" value={formatMoney(selectedRevision.snapshot.totalAmount)} emphasis layout="inline" />
+                        </dl>
+                      ) : null}
+
+                      {!selectedDiff.isInitial && diffMode === "changes" && visibleDiffItems.length === 0 ? (
+                        <div className="rounded-lg border border-skeu-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
+                          本次版本采购明细未发生变更，可切换「完整快照」查看全部明细。
+                        </div>
+                      ) : (
+                        <DataTable<PurchaseRevisionItemDiff>
+                          variant="skeu"
+                          data={visibleDiffItems}
+                          tableClassName="w-full min-w-[640px]"
+                          columns={diffColumns}
+                          emptyState={{ title: "暂无明细快照", description: "该版本没有采购明细" }}
+                        />
+                      )}
+                    </div>
+                  </section>
                 ) : null}
               </div>
             )}

@@ -7,7 +7,7 @@ import {
   PURCHASE_ORDER_STATUS,
 } from "@/lib/shared/purchase";
 
-const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
+const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "日期格式须为 YYYY-MM-DD").refine((value) => {
   const date = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }, "日期无效");
@@ -26,13 +26,13 @@ function validateDateRange(
 }
 
 export const purchaseOrderItemSchema = z.object({
-  ingredientId: z.number().int().positive(),
-  expenseCategory: z.enum(PURCHASE_CATEGORY_VALUES),
-  qty: z.number().positive(),
-  unitPrice: z.number().nonnegative().optional(),
-  amount: z.number().nonnegative().optional(),
-  brand: z.string().trim().max(100).optional(),
-  remark: z.string().trim().max(500).optional(),
+  ingredientId: z.number({ message: "请选择原料" }).int("请选择有效的原料").positive("请选择原料"),
+  expenseCategory: z.enum(PURCHASE_CATEGORY_VALUES, { message: "请选择有效的采购类别" }),
+  qty: z.number({ message: "请填写采购数量" }).positive("采购数量必须大于 0"),
+  unitPrice: z.number({ message: "单价必须为数字" }).nonnegative("单价不能为负数").optional(),
+  amount: z.number({ message: "金额必须为数字" }).nonnegative("金额不能为负数").optional(),
+  brand: z.string().trim().max(100, "品牌名称不能超过 100 字").optional(),
+  remark: z.string().trim().max(500, "备注不能超过 500 字").optional(),
 }).superRefine((value, ctx) => {
   if (value.unitPrice == null && value.amount == null) {
     ctx.addIssue({
@@ -45,32 +45,34 @@ export const purchaseOrderItemSchema = z.object({
 
 export const createPurchaseOrderSchema = z.object({
   purchaseDate: dateString,
-  storeId: z.number().int().positive(),
-  supplierId: z.number().int().positive(),
-  documentNo: z.string().trim().max(100).optional(),
-  purchaserName: z.string().trim().max(50).optional(),
-  payerName: z.string().trim().max(50).optional(),
-  remark: z.string().trim().max(500).optional(),
-  items: z.array(purchaseOrderItemSchema).min(1).max(200),
+  storeId: z.number({ message: "请选择门店" }).int("请选择有效门店").positive("请选择门店"),
+  supplierId: z.number({ message: "请选择供应商" }).int("请选择有效供应商").positive("请选择供应商"),
+  documentNo: z.string().trim().max(100, "单据编号不能超过 100 字").optional(),
+  purchaserName: z.string().trim().max(50, "采购人不能超过 50 字").optional(),
+  payerName: z.string().trim().max(50, "付款人不能超过 50 字").optional(),
+  remark: z.string().trim().max(500, "备注不能超过 500 字").optional(),
+  items: z.array(purchaseOrderItemSchema)
+    .min(1, "请至少添加一条采购明细")
+    .max(200, "单张采购单最多支持 200 条明细"),
 });
 
 export const updatePurchaseOrderSchema = createPurchaseOrderSchema.extend({
-  version: z.number().int().min(1),
+  version: z.number({ message: "缺少单据版本号" }).int("单据版本号无效").min(1, "单据版本号无效"),
 });
 
 export const voidPurchaseOrderSchema = z.object({
-  reason: z.string().trim().min(1).max(500),
-  version: z.number().int().min(1),
+  reason: z.string().trim().min(1, "请填写操作原因").max(500, "操作原因不能超过 500 字"),
+  version: z.number({ message: "缺少单据版本号" }).int("单据版本号无效").min(1, "单据版本号无效"),
 });
 
 export const restorePurchaseOrderSchema = z.object({
-  reason: z.string().trim().min(1).max(500),
-  version: z.number().int().min(1),
+  reason: z.string().trim().min(1, "请填写操作原因").max(500, "操作原因不能超过 500 字"),
+  version: z.number({ message: "缺少单据版本号" }).int("单据版本号无效").min(1, "单据版本号无效"),
 });
 
 export const deletePurchaseOrderSchema = z.object({
-  reason: z.string().trim().min(1).max(500),
-  version: z.number().int().min(1),
+  reason: z.string().trim().min(1, "请填写操作原因").max(500, "操作原因不能超过 500 字"),
+  version: z.number({ message: "缺少单据版本号" }).int("单据版本号无效").min(1, "单据版本号无效"),
 });
 
 export const purchaseOrderFilterSchema = z.object({

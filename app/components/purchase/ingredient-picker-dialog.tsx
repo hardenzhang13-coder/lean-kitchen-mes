@@ -15,6 +15,7 @@ import { SkeuButton } from "@/app/components/ui/skeu-button";
 import { SkeuSegmented } from "@/app/components/ui/skeu-segmented";
 import { apiGetPaginated } from "@/lib/client/api";
 import { formatMoney } from "@/lib/shared/display-format";
+import { getErrorMessage } from "@/lib/shared/error-utils";
 import { toast } from "sonner";
 
 export type PurchaseIngredientOption = {
@@ -44,7 +45,7 @@ interface IngredientPickerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect: (ingredients: PurchaseIngredientOption[]) => void;
-  onCreate: (kind: PurchaseIngredientKind) => void;
+  onCreate?: (kind: PurchaseIngredientKind) => void;
   supplierId?: number | null;
   categories?: IngredientCategoryOption[];
 }
@@ -108,7 +109,9 @@ export function IngredientPickerDialog({
         setTotalItems(result.totalItems);
         setTotalPages(result.totalPages);
       } catch (error) {
-        if (!(error instanceof DOMException && error.name === "AbortError")) toast.error("获取原料失败");
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          toast.error(getErrorMessage(error));
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
@@ -142,10 +145,12 @@ export function IngredientPickerDialog({
         <div className="flex flex-wrap items-center justify-end gap-2">
           <span className="mr-auto text-xs text-muted-foreground">已选择 {selected.size} 项</span>
           <SkeuButton variant="outline" onClick={() => onOpenChange(false)}>取消</SkeuButton>
-          <SkeuButton variant="outline" onClick={() => onCreate(kind)}>
-            <Plus className="h-4 w-4" />
-            {kind === "food" ? "新增原料并选择" : kind === "seasoning" ? "新增调味品并选择" : "新增香料并选择"}
-          </SkeuButton>
+          {onCreate ? (
+            <SkeuButton variant="outline" onClick={() => onCreate(kind)}>
+              <Plus className="h-4 w-4" />
+              {kind === "food" ? "新增原料并选择" : kind === "seasoning" ? "新增调味品并选择" : "新增香料并选择"}
+            </SkeuButton>
+          ) : null}
           <SkeuButton onClick={() => { onSelect([...selected.values()]); onOpenChange(false); }} disabled={selected.size === 0}>加入明细</SkeuButton>
         </div>
       }

@@ -100,6 +100,32 @@ describe("业务表单输入控件", () => {
     expect(input).toHaveValue("");
   });
 
+  it("多小数点输入自动归一化为单个小数点，避免产生 NaN", () => {
+    const handleChange = jest.fn();
+    render(
+      <BusinessNumberInputWithSuffix
+        aria-label="单价"
+        value={0}
+        onValueChange={handleChange}
+        suffix="元"
+      />
+    );
+    const input = screen.getByLabelText("单价");
+
+    fireEvent.change(input, { target: { value: "1.2.3" } });
+    expect(input).toHaveValue("1.23");
+    expect(handleChange).toHaveBeenLastCalledWith(1.23);
+
+    fireEvent.change(input, { target: { value: "." } });
+    expect(input).toHaveValue(".");
+    expect(handleChange).toHaveBeenLastCalledWith(0);
+    expect(input).not.toHaveValue("NaN");
+
+    fireEvent.change(input, { target: { value: "12..5.6" } });
+    expect(input).toHaveValue("12.56");
+    expect(handleChange).toHaveBeenLastCalledWith(12.56);
+  });
+
   it("只读值支持强调、数字和空值留空", () => {
     const { rerender } = render(
       <ReadOnlyValue value="18.50" numeric emphasis />

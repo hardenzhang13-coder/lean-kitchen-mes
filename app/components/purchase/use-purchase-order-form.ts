@@ -57,11 +57,14 @@ const emptyItem = (): PurchaseDraftItem => ({
   conversionNote: null,
   remark: null,
   sortOrder: 0,
+  isRefPricePrefilled: false,
+  refPrice: null,
 });
 
 export function purchaseDraftItemFromIngredient(ingredient: PurchaseIngredientOption): PurchaseDraftItem {
   const category: PurchaseCategory = ingredient.kind === "food" ? "每日鲜采" : "调味品";
-  const unitPrice = Number(ingredient.latestRefPrice || 0);
+  const rawPrice = Number(ingredient.latestRefPrice || 0);
+  const unitPrice = Number.isFinite(rawPrice) && rawPrice > 0 ? rawPrice : 0;
   return {
     ...emptyItem(),
     ingredientId: ingredient.id,
@@ -73,6 +76,8 @@ export function purchaseDraftItemFromIngredient(ingredient: PurchaseIngredientOp
     purchaseUnit: ingredient.purchaseUnit || "斤",
     stockUnit: ingredient.stockUnit || "斤",
     unitPrice,
+    isRefPricePrefilled: unitPrice > 0,
+    refPrice: unitPrice > 0 ? unitPrice : null,
   };
 }
 
@@ -87,25 +92,35 @@ export function usePurchaseOrderForm(order: PurchaseOrder | undefined, units: Un
     purchaserName: order?.purchaserName ?? "",
     payerName: order?.payerName ?? "",
     remark: order?.remark ?? "",
-    items: order?.items.map((item, index) => ({ ...item, tempId: createTempId(), sortOrder: index })) ?? [],
+    items: order?.items.map((item, index) => ({
+      ...item,
+      tempId: createTempId(),
+      sortOrder: index,
+      isRefPricePrefilled: false,
+      refPrice: null,
+    })) ?? [],
   }), [order]);
 
   const validate = useCallback((values: PurchaseOrderFormValues) => {
     const errors: Record<string, string> = {};
+    if (!values.purchaseDate) errors.purchaseDate = "请选择采购日期";
     if (!values.storeId) errors.storeId = "请选择门店";
     if (!values.supplierId) errors.supplierId = "请选择供应商";
     if (values.items.length === 0) errors.items = "请至少添加一条采购明细";
-    for (const [index, item] of values.items.entries()) {
-      if (!item.ingredientId) errors[`item-${index}`] = "请选择原料";
-      else if (!(item.qty > 0)) errors[`item-${index}`] = "数量必须大于 0";
-      else {
+    for (const item of values.items) {
+      const itemKey = `item:${item.tempId}`;
+      if (!item.ingredientId) {
+        errors[itemKey] = "请选择原料";
+      } else if (!(item.qty > 0)) {
+        errors[itemKey] = "请填写大于 0 的采购数量";
+      } else {
         const conversion = resolvePurchaseSpec({
           spec: item.spec,
           purchaseUnit: item.purchaseUnit,
           stockUnit: item.stockUnit,
           gramFactors,
         });
-        if (conversion.stockQtyPerPurchase == null) errors[`item-${index}`] = conversion.note;
+        if (conversion.stockQtyPerPurchase == null) errors[itemKey] = conversion.note;
       }
     }
     return errors;
@@ -147,54 +162,120 @@ export function usePurchaseOrderForm(order: PurchaseOrder | undefined, units: Un
     initialValues,
     validate,
     onSubmit,
-    clearOnContinue: ["documentNo", "purchaserName", "payerName", "remark"],
+    // 连续录入时保留采购人、付款人、门店、供应商和采购日期，只清送货单号与备注
+    clearOnContinue: ["documentNo", "remark"],
   });
 
+  const { setForm, setErrors, setField } = form;
+
   const patchItem = useCallback((tempId: string, patch: Partial<PurchaseDraftItem>) => {
-    form.setField("items", form.form.items.map((item) => {
-      if (item.tempId !== tempId) return item;
-      const next = { ...item, ...patch };
-      if (patch.qty != null || patch.unitPrice != null) {
-        next.amount = Math.round((Number(next.qty || 0) * Number(next.unitPrice || 0)) * 100) / 100;
-      }
-      if (patch.amount != null && Number(next.qty) > 0) {
-        next.unitPrice = Math.round((Number(next.amount || 0) / Number(next.qty)) * 10000) / 10000;
-      }
-      const conversion = resolvePurchaseSpec({
-        spec: next.spec,
-        purchaseUnit: next.purchaseUnit,
-        stockUnit: next.stockUnit,
-        gramFactors,
-      });
-      next.stockUnit = conversion.stockUnit;
-      next.stockQtyPerPurchase = conversion.stockQtyPerPurchase;
-      next.stockQty = conversion.stockQtyPerPurchase != null ? Number(next.qty) * conversion.stockQtyPerPurchase : null;
-      next.gramsPerStockUnit = conversion.gramsPerStockUnit;
-      next.totalGrams = next.stockQty != null && conversion.gramsPerStockUnit != null ? next.stockQty * conversion.gramsPerStockUnit : null;
-      next.conversionNote = conversion.note;
-      return next;
+    setForm((previous) => ({
+      ...previous,
+      items: previous.items.map((item) => {
+        if (item.tempId !== tempId) return item;
+        const next = { ...item, ...patch };
+        if (patch.unitPrice != null || patch.amount != null) {
+          next.isRefPricePrefilled = false;
+        }
+        if (patch.qty != null || patch.unitPrice != null) {
+          next.amount = Math.round((Number(next.qty || 0) * Number(next.unitPrice || 0)) * 100) / 100;
+        }
+        if (patch.amount != null && Number(next.qty) > 0) {
+          next.unitPrice = Math.round((Number(next.amount || 0) / Number(next.qty)) * 10000) / 10000;
+        }
+        const conversion = resolvePurchaseSpec({
+          spec: next.spec,
+          purchaseUnit: next.purchaseUnit,
+          stockUnit: next.stockUnit,
+          gramFactors,
+        });
+        next.stockUnit = conversion.stockUnit;
+        next.stockQtyPerPurchase = conversion.stockQtyPerPurchase;
+        next.stockQty = conversion.stockQtyPerPurchase != null ? Number(next.qty) * conversion.stockQtyPerPurchase : null;
+        next.gramsPerStockUnit = conversion.gramsPerStockUnit;
+        next.totalGrams = next.stockQty != null && conversion.gramsPerStockUnit != null ? next.stockQty * conversion.gramsPerStockUnit : null;
+        next.conversionNote = conversion.note;
+        return next;
+      }),
     }));
-  }, [form, gramFactors]);
+    setErrors((previous) => {
+      const itemKey = `item:${tempId}`;
+      if (!previous[itemKey] && !previous.items) return previous;
+      const next = { ...previous };
+      delete next[itemKey];
+      delete next.items;
+      return next;
+    });
+  }, [setForm, setErrors, gramFactors]);
 
   const addIngredients = useCallback((ingredients: PurchaseIngredientOption[]) => {
     const existing = new Set(form.form.items.map((item) => item.ingredientId));
     const additions = ingredients
       .filter((ingredient) => !existing.has(ingredient.id))
       .map(purchaseDraftItemFromIngredient);
-    form.setField("items", [...form.form.items, ...additions]);
-    return additions.length;
-  }, [form]);
+    if (additions.length > 0) {
+      setField("items", [...form.form.items, ...additions]);
+    }
+    return {
+      addedCount: additions.length,
+      firstAddedTempId: additions[0]?.tempId ?? null,
+    };
+  }, [form.form.items, setField]);
+
+  const restoreItem = useCallback((item: PurchaseDraftItem, index: number) => {
+    setForm((previous) => {
+      if (previous.items.some((existing) => existing.tempId === item.tempId)) {
+        return previous;
+      }
+      const nextItems = [...previous.items];
+      const insertAt = Math.min(Math.max(index, 0), nextItems.length);
+      nextItems.splice(insertAt, 0, item);
+      return { ...previous, items: nextItems };
+    });
+  }, [setForm]);
+
+  const removeItem = useCallback((tempId: string) => {
+    const index = form.form.items.findIndex((item) => item.tempId === tempId);
+    if (index === -1) return null;
+    const removed = form.form.items[index];
+    setField("items", form.form.items.filter((item) => item.tempId !== tempId));
+    setErrors((previous) => {
+      const itemKey = `item:${tempId}`;
+      if (!previous[itemKey]) return previous;
+      const next = { ...previous };
+      delete next[itemKey];
+      return next;
+    });
+    toast(`已删除明细「${removed.ingredientName}」`, {
+      duration: 5000,
+      action: {
+        label: "撤销",
+        onClick: () => restoreItem(removed, index),
+      },
+    });
+    return { removed, index };
+  }, [form.form.items, restoreItem, setErrors, setField]);
 
   const submit = useCallback(async (continueNew: boolean) => {
-    const errors = validate(form.form);
-    if (Object.keys(errors).length > 0) {
-      toast.error(Object.values(errors)[0]);
+    const validationErrors = validate(form.form);
+    const errorMessages = Object.values(validationErrors).filter(Boolean);
+    if (errorMessages.length > 0) {
+      setErrors(validationErrors);
+      toast.error(
+        errorMessages.length > 1
+          ? `${errorMessages[0]}（共 ${errorMessages.length} 项待完善）`
+          : errorMessages[0]
+      );
       return;
     }
     const success = continueNew ? await form.submitContinue() : await form.submit();
-    if (success && continueNew) form.setField("items", []);
+    if (success && continueNew) {
+      setForm((previous) => ({ ...previous, items: [] }));
+      setErrors({});
+      toast.success("已保留门店、供应商与采购人，可继续录入下一张");
+    }
     if (success && !continueNew) router.push("/purchases?tab=orders");
-  }, [form, validate, router]);
+  }, [form, validate, setErrors, setForm, router]);
 
-  return { ...form, patchItem, addIngredients, submit };
+  return { ...form, patchItem, addIngredients, removeItem, restoreItem, submit };
 }

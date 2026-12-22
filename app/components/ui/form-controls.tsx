@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -98,6 +99,17 @@ export function BusinessNumberInput({
   );
 }
 
+export function sanitizeDecimalInput(raw: string): string {
+  const cleaned = raw.replace(/[^\d.]/g, "");
+  const dotIndex = cleaned.indexOf(".");
+  if (dotIndex === -1) return cleaned;
+  return `${cleaned.slice(0, dotIndex + 1)}${cleaned.slice(dotIndex + 1).replaceAll(".", "")}`;
+}
+
+function formatNumericInputValue(value: number): string {
+  return !Number.isFinite(value) || value === 0 ? "" : String(value);
+}
+
 export type BusinessNumberInputWithSuffixProps = Omit<
   BusinessNumberInputProps,
   "value" | "onChange"
@@ -105,6 +117,9 @@ export type BusinessNumberInputWithSuffixProps = Omit<
   value: number;
   onValueChange: (value: number) => void;
   suffix?: ReactNode;
+  inputClassName?: string;
+  inputRef?: (node: HTMLInputElement | null) => void;
+  invalid?: boolean;
 };
 
 /**
@@ -116,50 +131,71 @@ export function BusinessNumberInputWithSuffix({
   onValueChange,
   suffix,
   className,
+  inputClassName,
+  inputRef: externalRef,
+  invalid = false,
   onFocus,
   onBlur,
   ...props
 }: BusinessNumberInputWithSuffixProps) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [text, setText] = useState(value === 0 ? "" : String(value));
+  const localRef = useRef<HTMLInputElement | null>(null);
+  const [text, setText] = useState(() => formatNumericInputValue(value));
+
+  const assignRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      localRef.current = node;
+      externalRef?.(node);
+    },
+    [externalRef]
+  );
 
   useEffect(() => {
-    if (document.activeElement !== inputRef.current) {
-      setText(value === 0 ? "" : String(value));
+    if (document.activeElement !== localRef.current) {
+      setText(formatNumericInputValue(value));
     }
   }, [value]);
 
   return (
     <div
+      data-invalid={invalid || undefined}
       className={cn(
         "flex min-w-0 items-center overflow-hidden rounded-md border border-skeu-border-strong bg-white shadow-[var(--sk-inset)] focus-within:border-[var(--sk-focus)]",
+        invalid && "border-destructive focus-within:border-destructive",
         className
       )}
     >
       <Input
         {...props}
-        ref={inputRef}
+        ref={assignRef}
         type="text"
         inputMode="decimal"
+        aria-invalid={invalid || undefined}
         value={text}
         onFocus={(event) => {
-          inputRef.current = event.currentTarget;
+          localRef.current = event.currentTarget;
           onFocus?.(event);
         }}
         onBlur={(event) => {
-          inputRef.current = null;
           onBlur?.(event);
         }}
         onChange={(event) => {
-          const next = event.target.value.replace(/[^\d.]/g, "");
+          const next = sanitizeDecimalInput(event.target.value);
           setText(next);
-          onValueChange(next === "" ? 0 : Number(next));
+          if (next === "" || next === ".") {
+            onValueChange(0);
+            return;
+          }
+          const parsed = Number(next);
+          onValueChange(Number.isFinite(parsed) ? parsed : 0);
         }}
         style={{ textAlign: "right" }}
-        className="h-full min-w-0 flex-1 border-0 bg-transparent px-3 text-right tabular-nums shadow-none focus-visible:ring-0"
+        className={cn(
+          "h-full min-w-0 flex-1 border-0 bg-transparent px-2.5 text-right tabular-nums shadow-none focus-visible:ring-0",
+          inputClassName
+        )}
       />
       {suffix ? (
-        <span className="pointer-events-none flex h-full shrink-0 items-center border-l border-skeu-border bg-muted/40 px-2.5 text-xs text-muted-foreground">
+        <span className="pointer-events-none flex h-full shrink-0 items-center border-l border-skeu-border bg-muted/40 px-2 text-xs text-muted-foreground">
           {suffix}
         </span>
       ) : null}
