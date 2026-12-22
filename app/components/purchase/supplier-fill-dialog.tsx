@@ -11,6 +11,7 @@ import { SkeuSearch } from "@/app/components/ui/skeu-search";
 import { SkeuSegmented } from "@/app/components/ui/skeu-segmented";
 import { apiGetPaginated } from "@/lib/client/api";
 import { formatMoney } from "@/lib/shared/display-format";
+import { getErrorMessage } from "@/lib/shared/error-utils";
 import { toast } from "sonner";
 import type { PurchaseIngredientKind, PurchaseIngredientOption } from "./ingredient-picker-dialog";
 
@@ -72,7 +73,9 @@ export function SupplierFillDialog({
         setTotalItems(result.totalItems);
         setTotalPages(result.totalPages);
       } catch (error) {
-        if (!(error instanceof DOMException && error.name === "AbortError")) toast.error("获取常供原料失败");
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          toast.error(getErrorMessage(error));
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }

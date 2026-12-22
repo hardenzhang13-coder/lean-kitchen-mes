@@ -21,7 +21,9 @@ import { SupplierSelect } from "@/app/components/ingredients/supplier-select";
 import { IngredientFormDialog, type CreatedIngredient } from "@/app/components/ingredients/ingredient-form-dialog";
 import type { CategoryL1, IngredientFormMode, Unit } from "@/app/components/ingredients/ingredient-form-fields";
 import { apiGet, apiPost } from "@/lib/client/api";
+import { useCurrentAccess } from "@/lib/client/use-current-access";
 import { formatMoney } from "@/lib/shared/display-format";
+import { getErrorMessage } from "@/lib/shared/error-utils";
 import { PurchaseOrderItemsTable } from "./purchase-order-items-table";
 import { IngredientPickerDialog, type PurchaseIngredientKind, type PurchaseIngredientOption } from "./ingredient-picker-dialog";
 import { SupplierFillDialog } from "./supplier-fill-dialog";
@@ -32,6 +34,9 @@ type StoreOption = { id: number; name: string };
 
 export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
   const router = useRouter();
+  const { hasPermission } = useCurrentAccess();
+  const canCreateSupplier = hasPermission("supplier.create");
+  const canCreateIngredient = hasPermission("ingredient.create");
   const [stores, setStores] = useState<StoreOption[]>([]);
   const [categories, setCategories] = useState<CategoryL1[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
@@ -42,8 +47,9 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
   const [supplierCreateOpen, setSupplierCreateOpen] = useState(false);
   const [supplierSubmitting, setSupplierSubmitting] = useState(false);
   const [supplierDraft, setSupplierDraft] = useState({ name: "", contact: "", phone: "", remark: "" });
+  const [focusTempId, setFocusTempId] = useState<string | null>(null);
   const orderForm = usePurchaseOrderForm(order, units);
-  const { form, setField, isDirty, submitting, patchItem, addIngredients, submit } = orderForm;
+  const { form, errors, setField, isDirty, submitting, patchItem, addIngredients, removeItem, submit } = orderForm;
   const guard = useRecordGuard({
     open: true,
     isDirty,
@@ -60,7 +66,7 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
       setStores(storeList);
       setCategories(categoryList);
       setUnits(unitList);
-    }).catch(() => toast.error("加载基础数据失败"));
+    }).catch((error: unknown) => toast.error(getErrorMessage(error)));
   }, []);
 
   useEffect(() => {
@@ -74,8 +80,9 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
   }, [isDirty]);
 
   const selectIngredient = (ingredients: PurchaseIngredientOption[]) => {
-    addIngredients(ingredients);
+    const { firstAddedTempId } = addIngredients(ingredients);
     setPickerOpen(false);
+    if (firstAddedTempId) setFocusTempId(firstAddedTempId);
   };
 
   const openCreateIngredient = (kind: PurchaseIngredientKind) => {
@@ -98,14 +105,16 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
       stockUnit: ingredient.stockUnit ?? null,
       latestRefPrice: ingredient.latestRefPrice ?? null,
     };
-    addIngredients([option]);
+    const { firstAddedTempId } = addIngredients([option]);
     setIngredientCreateOpen(false);
+    if (firstAddedTempId) setFocusTempId(firstAddedTempId);
   };
 
   const fillSupplierIngredients = (ingredients: PurchaseIngredientOption[]) => {
-    const added = addIngredients(ingredients);
-    const skipped = ingredients.length - added;
-    toast.success(`已加入 ${added} 项${skipped ? `，跳过 ${skipped} 项重复原料` : ""}`);
+    const { addedCount, firstAddedTempId } = addIngredients(ingredients);
+    const skipped = ingredients.length - addedCount;
+    toast.success(`已加入 ${addedCount} 项${skipped ? `，跳过 ${skipped} 项重复原料` : ""}`);
+    if (firstAddedTempId) setFocusTempId(firstAddedTempId);
   };
 
   const createSupplier = async () => {
@@ -117,8 +126,8 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
       setSupplierCreateOpen(false);
       setSupplierDraft({ name: "", contact: "", phone: "", remark: "" });
       toast.success("供应商已创建");
-    } catch {
-      toast.error("创建供应商失败");
+    } catch (error: unknown) {
+      toast.error(getErrorMessage(error));
     } finally {
       setSupplierSubmitting(false);
     }
@@ -150,31 +159,61 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
           />
         }
       >
-        <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[296px_minmax(0,1fr)] 2xl:grid-cols-[340px_minmax(0,1fr)]">
           <div className="min-h-0 min-w-0 overflow-auto xl:pr-1">
-            <FormSection title="单据信息" cols={1} className="h-full">
-              <FormField label="采购日期" required><DatePicker value={form.purchaseDate} onChange={(value) => setField("purchaseDate", value)} /></FormField>
-              <FormField label="门店" required><SelectField value={form.storeId} onChange={(value) => setField("storeId", value)} options={stores.map((store) => ({ value: String(store.id), label: store.name }))} placeholder="选择门店" ariaLabel="选择门店" /></FormField>
-              <FormField label="供应商" required>
+            <FormSection title="单据信息" cols={1} className="h-full border-skeu-border bg-card">
+              <FormField id="purchase-date" label="采购日期" required error={errors.purchaseDate}>
+                <DatePicker value={form.purchaseDate} onChange={(value) => setField("purchaseDate", value)} />
+              </FormField>
+              <FormField id="purchase-store" label="门店" required error={errors.storeId}>
+                <SelectField
+                  value={form.storeId}
+                  onChange={(value) => setField("storeId", value)}
+                  options={stores.map((store) => ({ value: String(store.id), label: store.name }))}
+                  placeholder="选择门店"
+                  ariaLabel="选择门店"
+                />
+              </FormField>
+              <FormField id="purchase-supplier" label="供应商" required error={errors.supplierId}>
                 <div className="flex min-w-0 flex-1 gap-2">
-                  <SupplierSelect className="min-w-0 flex-1" value={supplierId ?? ""} onChange={(id) => setField("supplierId", id ? String(id) : "")} ariaLabel="选择供应商" />
-                  <SkeuButton variant="outline" size="icon" onClick={() => setSupplierCreateOpen(true)} aria-label="新增供应商"><Plus className="h-4 w-4" /></SkeuButton>
+                  <SupplierSelect
+                    className="min-w-0 flex-1"
+                    value={supplierId ?? ""}
+                    onChange={(id) => setField("supplierId", id ? String(id) : "")}
+                    ariaLabel="选择供应商"
+                  />
+                  {canCreateSupplier ? (
+                    <SkeuButton variant="outline" size="icon" onClick={() => setSupplierCreateOpen(true)} aria-label="新增供应商">
+                      <Plus className="h-4 w-4" />
+                    </SkeuButton>
+                  ) : null}
                 </div>
               </FormField>
-              <FormField label="单据编号"><Input value={form.documentNo} onChange={(event) => setField("documentNo", event.target.value)} /></FormField>
-              <FormField label="实际采购人"><Input value={form.purchaserName} onChange={(event) => setField("purchaserName", event.target.value)} /></FormField>
-              <FormField label="付款人"><Input value={form.payerName} onChange={(event) => setField("payerName", event.target.value)} /></FormField>
-              <FormField label="备注"><Input value={form.remark} onChange={(event) => setField("remark", event.target.value)} /></FormField>
+              <FormField id="purchase-document-no" label="单据编号">
+                <Input value={form.documentNo} onChange={(event) => setField("documentNo", event.target.value)} />
+              </FormField>
+              <FormField id="purchase-purchaser" label="实际采购人">
+                <Input value={form.purchaserName} onChange={(event) => setField("purchaserName", event.target.value)} />
+              </FormField>
+              <FormField id="purchase-payer" label="付款人">
+                <Input value={form.payerName} onChange={(event) => setField("payerName", event.target.value)} />
+              </FormField>
+              <FormField id="purchase-remark" label="备注">
+                <Input value={form.remark} onChange={(event) => setField("remark", event.target.value)} />
+              </FormField>
             </FormSection>
           </div>
 
-          <section className="flex min-h-0 min-w-0 flex-col rounded-lg border bg-white p-4">
+          <section className="flex min-h-0 min-w-0 flex-col rounded-lg border border-skeu-border bg-card p-4">
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <PurchaseOrderItemsTable
                 items={form.items}
                 units={units}
+                errors={errors}
+                focusTempId={focusTempId}
+                onFocusHandled={() => setFocusTempId(null)}
                 onPatch={patchItem}
-                onRemove={(tempId) => setField("items", form.items.filter((item) => item.tempId !== tempId))}
+                onRemove={(tempId) => { removeItem(tempId); }}
                 onAdd={() => setPickerOpen(true)}
                 onFill={() => setFillOpen(true)}
                 fillDisabled={!supplierId}
@@ -188,7 +227,14 @@ export function PurchaseOrderForm({ order }: { order?: PurchaseOrder }) {
         </div>
       </PageShell>
 
-      <IngredientPickerDialog open={pickerOpen} onOpenChange={setPickerOpen} onSelect={selectIngredient} onCreate={openCreateIngredient} supplierId={supplierId} categories={categories} />
+      <IngredientPickerDialog
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        onSelect={selectIngredient}
+        onCreate={canCreateIngredient ? openCreateIngredient : undefined}
+        supplierId={supplierId}
+        categories={categories}
+      />
       <SupplierFillDialog open={fillOpen} onOpenChange={setFillOpen} supplierId={supplierId} onSelect={fillSupplierIngredients} />
       <IngredientFormDialog open={ingredientCreateOpen} onOpenChange={setIngredientCreateOpen} categories={categories} units={units} mode={ingredientCreateKind} onSuccess={handleIngredientCreated} />
 

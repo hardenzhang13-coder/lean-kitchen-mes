@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { PurchaseOrderForm } from "./purchase-order-form";
 import { apiGet } from "@/lib/client/api";
+import { getErrorMessage } from "@/lib/shared/error-utils";
 import { toast } from "sonner";
 import type { PurchaseOrder } from "./purchase-types";
 import { LoadingState } from "@/app/components/ui/loading-state";
@@ -22,7 +23,7 @@ export function PurchaseOrderEditClient() {
   useEffect(() => {
     apiGet<PurchaseOrder>(`/api/purchase-orders/${params.id}`)
       .then((data) => setOrder(data))
-      .catch(() => toast.error("采购单不存在"))
+      .catch((error: unknown) => toast.error(getErrorMessage(error)))
       .finally(() => setLoading(false));
   }, [params.id]);
 

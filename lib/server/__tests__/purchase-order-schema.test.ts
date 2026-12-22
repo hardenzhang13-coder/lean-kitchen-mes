@@ -67,4 +67,21 @@ describe("purchase order schemas", () => {
     expect(deletePurchaseOrderSchema.safeParse({ reason: "重复录入", version: 3 }).success).toBe(true);
     expect(deletePurchaseOrderSchema.safeParse({ reason: "重复录入" }).success).toBe(false);
   });
+
+  it("校验失败返回可读中文提示", () => {
+    const emptyItems = createPurchaseOrderSchema.safeParse({ ...validOrder, items: [] });
+    expect(emptyItems.success).toBe(false);
+    if (!emptyItems.success) {
+      expect(emptyItems.error.issues[0].message).toBe("请至少添加一条采购明细");
+    }
+
+    const zeroQty = createPurchaseOrderSchema.safeParse({
+      ...validOrder,
+      items: [{ ingredientId: 3, expenseCategory: "每日鲜采", qty: 0, amount: 0 }],
+    });
+    expect(zeroQty.success).toBe(false);
+    if (!zeroQty.success) {
+      expect(zeroQty.error.issues[0].message).toBe("采购数量必须大于 0");
+    }
+  });
 });

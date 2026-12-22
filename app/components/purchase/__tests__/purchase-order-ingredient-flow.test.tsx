@@ -7,6 +7,16 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: jest.fn() }),
 }));
 
+jest.mock("@/lib/client/use-current-access", () => ({
+  useCurrentAccess: () => ({
+    role: "采购",
+    permissions: ["purchase_order.view", "purchase_order.create", "supplier.create", "ingredient.create"],
+    loading: false,
+    hasPermission: () => true,
+    hasAnyPermission: () => true,
+  }),
+}));
+
 const ingredient = {
   id: 1,
   code: "ING-0001",
@@ -21,8 +31,8 @@ const ingredient = {
   latestRefPrice: "4.25",
 };
 
-describe("采购单添加原料", () => {
-  it("从添加原料弹窗选中后加入采购明细", async () => {
+describe("采购单添加原料与录单防错", () => {
+  it("选中加入明细后自动聚焦数量框、显示采购单位后缀、标记参考价并在修改后确认", async () => {
     const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.startsWith("/api/stores")) {
@@ -60,8 +70,21 @@ describe("采购单添加原料", () => {
 
     await waitFor(() => {
       expect(screen.getByText("平包菜")).toBeInTheDocument();
-      expect(screen.getByRole("textbox", { name: "数量 平包菜" })).toBeInTheDocument();
+      const qtyInput = screen.getByRole("textbox", { name: "数量 平包菜" });
+      expect(qtyInput).toBeInTheDocument();
+      expect(document.activeElement).toBe(qtyInput);
     });
+
+    expect(screen.getByText("袋")).toBeInTheDocument();
+    expect(screen.getByText("参考价，请核实")).toBeInTheDocument();
+
+    const priceInput = screen.getByRole("textbox", { name: "单价 平包菜" });
+    fireEvent.change(priceInput, { target: { value: "5.5" } });
+    expect(screen.queryByText("参考价，请核实")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "保存采购单" }));
+    expect(await screen.findByText("请选择门店")).toBeInTheDocument();
+    expect(screen.getByText("请填写大于 0 的采购数量")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/api/ingredients?"), expect.anything());
   }, 15000);
 });

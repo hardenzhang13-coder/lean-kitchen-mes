@@ -181,7 +181,7 @@ export function PurchaseExportDialog({
         </DialogFooter>
       }
     >
-      <div className="grid h-full min-h-0 grid-cols-[360px_minmax(0,1fr)] overflow-hidden">
+      <div className="grid h-full min-h-0 grid-cols-[300px_minmax(0,1fr)] overflow-hidden xl:grid-cols-[340px_minmax(0,1fr)]">
         <aside className="min-h-0 space-y-4 overflow-auto border-r border-skeu-border bg-muted/20 p-4">
           <FormSection title="导出内容" cols={1}>
             <TileGroup
@@ -193,7 +193,7 @@ export function PurchaseExportDialog({
 
           <FormSection title="导出范围" cols={2}>
             <FormField label="时间范围">
-              <SelectField value={rangeMode} onChange={(value) => setRangeMode(value as typeof rangeMode)} options={[
+              <SelectField ariaLabel="导出时间范围" value={rangeMode} onChange={(value) => setRangeMode(value as typeof rangeMode)} options={[
                 { value: "filter", label: "当前筛选" },
                 { value: "today", label: "今日" },
                 { value: "week", label: "本周" },
@@ -202,7 +202,7 @@ export function PurchaseExportDialog({
               ]} />
             </FormField>
             <FormField label="单据状态">
-              <SelectField value={status} onChange={(value) => setStatus(value as typeof status)} options={[
+              <SelectField ariaLabel="导出单据状态" value={status} onChange={(value) => setStatus(value as typeof status)} options={[
                 { value: "normal", label: "仅正常" },
                 { value: "all", label: "包含作废" },
                 { value: "void", label: "仅作废" },
@@ -214,30 +214,30 @@ export function PurchaseExportDialog({
               </FormField>
             ) : null}
             <FormField label="门店">
-              <SelectField value={storeId} onChange={setStoreId} options={[{ value: "", label: "全部门店" }, ...stores.map((store) => ({ value: String(store.id), label: store.name }))]} />
+              <SelectField ariaLabel="导出门店" value={storeId} onChange={setStoreId} options={[{ value: "", label: "全部门店" }, ...stores.map((store) => ({ value: String(store.id), label: store.name }))]} />
             </FormField>
             <FormField label="供应商">
-              <SelectField value={supplierId} onChange={setSupplierId} options={[{ value: "", label: "全部供应商" }, ...suppliers.map((supplier) => ({ value: String(supplier.id), label: supplier.name }))]} />
+              <SelectField ariaLabel="导出供应商" value={supplierId} onChange={setSupplierId} options={[{ value: "", label: "全部供应商" }, ...suppliers.map((supplier) => ({ value: String(supplier.id), label: supplier.name }))]} />
             </FormField>
           </FormSection>
         </aside>
 
-        <section className="flex min-h-0 flex-col p-4">
+        <section className="flex min-h-0 min-w-0 flex-col p-4">
           <div className="mb-3 flex items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-bold">导出预览</h3>
-              <p className="text-xs text-muted-foreground">{preview?.filename ?? "正在生成预览..."}</p>
+              <p className="truncate text-xs text-muted-foreground">{preview?.filename ?? "正在生成预览..."}</p>
             </div>
-            {previewLoading ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : null}
+            {previewLoading ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" /> : null}
           </div>
 
           <div className="mb-3 grid grid-cols-3 gap-2">
-            <MetricCard icon={List} label="记录数" value={preview?.rowCount ?? 0} tone="blue" />
-            <MetricCard icon={WalletCards} label="合计金额" value={formatMoney(preview?.totalAmount ?? 0)} tone="orange" />
-            <MetricCard icon={Columns3} label="字段数" value={preview?.headers.length ?? 0} tone="green" />
+            <MetricCard icon={List} label="记录数" value={preview?.rowCount ?? 0} tone="blue" className="min-w-0" />
+            <MetricCard icon={WalletCards} label="合计金额" value={formatMoney(preview?.totalAmount ?? 0)} tone="orange" className="min-w-0" />
+            <MetricCard icon={Columns3} label="字段数" value={preview?.headers.length ?? 0} tone="green" className="min-w-0" />
           </div>
 
-          <div className="min-h-0 flex-1 overflow-hidden rounded-lg border bg-white">
+          <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-skeu-border bg-card">
             {previewLoading ? <LoadingState type="table" rows={6} /> : preview && preview.rows.length > 0 ? (
               <DataTable<PreviewRow>
                 data={previewRows}
